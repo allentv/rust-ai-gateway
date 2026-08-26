@@ -532,11 +532,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "bytes",
  "chrono",
  "clap",
  "futures",
  "gateway-config",
  "gateway-core",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",

@@ -27,6 +27,11 @@ pub mod cache_layer;
 pub mod cost_meter_layer;
 pub mod rate_limit_layer;
 
+pub use auth_layer::AuthLayer;
+pub use cache_layer::CacheLayer;
+pub use cost_meter_layer::CostMeterLayer;
+pub use rate_limit_layer::RateLimitLayer;
+
 // ===== Rate Limiter =====
 
 /// Per-provider rate limiter using the governor crate
