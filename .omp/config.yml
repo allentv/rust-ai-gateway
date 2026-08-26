@@ -1,0 +1,3 @@
+task:
+  agentModelOverrides:
+    sonic: ollama/granite4.1:3b

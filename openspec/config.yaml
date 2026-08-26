@@ -1,0 +1,33 @@
+context: |
+  Rust AI Gateway — high-throughput, low-latency proxy for AI provider APIs.
+  Tech stack: Rust (edition 2021), tokio, axum 0.7, reqwest (streaming), serde,
+  thiserror, tracing, clap, governor, moka, opentelemetry.
+  Workspace crates: gateway-core (providers, router, middleware), gateway-api
+  (axum server), gateway-cli (config/status/cache), gateway-config (schemas, validation).
+  Config in YAML/TOML/JSON with ${ENV_VAR} resolution; validated at startup.
+  Errors: GatewayError variants map to HTTP status codes via From impl.
+  Streaming: SSE passthrough without buffering; providers use reqwest bytes_stream.
+  Tests live in separate tests.rs files (never inline #[cfg(test)] mod tests).
+  Commands: mise run check (lint + fmt + test), cargo test --workspace (89 tests).
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always include a "Non-goals" section
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
