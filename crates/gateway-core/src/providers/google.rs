@@ -56,6 +56,10 @@ impl Provider for GoogleProvider {
         "google"
     }
 
+    fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
     fn supports_streaming(&self) -> bool {
         true
     }

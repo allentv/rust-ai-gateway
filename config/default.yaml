@@ -49,3 +49,8 @@ telemetry:
 
 metering:
   enabled: false
+auth:
+  # API keys accepted for incoming requests. Empty = open mode (any key accepted).
+  api_keys: []
+  # Reject requests without a key when true.
+  required: false

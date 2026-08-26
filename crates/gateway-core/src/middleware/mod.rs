@@ -3,6 +3,7 @@ use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use bytes::Bytes;
 use governor::clock::Clock;
 use governor::{Quota, RateLimiter};
 use moka::future::Cache as MokaCache;
@@ -11,6 +12,20 @@ use tracing::{debug, info, warn};
 
 use crate::error::GatewayError;
 use crate::types::{ChatRequest, ChatResponse, TokenUsage};
+
+// ===== Request Extensions =====
+
+/// Provider name attached to request extensions by the API wiring and
+/// consumed by the rate-limit and cost-meter layers.
+#[derive(Debug, Clone)]
+pub struct ProviderName(pub String);
+
+// ===== Tower Layers =====
+
+pub mod auth_layer;
+pub mod cache_layer;
+pub mod cost_meter_layer;
+pub mod rate_limit_layer;
 
 // ===== Rate Limiter =====
 
@@ -73,17 +88,18 @@ impl ProviderRateLimiter {
 
 /// Cache for chat responses using moka
 pub struct ChatCache {
-    cache: MokaCache<String, ChatResponse>,
+    cache: MokaCache<String, Bytes>,
     enabled: bool,
 }
 
 impl ChatCache {
     /// Create a new cache from configuration
     pub fn new(config: &gateway_config::schema::CacheConfig) -> Self {
-        let cache = MokaCache::builder()
-            .max_capacity(config.max_size)
-            .time_to_live(Duration::from_secs(config.ttl_seconds))
-            .build();
+        let mut builder = MokaCache::builder().max_capacity(config.max_size);
+        if config.ttl_seconds > 0 {
+            builder = builder.time_to_live(Duration::from_secs(config.ttl_seconds));
+        }
+        let cache = builder.build();
 
         info!(
             "Chat cache initialized: enabled={}, ttl={}s, max_size={}",
@@ -116,7 +132,7 @@ impl ChatCache {
     }
 
     /// Get a cached response if available
-    pub async fn get(&self, request: &ChatRequest) -> Option<ChatResponse> {
+    pub async fn get(&self, request: &ChatRequest) -> Option<Bytes> {
         if !self.enabled {
             return None;
         }
@@ -135,7 +151,9 @@ impl ChatCache {
         }
         let key = Self::cache_key(request);
         debug!("Cache put for key: {}", key);
-        self.cache.insert(key, response.clone()).await;
+        if let Ok(bytes) = serde_json::to_vec(response) {
+            self.cache.insert(key, Bytes::from(bytes)).await;
+        }
     }
 
     /// Clear all cached entries
@@ -162,16 +180,16 @@ pub struct CacheStats {
     pub weighted_size: u64,
 }
 
-// ===== Auth Middleware =====
+// ===== Auth Validator =====
 
-/// API key authentication middleware
-pub struct AuthMiddleware {
+/// API key authentication validator
+pub struct AuthValidator {
     api_keys: Vec<String>,
     required: bool,
 }
 
-impl AuthMiddleware {
-    /// Create a new auth middleware with the given API keys
+impl AuthValidator {
+    /// Create a new auth validator with the given API keys
     pub fn new(api_keys: Vec<String>, required: bool) -> Self {
         info!(
             "Auth middleware initialized: required={}, keys_configured={}",
@@ -212,7 +230,9 @@ pub struct CostMeter {
     total_requests: AtomicU64,
     total_prompt_tokens: AtomicU64,
     total_completion_tokens: AtomicU64,
+    estimated_cost: AtomicU64,
     provider_requests: RwLock<HashMap<String, u64>>,
+    provider_tokens: RwLock<HashMap<String, u64>>,
     enabled: bool,
 }
 
@@ -223,7 +243,9 @@ pub struct MeteringStats {
     pub total_prompt_tokens: u64,
     pub total_completion_tokens: u64,
     pub total_tokens: u64,
+    pub estimated_cost: u64,
     pub provider_requests: HashMap<String, u64>,
+    pub provider_tokens: HashMap<String, u64>,
 }
 
 impl CostMeter {
@@ -237,12 +259,15 @@ impl CostMeter {
             total_requests: AtomicU64::new(0),
             total_prompt_tokens: AtomicU64::new(0),
             total_completion_tokens: AtomicU64::new(0),
+            estimated_cost: AtomicU64::new(0),
             provider_requests: RwLock::new(HashMap::new()),
+            provider_tokens: RwLock::new(HashMap::new()),
             enabled: config.enabled,
         }
     }
 
-    /// Record a completed request
+    /// Record a completed request: tracks request/token totals and per-provider
+    /// token usage.
     pub async fn record_request(&self, provider: &str, usage: &TokenUsage) {
         if !self.enabled {
             return;
@@ -257,15 +282,28 @@ impl CostMeter {
         let mut provider_requests = self.provider_requests.write().await;
         *provider_requests.entry(provider.to_string()).or_insert(0) += 1;
 
+        let mut provider_tokens = self.provider_tokens.write().await;
+        *provider_tokens.entry(provider.to_string()).or_insert(0) += usage.total_tokens as u64;
+
         debug!(
             "Recorded request for provider '{}': {} tokens",
             provider, usage.total_tokens
         );
     }
 
+    /// Record an estimated cost (in micro-units) for a completed request
+    pub async fn record_estimated_cost(&self, micro_cost: u64) {
+        if !self.enabled {
+            return;
+        }
+        self.estimated_cost.fetch_add(micro_cost, Ordering::Relaxed);
+        debug!("Recorded estimated cost: {} micro-units", micro_cost);
+    }
+
     /// Get current metering statistics
     pub async fn stats(&self) -> MeteringStats {
         let provider_requests = self.provider_requests.read().await.clone();
+        let provider_tokens = self.provider_tokens.read().await.clone();
         let prompt = self.total_prompt_tokens.load(Ordering::Relaxed);
         let completion = self.total_completion_tokens.load(Ordering::Relaxed);
 
@@ -274,7 +312,9 @@ impl CostMeter {
             total_prompt_tokens: prompt,
             total_completion_tokens: completion,
             total_tokens: prompt + completion,
+            estimated_cost: self.estimated_cost.load(Ordering::Relaxed),
             provider_requests,
+            provider_tokens,
         }
     }
 

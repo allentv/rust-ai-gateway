@@ -341,8 +341,15 @@ This project is under active development. Here is the current implementation sta
 - [ ] Readiness probe (`/ready`)
 - [ ] Docker and Kubernetes deployment
 - [ ] CI/CD pipeline (GitHub Actions)
-- [ ] Comprehensive documentation
+- [x] Comprehensive documentation
 - [ ] Integration tests
+
+## Documentation
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — how to contribute, test, lint, and commit
+- [docs/api-reference.md](docs/api-reference.md) — HTTP endpoints, auth, SSE streaming, and error mapping
+- [docs/configuration.md](docs/configuration.md) — configuration schema, env substitution, and validation rules
+- [docs/providers.md](docs/providers.md) — the provider trait and built-in providers
 
 ## Contributing
 

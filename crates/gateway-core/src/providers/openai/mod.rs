@@ -307,6 +307,10 @@ impl Provider for OpenAiProvider {
         "openai"
     }
 
+    fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
     fn supported_models(&self) -> Vec<&str> {
         OPENAI_MODELS.to_vec()
     }

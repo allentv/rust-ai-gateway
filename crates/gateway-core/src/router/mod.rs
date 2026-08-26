@@ -115,7 +115,10 @@ impl Router {
     }
 
     /// Resolve which provider to use for a request (primary or fallback)
-    fn resolve_provider<'a>(&'a self, request: &'a ChatRequest) -> Result<&'a str, GatewayError> {
+    pub fn resolve_provider<'a>(
+        &'a self,
+        request: &'a ChatRequest,
+    ) -> Result<&'a str, GatewayError> {
         let provider_name = request
             .provider
             .as_deref()

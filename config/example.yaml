@@ -96,3 +96,13 @@ metering:
     - request_count
     - token_usage
     - cost_estimate
+# Authentication configuration
+auth:
+  # Accepted API keys for incoming requests. Empty list = open mode (any key accepted).
+  # api_keys:
+  #   - "sk-gateway-1"
+  # Reject requests without a key when true (default: false)
+  required: false
+  # Optional per-key request rate limit
+  # rate_limit:
+  #   requests_per_minute: 60

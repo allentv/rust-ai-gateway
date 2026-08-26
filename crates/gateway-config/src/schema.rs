@@ -13,6 +13,8 @@ pub struct GatewayConfig {
     pub telemetry: TelemetryConfig,
     #[serde(default)]
     pub metering: MeteringConfig,
+    #[serde(default)]
+    pub auth: AuthConfig,
 }
 
 /// Server configuration
@@ -58,6 +60,34 @@ pub struct ProviderConfig {
 pub struct RateLimitConfig {
     pub requests_per_minute: Option<u32>,
     pub tokens_per_minute: Option<u32>,
+}
+
+/// Authentication configuration: API key validation for incoming requests
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthConfig {
+    /// Accepted API keys. Empty list means open mode (any key accepted).
+    #[serde(default)]
+    pub api_keys: Vec<String>,
+    /// Reject requests without a key when true.
+    #[serde(default = "default_auth_required")]
+    pub required: bool,
+    /// Optional per-key request rate limit.
+    #[serde(default)]
+    pub rate_limit: Option<RateLimitConfig>,
+}
+
+impl Default for AuthConfig {
+    fn default() -> Self {
+        Self {
+            api_keys: Vec::new(),
+            required: default_auth_required(),
+            rate_limit: None,
+        }
+    }
+}
+
+fn default_auth_required() -> bool {
+    false
 }
 
 /// Routing configuration

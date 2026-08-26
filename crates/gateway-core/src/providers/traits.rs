@@ -16,6 +16,8 @@ pub trait Provider: Send + Sync {
         request: ChatRequest,
     ) -> Result<BoxStream<'static, Result<ChatChunk, GatewayError>>, GatewayError>;
 
+    /// Provider base URL
+    fn base_url(&self) -> &str;
     /// Provider name (e.g., "openai", "anthropic")
     fn name(&self) -> &str;
 

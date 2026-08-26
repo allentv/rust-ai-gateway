@@ -55,6 +55,10 @@ impl Provider for CustomProvider {
         &self.name
     }
 
+    fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
     fn supports_streaming(&self) -> bool {
         true
     }
