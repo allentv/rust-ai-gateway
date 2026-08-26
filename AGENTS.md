@@ -23,11 +23,10 @@ rust-ai-gateway/
 │       └── AGENTS.md             # Config crate context
 ├── docs/
 │   ├── implementation-plan.md    # Detailed implementation plan
-│   ├── initial-idea.md           # Initial project idea
-│   ├── phase-1-foundation.md     # Phase 1 task tracker
-│   ├── phase-2-core.md           # Phase 2 task tracker
-│   ├── phase-3-middleware.md     # Phase 3 task tracker
-│   └── phase-4-production.md     # Phase 4 task tracker
+│   └── initial-idea.md           # Initial project idea
+├── openspec/
+│   ├── specs/                    # Behavioral requirements (source of truth)
+│   └── changes/                  # Active implementation changes
 ├── .agents/
 │   ├── rules.md                  # Project rules and conventions
 │   ├── commands/                 # Agent command definitions
@@ -154,16 +153,14 @@ mise run update
 mise run doc
 ```
 
-## Implementation Phase Trackers
+## OpenSpec — Requirements & Work Tracking
 
-Each phase has a dedicated markdown file that tracks sub-agent tasks, progress, and dependencies across sessions. **Update the checkboxes in these files as tasks are completed** to maintain continuity across AI sessions.
+OpenSpec is the single source of truth for what the gateway must do and what is being worked on. **Requirements and tasks live here, not in `docs/phase-*.md` (retired).**
 
-| Phase | File | Summary |
-|-------|------|---------|
-| Phase 1 | [docs/phase-1-foundation.md](docs/phase-1-foundation.md) | Foundation & scaffolding: fix compilation, create entry points, config files, tests |
-| Phase 2 | [docs/phase-2-core.md](docs/phase-2-core.md) | Core functionality: routing, HTTP handlers, SSE streaming, provider improvements |
-| Phase 3 | [docs/phase-3-middleware.md](docs/phase-3-middleware.md) | Middleware & features: rate limiting, caching, auth, cost metering, telemetry |
-| Phase 4 | [docs/phase-4-production.md](docs/phase-4-production.md) | Production readiness: Docker, CI/CD, documentation, integration tests |
+- [`openspec/specs/`](openspec/specs/) — behavioral requirements per capability (the "what must be true"). Specs are the contract tests and scenarios must satisfy.
+- [`openspec/changes/`](openspec/changes/) — active implementation changes (proposal + spec deltas + task checklists). Design/work is tracked by creating a change here and ticking its `tasks.md` boxes as you go.
+
+Working model: requirements already in a spec are implemented as a change with `skip_specs: true`; genuinely new behavior adds a spec delta. Archive a change with `openspec archive <name>` once its tasks are complete.
 
 ## Crate Context Files
 

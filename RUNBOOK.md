@@ -99,11 +99,10 @@ rust-ai-gateway/
 │   └── example.yaml              # Detailed example with comments
 ├── docs/
 │   ├── implementation-plan.md    # Detailed implementation plan
-│   ├── initial-idea.md           # Initial project idea
-│   ├── phase-1-foundation.md     # Phase 1 task tracker
-│   ├── phase-2-core.md           # Phase 2 task tracker
-│   ├── phase-3-middleware.md     # Phase 3 task tracker
-│   └── phase-4-production.md     # Phase 4 task tracker
+│   └── initial-idea.md           # Initial project idea
+├── openspec/
+│   ├── specs/                    # Behavioral requirements (source of truth)
+│   └── changes/                  # Active implementation changes
 ├── .agents/
 │   ├── rules.md                  # Project rules and conventions
 │   ├── commands/                 # Agent command definitions
@@ -240,7 +239,9 @@ Configuration supports both YAML and TOML formats. Environment variables can be 
 
 ## CI/CD
 
-> **Note**: CI/CD pipeline, Docker, and GitHub Actions configuration are planned for Phase 4 but not yet implemented.
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`.github/workflows/release.yml`](.github/workflows/release.yml) — GitHub Actions CI + release
+- [`Dockerfile`](Dockerfile), [`docker-compose.yml`](docker-compose.yml), and [`k8s/`](k8s/) — containerized/local deployment
+- Production-readiness requirements are tracked in [`openspec/specs/production-readiness/spec.md`](openspec/specs/production-readiness/spec.md).
 
 ## Common Pitfalls
 

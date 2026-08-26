@@ -76,11 +76,7 @@ pub trait Provider: Send + Sync {
 
 ## Implementation Plan Reference
 
-See `docs/implementation-plan.md` for the full plan. This crate covers:
-
-- **Phase 1**: Core types, provider trait, error handling (partially done)
-- **Phase 2**: Provider implementations, routing (providers done, routing not started)
-- **Phase 3**: Middleware (not started)
+Requirements for this crate are tracked in [`openspec/specs/`](../../openspec/specs/) (provider-abstraction, request-routing, rate-limiting, response-caching, authentication, cost-metering, observability); open work lives in [`openspec/changes/`](../../openspec/changes/).
 
 ## Notes for AI Sessions
 

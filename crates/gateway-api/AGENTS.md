@@ -96,10 +96,7 @@ pub async fn chat_completion(
 
 ## Implementation Plan Reference
 
-See `docs/implementation-plan.md` for the full plan. This crate covers:
-
-- **Phase 2**: HTTP API endpoints, SSE streaming passthrough
-- **Phase 3**: Middleware integration (rate limiting, auth, telemetry)
+See `docs/implementation-plan.md` for the full plan. Requirements for this crate are tracked in the [http-api](../../openspec/specs/http-api/spec.md) and [production-readiness](../../openspec/specs/production-readiness/spec.md) specs; open work lives in [`openspec/changes/`](../../openspec/changes/).
 
 ## Notes for AI Sessions
 

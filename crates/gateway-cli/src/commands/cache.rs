@@ -19,7 +19,7 @@ async fn show_stats() -> Result<()> {
     println!("Cache Statistics");
     println!("================");
     // TODO: Implement actual cache stats when cache middleware is implemented
-    println!("Status: Not yet implemented");
-    println!("  Cache middleware is planned for Phase 3.");
+    println!("Status: Not yet implemented from the CLI");
+    println!("  Caching is implemented in the gateway (see openspec/specs/response-caching).");
     Ok(())
 }

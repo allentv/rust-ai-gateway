@@ -168,7 +168,7 @@ Requests may be authenticated with an `Authorization: Bearer <key>` header.
 
 The [authentication spec](../openspec/specs/authentication/spec.md) defines these scenarios (valid key accepted, invalid/missing key rejected when required, open mode with empty key list).
 
-> The auth middleware structs exist in `gateway-core` but are not yet wired as Tower layers into the axum pipeline (see [README.md](../README.md) Phase 3).
+> Auth enforcement is wired into the axum pipeline (see the auth spec above); the middleware bypasses `/health` and `/ready`.
 
 ## Error mapping
 

@@ -104,9 +104,7 @@ gateway-config/
 
 ## Implementation Plan Reference
 
-See `docs/implementation-plan.md` for the full plan. This crate covers:
-- **Phase 1**: Configuration system with YAML/TOML support
-- **Phase 3**: Configuration hot-reload (planned)
+See `docs/implementation-plan.md` for the full plan. Requirements for this crate are tracked in the [configuration](../../openspec/specs/configuration/spec.md) spec; hot-reload is an open change in [`openspec/changes/config-hot-reload/`](../../openspec/changes/config-hot-reload/).
 
 ## Notes for AI Sessions
 

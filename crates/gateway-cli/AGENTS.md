@@ -88,9 +88,7 @@ async fn main() -> anyhow::Result<()> {
 
 ## Implementation Plan Reference
 
-See `docs/implementation-plan.md` for the full plan. This crate covers:
-- **Phase 1**: Basic CLI with clap for configuration validation
-- **Phase 4**: Production readiness tools
+See `docs/implementation-plan.md` for the full plan. Requirements for this crate are tracked in the [cli](../../openspec/specs/cli/spec.md) and [configuration](../../openspec/specs/configuration/spec.md) specs; open work lives in [`openspec/changes/`](../../openspec/changes/).
 
 ## Notes for AI Sessions
 

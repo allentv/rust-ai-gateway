@@ -17,16 +17,14 @@ This file provides a snapshot of the project's current state for AI sessions. Re
 
 ---
 
-## Overall Status
+## Current State
 
-| Phase | Status | Summary |
-|-------|--------|---------|
-| Phase 1: Foundation | ✅ 100% complete | All crates compile, have source files, config files exist, 89 tests passing, clippy clean |
-| Phase 2: Core | ~85% complete | Router fully implemented and wired to API. Chat handler routes to providers. SSE streaming integrated. `/v1/models` endpoint exists. OpenAI (11 tests) and Anthropic (10 tests) providers with full streaming support. |
-| Phase 3: Middleware | ~40% complete | Core middleware structs exist with tests. **None are Tower layers. None are wired into HTTP pipeline.** No OpenTelemetry. |
-| Phase 4: Production | ~10% complete | Graceful shutdown implemented. Basic health check exists. No Docker/K8s/CI/CD/docs/integration tests. |
+Requirements, specs, and open work are tracked in [`openspec/`](../openspec/):
 
-**Note**: The router is now fully wired to the API layer. Chat requests are routed to the appropriate provider with fallback support.
+- [`openspec/specs/`](../openspec/specs/) — behavioral requirements per capability (the source of truth)
+- [`openspec/changes/`](../openspec/changes/) — active changes with task checklists
+
+Snapshot (see the specs for normative detail): middleware is implemented and wired (auth, rate limiting, caching, cost metering, telemetry init); routing with fallback works; `/health`, `/ready`, and `/v1/models` exist; graceful shutdown, CI/CD, Docker/K8s, and docs are in place. Outstanding work: per-key rate limiting, telemetry metric emission, config hot-reload, and integration tests.
 
 ---
 
