@@ -31,6 +31,6 @@ url = "2"
 governor = "0.6"
 moka = { version = "0.12", features = ["future"] }
 opentelemetry = { version = "0.26", features = ["trace", "metrics"] }
-opentelemetry_sdk = { version = "0.26", features = ["rt-tokio", "trace", "metrics"] }
+opentelemetry_sdk = { version = "0.32", features = ["rt-tokio", "trace", "metrics"] }
 opentelemetry-otlp = { version = "0.26", features = ["trace", "metrics", "grpc-tonic"] }
 opentelemetry-semantic-conventions = "0.26"
