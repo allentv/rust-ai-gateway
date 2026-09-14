@@ -7,18 +7,18 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 ### Requirement: Streaming latency benchmark
 - The gateway MUST provide a benchmark measuring overhead added to token delivery through the gateway vs direct provider call.
-- The benchmark MUST measure p50, p95, and p99 latency from first token at gateway to first token at client.
+- The benchmark MUST measure p50, p95, p99, and p99.9 latency from first token at gateway to first token at client.
 - The benchmark MUST use a real or mock OpenAI-compatible provider with controlled response times.
 - The benchmark MUST run with 1, 10, 50, and 100 concurrent streaming connections.
 - Results MUST be published as a Criterion benchmark in `benches/streaming_latency.rs`.
 
 #### Scenario: Streaming latency measured at low concurrency
 - **WHEN** the streaming latency benchmark runs with 1 concurrent connection
-- **THEN** it reports p50, p95, and p99 overhead in microseconds
+- **THEN** it reports p50, p95, p99, and p99.9 overhead in microseconds
 
 #### Scenario: Streaming latency measured at high concurrency
 - **WHEN** the streaming latency benchmark runs with 100 concurrent connections
-- **THEN** it reports p50, p95, and p99 overhead in microseconds without degradation beyond 2x single-connection latency
+- **THEN** it reports p50, p95, p99, and p99.9 overhead in microseconds without degradation beyond 2x single-connection latency
 
 #### Scenario: Streaming latency comparison with direct call
 - **WHEN** the benchmark runs against a direct provider call (no gateway)
@@ -26,7 +26,7 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 ### Requirement: Throughput benchmark
 - The gateway MUST provide a benchmark measuring sustained requests per second under concurrent load.
-- The benchmark MUST measure requests/second, error rate, and p99 latency at 100, 500, 1,000, and 5,000 concurrent connections.
+- The benchmark MUST measure requests/second, error rate, p99, and p99.9 latency at 100, 500, 1,000, and 5,000 concurrent connections.
 - The benchmark MUST use `wrk` or `k6` for load generation against the HTTP API.
 - Results MUST be published as a Criterion benchmark in `benches/throughput.rs`.
 
@@ -36,11 +36,11 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 #### Scenario: Throughput at high load
 - **WHEN** the throughput benchmark runs with 5,000 concurrent connections
-- **THEN** it reports requests/second, error rate, and p99 latency
+- **THEN** it reports requests/second, error rate, p99, and p99.9 latency
 
 #### Scenario: Throughput degrades gracefully
 - **WHEN** the throughput benchmark runs beyond capacity
-- **THEN** error rate increases linearly (no cliff) and p99 latency stays below 2x baseline
+- **THEN** error rate increases linearly (no cliff) and p99.9 latency stays below 3x baseline
 
 ### Requirement: Memory footprint benchmark
 - The gateway MUST provide a benchmark measuring RSS memory at idle and under load.
@@ -72,17 +72,17 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 #### Scenario: Failover under concurrent load
 - **WHEN** 100 concurrent requests hit a failing primary provider
-- **THEN** all requests succeed via fallback with no errors and p99 failover latency below 500ms
+- **THEN** all requests succeed via fallback with no errors and p99.9 failover latency below 500ms
 
 ### Requirement: Competitive comparison benchmark
 - The gateway MUST provide a comparison benchmark measuring identical workloads against LiteLLM (Python) and direct provider calls.
 - The comparison MUST use the same hardware, same provider endpoint, same prompts, and same concurrency levels.
-- The comparison MUST measure: requests/second, p99 latency, RSS memory, and startup time.
+- The comparison MUST measure: requests/second, p99 and p99.9 latency, RSS memory, and startup time.
 - Results MUST be published in `benches/competitive.rs` and formatted for blog post inclusion.
 
 #### Scenario: Gateway vs LiteLLM throughput
 - **WHEN** identical workloads run on the gateway and LiteLLM
-- **THEN** the gateway achieves higher requests/second
+- **THEN** the gateway achieves higher requests/second with lower p99.9 tail latency
 
 #### Scenario: Gateway vs LiteLLM memory
 - **WHEN** identical workloads run on the gateway and LiteLLM
@@ -90,7 +90,7 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 #### Scenario: Gateway vs direct call overhead
 - **WHEN** identical workloads run through the gateway vs direct provider call
-- **THEN** gateway overhead is below 10% of total request latency
+- **THEN** gateway p99.9 overhead is below 10% of total request latency
 
 ### Requirement: Cold start benchmark
 - The gateway MUST provide a benchmark measuring time from process start to first request served.
@@ -139,7 +139,7 @@ The following claims MUST be backed by measured data from this benchmark suite:
 
 | Claim | Minimum Evidence |
 |---|---|
-| "Xms p99 streaming overhead" | Streaming latency benchmark at 100 concurrent connections |
+| "Xms p99 / Yms p99.9 streaming overhead" | Streaming latency benchmark at 100 concurrent connections |
 | "10,000 concurrent streams on $20/mo VPS" | Throughput benchmark on documented hardware |
 | "10x less memory than Python" | Memory benchmark comparison with LiteLLM |
 | "Sub-second failover" | Failover latency benchmark |
