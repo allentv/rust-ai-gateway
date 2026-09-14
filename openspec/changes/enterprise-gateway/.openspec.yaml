@@ -1,0 +1,9 @@
+name: enterprise-gateway
+description: Enterprise AI gateway with SSO, virtual keys, RBAC, audit logging, web UI, MCP, A2A, and kagent integration
+specs:
+  - enterprise-features
+  - web-ui
+  - mcp-gateway
+  - a2a-gateway
+  - kagent-integration
+skip_specs: false
