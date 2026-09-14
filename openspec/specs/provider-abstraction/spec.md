@@ -70,3 +70,50 @@ Unified interface for AI providers (OpenAI, Anthropic, Google, custom) with a co
 #### Scenario: Provider factory dispatch
 - **WHEN** the router creates a provider by name
 - **THEN** it instantiates the matching provider implementation (openai, anthropic, google, or custom)
+
+### Requirement: Provider management API
+- The gateway MUST provide API endpoints for managing providers:
+  - `POST /v1/providers` — add a new provider
+  - `GET /v1/providers` — list all providers
+  - `GET /v1/providers/{name}` — get provider details
+  - `PUT /v1/providers/{name}` — update provider
+  - `DELETE /v1/providers/{name}` — remove provider
+- Provider management MUST be protected by RBAC (admin role required).
+- Provider configurations MUST be validated before applying.
+
+#### Scenario: Add provider via API
+- **WHEN** a request is made to `POST /v1/providers` with valid configuration
+- **THEN** the gateway validates the configuration and adds the provider
+
+#### Scenario: List providers via API
+- **WHEN** a request is made to `GET /v1/providers`
+- **THEN** the gateway returns the list of configured providers
+
+#### Scenario: Update provider via API
+- **WHEN** a request is made to `PUT /v1/providers/{name}` with valid configuration
+- **THEN** the gateway validates the new configuration and updates the provider
+
+#### Scenario: Remove provider via API
+- **WHEN** a request is made to `DELETE /v1/providers/{name}`
+- **THEN** the gateway removes the provider and updates routing rules
+
+#### Scenario: Provider management access control
+- **WHEN** a user without admin role requests provider management
+- **THEN** the gateway returns `403 Forbidden`
+
+### Requirement: Provider management with virtual keys
+- The gateway MUST support virtual keys per provider.
+- Virtual keys MUST be configured per provider with budget and rate limits.
+- The gateway MUST track usage per virtual key per provider.
+
+#### Scenario: Virtual key per provider
+- **WHEN** a virtual key is configured for a provider
+- **THEN** the gateway uses the virtual key for that provider
+
+#### Scenario: Virtual key budget per provider
+- **WHEN** a virtual key exceeds its budget for a provider
+- **THEN** the gateway returns `429 Too Many Requests`
+
+#### Scenario: Virtual key rate limit per provider
+- **WHEN** a virtual key exceeds its rate limit for a provider
+- **THEN** the gateway returns `429 Too Many Requests` with `Retry-After` header
