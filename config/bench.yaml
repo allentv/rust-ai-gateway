@@ -1,0 +1,31 @@
+# Benchmark configuration — routes to mock-provider
+server:
+  host: "0.0.0.0"
+  port: 8080
+  workers: 4
+
+providers:
+  mock-openai:
+    api_key: "bench-key"
+    base_url: "http://mock-provider:8081"
+    models:
+      - gpt-4
+      - gpt-4o
+      - gpt-4o-mini
+      - gpt-3.5-turbo
+    rate_limit:
+      requests_per_minute: 100000
+      tokens_per_minute: 10000000
+
+routing:
+  default_provider: "mock-openai"
+  fallback_providers: []
+
+cache:
+  enabled: false
+
+telemetry:
+  enabled: false
+
+metering:
+  enabled: false

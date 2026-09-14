@@ -1,0 +1,56 @@
+# Benchmarking stack for the Rust AI Gateway
+#
+# Usage:
+#   docker compose -f docker-compose.bench.yml up -d
+#   docker compose -f docker-compose.bench.yml run --rm bench-runner <command>
+#   docker compose -f docker-compose.bench.yml down
+
+services:
+  # Mock OpenAI-compatible provider with controlled response behavior
+  mock-provider:
+    build:
+      context: .
+      dockerfile: crates/mock-provider/Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      - MOCK_TOKEN_DELAY_US=${MOCK_TOKEN_DELAY_US:-50}
+      - MOCK_FAILURE_RATE=${MOCK_FAILURE_RATE:-0.0}
+      - MOCK_RESPONSE_TEXT=${MOCK_RESPONSE_TEXT:-}
+      - MOCK_PORT=8081
+      - RUST_LOG=info
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # AI Gateway under test — routes to mock-provider
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - RUST_LOG=info
+    volumes:
+      - ./config/bench.yaml:/app/config.yaml:ro
+    depends_on:
+      mock-provider:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Load generator — run manually after stack is up
+  # Usage: docker compose -f docker-compose.bench.yml run --rm bench-runner oha ...
+  bench-runner:
+    image: hatoo/oha:1.8.0
+    depends_on:
+      gateway:
+        condition: service_healthy
+    profiles:
+      - bench

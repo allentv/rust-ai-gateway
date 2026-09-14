@@ -147,6 +147,48 @@ The following claims MUST be backed by measured data from this benchmark suite:
 
 Claims MUST NOT be published without corresponding benchmark data. Updated claims MUST be re-measured before each release.
 
+## Benchmark Harness
+
+The benchmark harness consists of the following components:
+
+| Component | Location | Purpose |
+|---|---|---|
+| Mock provider | `crates/mock-provider/` | OpenAI-compatible server with controlled response times, failure rates, and token delays |
+| Docker Compose stack | `docker-compose.bench.yml` | Reproducible benchmark environment: mock provider + gateway + load generator |
+| Gateway config | `config/bench.yaml` | Pre-configured gateway routing to mock provider |
+| Bench scripts | `bench/README.md` | Instructions and scripts for running all benchmark scenarios |
+| Load generator | oha (Docker) | Rust-native HTTP load generator with percentile reporting |
+
+### Mock Provider Configuration
+
+The mock provider (`crates/mock-provider/`) is configurable via environment variables:
+
+| Variable | Default | Description |
+|---|---|---|
+| `MOCK_TOKEN_DELAY_US` | `50` | Microseconds delay per token (simulates generation time) |
+| `MOCK_FAILURE_RATE` | `0.0` | Probability of 503 responses (0.0 - 1.0) for failover testing |
+| `MOCK_RESPONSE_TEXT` | (lorem) | Fixed response text |
+| `MOCK_PORT` | `8081` | Listen port |
+
+### Running Benchmarks
+
+```bash
+# Start the stack
+docker compose -f docker-compose.bench.yml up -d
+
+# Run streaming latency benchmark
+docker compose -f docker-compose.bench.yml run --rm bench-runner \
+  oha -c [PHONE] --latency-correction \
+  -m POST -t application/json \
+  -d '{"model":"gpt-4","messages":[{"role":"user","content":"Hello"}],"stream":true}' \
+  http://gateway:8080/v1/chat/completions
+
+# Tear down
+docker compose -f docker-compose.bench.yml down
+```
+
+See `bench/README.md` for full instructions including all benchmark scenarios, interpretation guidelines, and pitfall avoidance.
+
 ## Non-Goals
 - This spec does not cover application-level benchmarks (prompt quality, model accuracy).
 - This spec does not cover provider-specific benchmarks (OpenAI vs Anthropic latency).

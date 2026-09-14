@@ -4,6 +4,7 @@ members = [
     "crates/gateway-api",
     "crates/gateway-cli",
     "crates/gateway-config",
+    "crates/mock-provider",
 ]
 resolver = "2"
 
