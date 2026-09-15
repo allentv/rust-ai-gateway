@@ -1,10 +1,12 @@
 # Rust AI Gateway - Implementation Plan
 
-## Architecture Overview
+## Overview
 
-The Rust AI Gateway is designed as a high-throughput, low-latency proxy service built with Rust's async ecosystem. The architecture follows a clean layered design with clear separation of concerns.
+This document provides a high-level roadmap for building the Rust AI Gateway. For detailed behavioral specifications, see `openspec/specs/`.
 
-### Core Principles
+---
+
+## Architecture Principles
 
 - **Zero-cost abstractions** - Leverage Rust's type system and compile-time guarantees
 - **Async-first** - Use tokio for the async runtime with streaming support
@@ -12,20 +14,26 @@ The Rust AI Gateway is designed as a high-throughput, low-latency proxy service 
 - **Configuration-driven** - YAML/TOML for all configuration with hot-reload support
 - **Observable** - OpenTelemetry integration for tracing, metrics, and logging
 
-### Technology Stack
+---
+
+## Technology Stack
 
 | Component | Technology | Rationale |
 |-----------|------------|-----------|
-| HTTP Server | `axum` | Ergonomic, Tower-based, excellent performance |
+| HTTP Server | `axum` + `axum-server` | Ergonomic, Tower-based, TLS support |
 | Async Runtime | `tokio` | De facto standard for Rust async |
 | Serialization | `serde` + `serde_yaml`/`serde_toml` | De facto standard for Rust configuration and data |
 | HTTP Client | `reqwest` with streaming | Mature, supports streaming and connection pooling |
+| TLS | `rustls` | Memory-safe TLS implementation |
+| HTTP/3 (QUIC) | `quinn` | QUIC/HTTP3 implementation |
 | Rate Limiting | `governor` | Token bucket rate limiter with backpressure |
-| Caching | `moka` | High-performance concurrent cache |
+| Caching | Pluggable trait (`CacheBackend`) | Redis, Valkey, in-memory, or custom backends |
 | OpenTelemetry | `opentelemetry` + `tracing` | Standard observability |
+| Object Storage | `rustfs` | S3-compatible storage for telemetry data |
 | CLI Parsing | `clap` | Industry standard for Rust CLI tools |
 | Error Handling | `thiserror` + `anyhow` | Structured errors with context |
 | Logging | `tracing-subscriber` | Structured, async-aware logging |
+| IaC | Terraform | Infrastructure-as-code for gateway configuration |
 
 ---
 
@@ -36,223 +44,379 @@ rust-ai-gateway/
 ├── Cargo.toml                    # Workspace root
 ├── crates/
 │   ├── gateway-core/             # Core library: providers, routing, middleware
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── lib.rs
-│   │       ├── config.rs         # Configuration loading and validation
-│   │       ├── error.rs          # Core error types
-│   │       ├── types.rs          # Shared types (Request, Response, etc.)
-│   │       ├── providers/        # Provider abstractions
-│   │       │   ├── mod.rs
-│   │       │   ├── traits.rs     # Core provider trait
-│   │       │   ├── openai.rs     # OpenAI implementation
-│   │       │   ├── anthropic.rs  # Anthropic implementation
-│   │       │   ├── google.rs     # Google implementation
-│   │       │   └── custom.rs     # Custom provider interface
-│   │       ├── middleware/        # Middleware layer
-│   │       │   ├── mod.rs
-│   │       │   ├── rate_limiter.rs
-│   │       │   ├── cost_meter.rs
-│   │       │   ├── cache.rs
-│   │       │   ├── auth.rs       # API key validation
-│   │       │   └── telemetry.rs  # OpenTelemetry middleware
-│   │       └── router/           # Request routing logic
-│   │           ├── mod.rs
-│   │           └── strategies.rs
 │   ├── gateway-api/              # HTTP API layer (axum handlers)
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── lib.rs
-│   │       ├── main.rs           # Entry point for the server
-│   │       ├── handlers/         # HTTP handlers
-│   │       │   ├── chat.rs       # Chat completions
-│   │       │   ├── completions.rs
-│   │       │   └── health.rs
-│   │       └── middleware/       # HTTP middleware
-│   │           └── mod.rs
 │   ├── gateway-cli/              # CLI tool for configuration and management
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── main.rs
-│   │       └── commands/         # CLI subcommands
-│   │           ├── config.rs
-│   │           ├── status.rs
-│   │           └── cache.rs
-│   └── gateway-config/           # Configuration schemas and validation
-│       ├── Cargo.toml
-│       └── src/
-│           ├── lib.rs
-│           ├── schema.rs
-│           └── validation.rs
-├── config/                       # Default configuration files
+│   ├── gateway-config/           # Configuration schemas and validation
+│   ├── gateway-cache/            # Pluggable cache backends
+│   └── gateway-telemetry/        # OpenTelemetry + RustFS integration
+├── terraform/                    # Terraform provider (Go)
+│   ├── provider/
+│   └── modules/
+├── config/
 │   ├── default.yaml
 │   └── example.yaml
 ├── docs/
-│   ├── initial-idea.md
-│   └── implementation-plan.md   # This document
-├── .github/
-│   └── workflows/
-│       ├── ci.yml               # CI pipeline
-│       └── release.yml          # Release automation
-├── Dockerfile
-├── docker-compose.yml
-├── README.md
-└── CONTRIBUTING.md
+│   ├── specs/                    # Detailed specifications
+│   └── implementation-plan.md    # This document
+├── k8s/                          # Kubernetes manifests
+├── monitoring/                   # Grafana dashboards
+└── .github/workflows/            # CI/CD
 ```
 
 ---
 
-## Implementation Phases
+## Specifications
 
-### Phase 1: Foundation & Project Scaffolding
+OpenSpec is the single source of truth for behavioral requirements. Specs live in `openspec/specs/`.
 
-**Goal**: Establish the project structure, dependencies, and core abstractions
-
-#### Tasks
-
-1. **Initialize workspace** with Cargo workspace configuration
-2. **Set up crate structure** with the directory layout above
-3. **Define core types** (Request, Response, ProviderConfig, etc.)
-4. **Implement provider trait** with async streaming support
-5. **Create configuration system** with YAML/TOML support
-6. **Set up error handling** with thiserror and anyhow
-7. **Add basic CLI** with clap for configuration validation
-
-#### Key Dependencies for Phase 1
-
-```toml
-[workspace]
-members = [
-    "crates/gateway-core",
-    "crates/gateway-api",
-    "crates/gateway-cli",
-    "crates/gateway-config",
-]
-
-[workspace.dependencies]
-tokio = { version = "1.0", features = ["full"] }
-axum = { version = "0.7", features = ["macros"] }
-reqwest = { version = "0.11", features = ["stream", "json"] }
-serde = { version = "1.0", features = ["derive"] }
-serde_yaml = "0.9"
-serde_toml = "0.8"
-thiserror = "1.0"
-anyhow = "1.0"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-```
-
-### Phase 2: Core Functionality
-
-**Goal**: Implement the core gateway logic
-
-#### Tasks
-
-1. **Provider abstraction layer** - Unified interface for all providers
-2. **First provider implementation** (OpenAI) with streaming
-3. **Request/Response transformation** - Normalize across providers
-4. **Basic routing logic** - Route to correct provider based on config
-5. **HTTP API endpoints** - Chat completions, health check
-6. **SSE streaming passthrough** - No buffering overhead
-
-#### Implementation Details
-
-- Use `axum::extract::Json` for request handling
-- Implement `Stream` for SSE responses
-- Use `tokio::sync::mpsc` for streaming relay
-
-### Phase 3: Middleware & Features
-
-**Goal**: Add rate limiting, caching, metering, and observability
-
-#### Tasks
-
-1. **Rate limiter** - Token bucket per key and per provider
-2. **Cost metering** - Track token usage, calculate costs
-3. **Response caching** - Deduplicate identical requests with TTL
-4. **OpenTelemetry integration** - Tracing, metrics, logging
-5. **Authentication middleware** - API key validation
-6. **Configuration hot-reload** - Watch for config changes
-
-#### Key Libraries
-
-- `governor` for rate limiting
-- `moka` for concurrent caching
-- `opentelemetry` for observability
-- `tower` for middleware composition
-
-### Phase 4: Production Readiness
-
-**Goal**: Make it production-ready with error handling, monitoring, and deployment
-
-#### Tasks
-
-1. **Comprehensive error handling** - Structured error responses
-2. **Graceful shutdown** - Handle SIGTERM/SIGINT
-3. **Health checks and readiness probes** - Kubernetes-ready
-4. **Metrics and dashboards** - Grafana dashboards with OpenTelemetry
-5. **Docker and Kubernetes deployment** - Dockerfile, K8s manifests
-6. **CI/CD pipeline** - GitHub Actions with testing and releases
-7. **Documentation** - API docs, configuration reference
+| Spec | Name | OpenSpec Path | Dependencies | Effort |
+|------|------|---------------|--------------|--------|
+| Configuration | Config loading & validation | [configuration](../openspec/specs/configuration/spec.md) | None | 1 week |
+| Provider Abstraction | Provider trait & implementations | [provider-abstraction](../openspec/specs/provider-abstraction/spec.md) | Configuration | 2 weeks |
+| Request Routing | Provider selection & fallback | [request-routing](../openspec/specs/request-routing/spec.md) | Provider Abstraction | 1 week |
+| HTTP API | Chat completions, SSE streaming | [http-api](../openspec/specs/http-api/spec.md) | Configuration | 1 week |
+| Transport Layer | HTTPS, HTTP/3 (QUIC), mTLS | [transport-layer](../openspec/specs/transport-layer/spec.md) | Configuration | 3 weeks |
+| Plugin System | DI & extensibility | [plugin-system](../openspec/specs/plugin-system/spec.md) | Configuration | 3 weeks |
+| Response Caching | moka-based cache | [response-caching](../openspec/specs/response-caching/spec.md) | Plugin System | 1 week |
+| Pluggable Cache | Redis/Valkey/memory backends | [pluggable-cache](../openspec/specs/pluggable-cache/spec.md) | Response Caching | 2 weeks |
+| Observability | OpenTelemetry tracing & metrics | [observability](../openspec/specs/observability/spec.md) | Plugin System | 2 weeks |
+| Telemetry Storage | RustFS cloud storage | [telemetry-storage](../openspec/specs/telemetry-storage/spec.md) | Observability | 2 weeks |
+| Enterprise Features | SSO, RBAC, audit, compliance | [enterprise-features](../openspec/specs/enterprise-features/spec.md) | Configuration | 4 weeks |
+| Feature Flags | Config-driven feature flags + usage telemetry | [feature-flags](../openspec/specs/feature-flags/spec.md) | Configuration | 2 weeks |
+| Web UI | Admin dashboard, user management | [web-ui](../openspec/specs/web-ui/spec.md) | Enterprise Features | 4 weeks |
+| CLI | Command-line interface | [cli](../openspec/specs/cli/spec.md) | Configuration | 1 week |
+| Production Readiness | K8s, Docker, CI/CD | [production-readiness](../openspec/specs/production-readiness/spec.md) | All core specs | 2 weeks |
+| Terraform Provider | IaC for gateway config | [terraform-provider](../openspec/specs/terraform-provider/spec.md) | Configuration | 3 weeks |
 
 ---
 
-## Core Traits and Types
+## Dependency Graph
 
-### Provider Trait
-
-```rust
-#[async_trait]
-pub trait Provider: Send + Sync {
-    async fn complete_chat(&self, request: ChatRequest) -> Result<ChatResponse, ProviderError>;
-    async fn stream_chat(&self, request: ChatRequest) -> Result<ChatStream, ProviderError>;
-    fn name(&self) -> &str;
-    fn supports_streaming(&self) -> bool;
-}
+```
+                         ┌─────────────┐
+                         │ Foundation  │
+                         └──────┬──────┘
+                                │
+              ┌─────────────────┼─────────────────┐
+              │                 │                 │
+              ▼                 ▼                 ▼
+       ┌─────────────┐  ┌─────────────┐  ┌─────────────┐
+       │   Core      │  │   Config    │  │  Terraform  │
+       │  Gateway    │  │   System    │  │   Provider  │
+       └──────┬──────┘  └──────┬──────┘  └─────────────┘
+              │                 │
+              ▼                 ▼
+       ┌─────────���───────────────────────┐
+       │         Plugin System           │
+       │   (DI & Extensibility Layer)    │
+       └───────────────┬─────────────────┘
+                       │
+       ┌───────────────┼───────────────┬───────────────┐
+       │               │               │               │
+       ▼               ▼               ▼               ▼
+┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
+│  Transport  │ │  Middleware  │ │ Observability│ │   Other     │
+│  Layer      │ │  (Auth, RL) │ │   (OTEL)    │ │  Plugins    │
+│ (TLS, QUIC) │ │             │ │             │ │             │
+└──────┬──────┘ └──────┬──────┘ └──────┬──────┘ └─────────────┘
+       │               │               │
+       └───────────────┼───────────────┘
+                       │
+                       ▼
+                ┌─────────────┐
+                │ Production  │
+                │  Readiness  │
+                └─────────────┘
 ```
 
-### Core Types
+---
 
-```rust
-pub struct ChatRequest {
-    pub messages: Vec<Message>,
-    pub model: String,
-    pub max_tokens: Option<u32>,
-    pub temperature: Option<f32>,
-    pub stream: bool,
-}
+## Recommended Implementation Order
 
-pub struct ChatResponse {
-    pub content: String,
-    pub usage: TokenUsage,
-    pub model: String,
-}
+1. **Foundation** - Start here, everything depends on it
+2. **Core Gateway** - Get a working gateway ASAP
+3. **Config System** - Configuration loading & validation
+4. **Plugin System** - DI layer enables all extensibility
+5. **Transport Layer** - HTTPS, HTTP/3 (QUIC), mTLS (critical for production)
+6. **HTTP API** - Chat completions, SSE streaming
+7. **Middleware** - Auth, rate limiting (uses plugin system)
+8. **Pluggable Cache** - Redis/Valkey/memory backends
+9. **Observability** - OpenTelemetry (uses plugin system)
+10. **Telemetry Storage** - RustFS cloud storage
+11. **Production Readiness** - K8s, Docker, CI/CD
+12. **Terraform Provider** - Can parallel with everything
 
-pub struct TokenUsage {
-    pub prompt_tokens: u32,
-    pub completion_tokens: u32,
-    pub total_tokens: u32,
-}
+---
 
-pub struct ProviderConfig {
-    pub name: String,
-    pub api_key: String,
-    pub base_url: String,
-    pub models: Vec<String>,
-    pub rate_limit: Option<RateLimit>,
-}
+## Plugin System Architecture
+
+The gateway uses an **event-driven Dependency Injection** approach with a **hybrid event bus** supporting both internal plugins and external consumers.
+
+### Design Principles
+
+1. **Event-driven** - Plugins subscribe to events and perform actions
+2. **Trait-based DI** - All extensible components implement traits
+3. **Configuration-driven** - Plugins configured via YAML/TOML
+4. **Priority ordering** - Plugins execute in configured order
+5. **Error isolation** - Plugin failures don't crash the gateway
+6. **Metrics** - Per-plugin execution metrics via OpenTelemetry
+
+### SSO Group Mapping
+
+The gateway supports SSO group → team mapping for enterprise adoption:
+
+```yaml
+sso:
+  group_mapping:
+    # OIDC groups → gateway teams
+    - sso_group: "Engineering"
+      gateway_team: "engineering"
+      role: "team-lead"
+    
+    - sso_group: "Engineering-Backend"
+      gateway_team: "backend-team"
+      role: "member"
+    
+    - sso_group: "Platform-Admins"
+      gateway_team: "platform-admins"
+      role: "admin"
+    
+    # Default role for users without group mapping
+    default_role: "viewer"
+  
+  attribute_mapping:
+    user_id: "sub"
+    email: "email"
+    name: "name"
+    groups: "groups"
+    department: "department"
+    job_title: "job_title"
 ```
+
+**Web UI shows**:
+- User profile (name, email, department, job title)
+- SSO group memberships
+- Team assignments (based on group mapping)
+- Role in each team
+- User list with filtering by group/team/role
+
+### Feature Flags (Config-driven)
+
+The gateway supports feature flags for controlled rollouts, configured via YAML/TOML or Terraform (no remote toggling):
+
+```yaml
+feature_flags:
+  # Global flags
+  new_streaming_protocol:
+    enabled: true
+    description: "Use new streaming protocol"
+    owner: "platform-team"
+  
+  # Per-team flags
+  advanced_rate_limiting:
+    enabled: true
+    teams:
+      - "engineering"
+      - "platform-admins"
+    description: "Enable advanced rate limiting per team"
+  
+  # Per-user flags
+  beta_provider_support:
+    enabled: false
+    users:
+      - "user@example.com"
+```
+
+**Usage telemetry** (opt-in, no phone home):
+
+| Storage | Use Case | Dependencies | Internal/External |
+|---------|----------|--------------|-------------------|
+| **Vendor endpoint** | Default telemetry for product intelligence | None | External (vendor) |
+| **Local file** | On-prem backup, no dependencies | None | Internal only |
+| **PostgreSQL** | Enterprise with existing DB | PostgreSQL | Internal or external |
+| **ClickHouse** | Fast analytics, high volume | ClickHouse | Internal or external |
+| **RustFS/S3** | Object storage, long-term | RustFS/S3 | Internal or external |
+| **OpenTelemetry** | OTLP export to existing backend | OTLP collector | Internal or external |
+
+**Note**: Usage telemetry is enabled by default and sends anonymized data to the vendor endpoint. Enterprises can disable telemetry or configure their own endpoint. No PII is ever sent.
+
+```yaml
+usage_telemetry:
+  enabled: true  # Enabled by default (anonymized)
+  anonymize: true  # Anonymize all user data
+  
+  # Vendor endpoint (default, for product intelligence)
+  vendor_endpoint:
+    enabled: true
+    url: "https://telemetry.example.com/v1/usage"
+    api_key: "${USAGE_TELEMETRY_API_KEY}"  # Enterprise provides API key
+  
+  # Optional: local storage backup
+  local:
+    enabled: false
+    path: "/var/lib/gateway/telemetry"
+    retention_days: 90
+  
+  # Optional: enterprise-controlled endpoints
+  storage:
+    postgresql:
+      enabled: false
+      url: "${DATABASE_URL}"
+      table: "gateway_usage"
+    clickhouse:
+      enabled: false
+      url: "http://clickhouse:8123"
+      database: "gateway"
+    rustfs:
+      enabled: false
+      bucket: "gateway-telemetry"
+      prefix: "usage/"
+    otlp:
+      enabled: false
+      endpoint: "http://localhost:4317"
+```
+
+### Event Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        AI Gateway                               │
+├─────────────────────────────────────────────────────────────────┤
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │                    Internal Event Bus                    │   │
+│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐             │   │
+│  │  │ Plugin A │  │ Plugin B │  │ Plugin C │  ...         │   │
+│  │  └──────────┘  └──────────┘  └──────────┘             │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                              │                                  │
+│                              ▼                                  │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │                   External Event API                     │   │
+│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐             │   │
+│  │  │ Webhooks │  │   SSE    │  │WebSocket │             │   │
+│  │  └──────────┘  └──────────┘  └──────────┘             │   │
+│  └─────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                     External Consumers                          │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐      │
+│  │  Audit   │  │ Metrics  │  │ Alerting │  │ Custom   │      │
+│  │  System  │  │ Backend  │  │ Service  │  │ App      │      │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘      │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Event Types
+
+| Event | Description | Example Use Case |
+|-------|-------------|------------------|
+| `RequestReceived` | Request enters gateway | Header injection, audit logging |
+| `RequestForwarded` | Request sent to provider | Metrics, logging |
+| `ResponseReceived` | Response from provider | Metrics, alerting |
+| `ResponseSent` | Response sent to client | Audit logging |
+| `ErrorOccurred` | Error occurred | Alerting, retry logic |
+| `Provider健康Changed` | Provider health changed | Alerting, failover |
+| `ConfigReloaded` | Config reloaded | Cache invalidation |
+| `CacheHit` | Cache hit | Metrics |
+| `CacheMiss` | Cache miss | Metrics, cache warming |
+| `RateLimitExceeded` | Rate limit exceeded | Alerting, logging |
+
+### Internal vs External
+
+| Aspect | Internal Event Bus | External Event API |
+|--------|-------------------|-------------------|
+| **Consumers** | Plugins, modules | External systems |
+| **Protocol** | In-process | HTTP/WebSocket |
+| **Latency** | Microseconds | Milliseconds |
+| **Security** | Trusted | Auth required |
+| **Rate Limiting** | None | Configurable |
+| **Use Case** | Plugin coordination | External integration |
+
+### Example: Internal Plugin
+
+```yaml
+plugins:
+  - name: "audit-logger"
+    enabled: true
+    priority: 100
+    subscribe_to:
+      - "RequestReceived"
+      - "ResponseReceived"
+    config:
+      log_level: "info"
+```
+
+### Example: External Webhook
+
+```yaml
+event_api:
+  enabled: true
+  webhooks:
+    - name: "external-audit"
+      url: "https://audit.example.com/events"
+      events: ["RequestReceived", "ResponseReceived"]
+      auth:
+        type: "bearer"
+        token: "${AUDIT_TOKEN}"
+      retry:
+        max_attempts: 3
+        backoff: "exponential"
+```
+
+### Example: External SSE
+
+```yaml
+event_api:
+  sse:
+    enabled: true
+    path: "/events/stream"
+    auth:
+      type: "api_key"
+    rate_limit:
+      requests_per_minute: 100
+```
+
+### Reference Implementations
+
+| Project | Pattern | Language | Notes |
+|---------|---------|----------|-------|
+| **Kubernetes** | CRDs/Operators + Watch API | Go | Internal controllers + external watch |
+| **Envoy Proxy** | Filter Chain + Access Logs | C++/Wasm | Internal filters + external logging |
+| **Kong** | Plugin System + Webhooks | Lua | Internal plugins + external delivery |
+| **Datadog Agent** | Checks + Forwarder | Go | Internal collection + external shipping |
+| **Prometheus** | Scraper + Remote Write | Go | Internal metrics + external export |
+
+For detailed specifications, see `openspec/specs/plugin-system/spec.md`.
 
 ---
 
 ## Configuration Example
 
 ```yaml
-# config/default.yaml
 server:
   host: "0.0.0.0"
   port: 8080
   workers: 4
+  
+  tls:
+    enabled: true
+    cert_file: "/etc/gateway/tls/cert.pem"
+    key_file: "/etc/gateway/tls/key.pem"
+  
+  http2:
+    enabled: true
+    max_concurrent_streams: 100
+  
+  http3:
+    enabled: true
+    port: 8443
+    max_idle_timeout: 30s
+  
+  limits:
+    max_connections: 10000
+    max_connections_per_ip: 100
 
 providers:
   openai:
@@ -265,15 +429,6 @@ providers:
       requests_per_minute: 60
       tokens_per_minute: 100000
 
-  anthropic:
-    api_key: "${ANTHROPIC_API_KEY}"
-    base_url: "https://api.anthropic.com/v1"
-    models:
-      - claude-3-opus
-      - claude-3-sonnet
-    rate_limit:
-      requests_per_minute: 30
-
 routing:
   default_provider: "openai"
   fallback_providers:
@@ -281,58 +436,29 @@ routing:
     - google
 
 cache:
-  enabled: true
-  ttl_seconds: 3600
-  max_size: 10000
+  response:
+    enabled: true
+    backend: "memory"
+  rate_limit:
+    enabled: true
+    backend: "memory"
 
 telemetry:
   enabled: true
-  endpoint: "http://localhost:4317"
-  service_name: "ai-gateway"
-
-metering:
-  enabled: true
-  metrics:
-    - request_count
-    - token_usage
-    - cost_estimate
+  exporters:
+    otlp:
+      endpoint: "http://localhost:4317"
+    storage:
+      enabled: true
+      provider: "s3"
+      bucket: "ai-gateway-telemetry"
 ```
-
----
-
-## Development Workflow
-
-1. **Local development**: `cargo run --bin gateway-api`
-2. **Testing**: `cargo test --workspace`
-3. **Linting**: `cargo clippy --workspace`
-4. **Formatting**: `cargo fmt`
-5. **Build**: `cargo build --release`
-6. **Docker**: `docker build -t rust-ai-gateway .`
-
----
-
-## Performance Considerations
-
-1. **Zero-copy parsing** - Use `bytes::Bytes` for request/response bodies
-2. **Connection pooling** - `reqwest` connection pool for provider API calls
-3. **Memory efficiency** - `Arc`, `RwLock`, and `ArcStr` for shared state
-4. **Async I/O** - Non-blocking I/O with tokio
-5. **Streaming** - Byte-streaming responses without buffering
-6. **Concurrency** - Leverage Rust's fearless concurrency with async
 
 ---
 
 ## Next Steps
 
-1. Implement Phase 1 scaffolding (create workspace, crates, and basic types)
-2. Set up CI/CD pipeline
-3. Start with OpenAI provider implementation
-4. Implement SSE streaming passthrough
-5. Add rate limiting and caching
-6. Integrate OpenTelemetry
-7. Add configuration hot-reload
-8. Create monitoring dashboards
-
----
-
-*This plan provides a comprehensive roadmap for building the Rust AI Gateway from scratch. Each phase can be completed incrementally, with clear milestones and deliverables.*
+1. Review and finalize specs
+2. Start implementation with Spec 01
+3. Set up CI/CD pipeline
+4. Begin core gateway development
