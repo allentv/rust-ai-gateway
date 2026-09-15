@@ -18,6 +18,79 @@ Provide a web-based admin dashboard for managing the AI gateway, including provi
 - **WHEN** a user is authenticated via SSO
 - **THEN** the web UI displays the dashboard
 
+### Requirement: SSO User Profile Display
+- The web UI MUST display the user's SSO profile information including:
+  - Display name (from OIDC `name` claim)
+  - Email (from OIDC `email` claim)
+  - Department (if available)
+  - Job title (if available)
+  - User ID (from OIDC `sub` claim)
+- The user profile MUST be accessible from a profile menu in the top navigation.
+- The user profile MUST be read-only (no editing in UI).
+
+#### Scenario: Display user profile
+- **WHEN** a user accesses their profile
+- **THEN** the web UI shows their name, email, department, job title, and user ID
+
+#### Scenario: Profile menu accessible
+- **WHEN** a user is authenticated
+- **THEN** a profile menu is visible in the top navigation bar
+
+### Requirement: SSO Group Membership Display
+- The web UI MUST display the user's SSO group memberships.
+- The user MUST see which groups they belong to (e.g., "Engineering", "Data-Science").
+- The user MUST see which teams they are assigned to (based on group mapping).
+- The user MUST see their role in each team.
+- Group membership MUST be displayed in the user profile and/or team pages.
+
+#### Scenario: Display group memberships
+- **WHEN** a user accesses their profile or team page
+- **THEN** the web UI shows their SSO group memberships and team assignments
+
+#### Scenario: Group-to-team mapping visible
+- **WHEN** a user belongs to SSO groups that map to gateway teams
+- **THEN** the web UI shows both the SSO group and the corresponding gateway team
+
+#### Scenario: Role in each team visible
+- **WHEN** a user is in multiple teams
+- **THEN** the web UI shows their role in each team (e.g., "Engineering (team-lead)", "Data-Science (member)")
+
+### Requirement: User List with SSO Attributes
+- The web UI MUST provide a user list view for admins.
+- The user list MUST show: user ID, name, email, department, groups, teams, and roles.
+- The user list MUST support filtering by group, team, and role.
+- The user list MUST support searching by name or email.
+
+#### Scenario: Admin views user list
+- **WHEN** an admin accesses the user list
+- **THEN** the web UI shows all users with their SSO attributes, groups, teams, and roles
+
+#### Scenario: Filter users by group
+- **WHEN** an admin filters users by group "Engineering"
+- **THEN** the web UI shows only users in the "Engineering" group
+
+#### Scenario: Search users by name
+- **WHEN** an admin searches for "John"
+- **THEN** the web UI shows users whose name contains "John"
+
+### Requirement: Team Management with SSO Groups
+- The web UI MUST show SSO groups alongside gateway teams.
+- The web UI MUST allow admins to map SSO groups to gateway teams.
+- The web UI MUST show which SSO groups are mapped to each team.
+- The web UI MUST allow admins to assign roles to SSO groups.
+
+#### Scenario: Map SSO group to team via UI
+- **WHEN** an admin maps SSO group "Engineering" to gateway team "engineering"
+- **THEN** the web UI stores the mapping and syncs users on next login
+
+#### Scenario: View group-to-team mapping
+- **WHEN** an admin views the team management page
+- **THEN** the web UI shows which SSO groups are mapped to each team
+
+#### Scenario: Assign role to SSO group via UI
+- **WHEN** an admin assigns "team-lead" role to SSO group "Engineering"
+- **THEN** all users in "Engineering" get "team-lead" role in the mapped team
+
 ### Requirement: Dashboard with Real-Time Usage
 - The web UI MUST display real-time usage dashboards with the following metrics:
   - Request counts per provider and model

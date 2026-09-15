@@ -24,6 +24,133 @@ Provide enterprise-grade features for the AI gateway, including SSO/SAML/OIDC in
 - **WHEN** a request presents a valid SAML assertion
 - **THEN** the gateway allows the request
 
+### Requirement: SSO Group Mapping to Teams
+- The gateway MUST map SSO groups (OIDC `groups` claim or SAML groups) to gateway teams.
+- Group-to-team mapping MUST be configurable via YAML/TOML.
+- Groups MUST be automatically synced to teams on login.
+- Users MUST be automatically assigned to teams based on group membership.
+- Group membership changes MUST be reflected on next login.
+
+```yaml
+sso:
+  group_mapping:
+    # OIDC groups → gateway teams
+    - sso_group: "Engineering"
+      gateway_team: "engineering"
+      role: "team-lead"
+    
+    - sso_group: "Engineering-Backend"
+      gateway_team: "backend-team"
+      role: "member"
+    
+    - sso_group: "Engineering-Frontend"
+      gateway_team: "frontend-team"
+      role: "member"
+    
+    - sso_group: "Data-Science"
+      gateway_team: "data-science"
+      role: "member"
+    
+    - sso_group: "Platform-Admins"
+      gateway_team: "platform-admins"
+      role: "admin"
+    
+    # Default role for users without group mapping
+    default_role: "viewer"
+```
+
+#### Scenario: User with SSO group gets team assignment
+- **WHEN** a user with OIDC group "Engineering" logs in
+- **THEN** the user is automatically added to the "engineering" team with "team-lead" role
+
+#### Scenario: User with multiple groups
+- **WHEN** a user belongs to multiple SSO groups (e.g., "Engineering" and "Data-Science")
+- **THEN** the user is added to both "engineering" and "data-science" teams
+
+#### Scenario: Group change on next login
+- **WHEN** a user's group membership changes in the IdP
+- **THEN** on next login, the user's team assignments are updated
+
+#### Scenario: Default role for unmapped groups
+- **WHEN** a user belongs to a group not in the mapping
+- **THEN** the user gets the default role ("viewer")
+
+### Requirement: SSO User Attribute Extraction
+- The gateway MUST extract and store the following OIDC/SAML attributes:
+  - `sub` (subject/user ID)
+  - `email`
+  - `name` (display name)
+  - `groups` (group membership)
+  - `department` (if available)
+  - `job_title` (if available)
+- These attributes MUST be stored in the user profile.
+- The gateway MUST support custom attribute mapping for IdP-specific claims.
+
+```yaml
+sso:
+  attribute_mapping:
+    user_id: "sub"
+    email: "email"
+    name: "name"
+    groups: "groups"
+    department: "department"
+    job_title: "job_title"
+    # Custom attributes
+    custom:
+      - sso_claim: "custom:team"
+        gateway_attribute: "team_id"
+```
+
+#### Scenario: Extract user attributes from OIDC
+- **WHEN** a user authenticates via OIDC
+- **THEN** the gateway extracts and stores email, name, groups, department, and job_title
+
+#### Scenario: Custom attribute mapping
+- **WHEN** the IdP provides a custom claim "custom:team"
+- **THEN** the gateway maps it to the gateway attribute "team_id"
+
+### Requirement: Group-Based Access Control (GBAC)
+- The gateway MUST support group-based access control in addition to RBAC.
+- SSO groups MUST be used to automatically assign permissions.
+- Group membership MUST determine which virtual keys, providers, and resources a user can access.
+- Group-based permissions MUST be configurable.
+
+```yaml
+sso:
+  group_permissions:
+    # Group "Engineering" can access all OpenAI models
+    - group: "Engineering"
+      permissions:
+        - provider: "openai"
+          models: ["gpt-4", "gpt-3.5-turbo"]
+        - provider: "anthropic"
+          models: ["claude-3-opus"]
+    
+    # Group "Data-Science" can access only GPT-4
+    - group: "Data-Science"
+      permissions:
+        - provider: "openai"
+          models: ["gpt-4"]
+    
+    # Group "Platform-Admins" has full access
+    - group: "Platform-Admins"
+      permissions:
+        - provider: "*"
+          models: ["*"]
+```
+
+#### Scenario: Group-based provider access
+- **WHEN** a user in "Engineering" group requests access to OpenAI
+- **THEN** the request is allowed (group has OpenAI permission)
+
+#### Scenario: Group-based model restriction
+- **WHEN** a user in "Data-Science" group requests access to GPT-3.5-turbo
+- **THEN** the request is denied (group only has GPT-4 permission)
+
+#### Scenario: Group-based admin access
+- **WHEN** a user in "Platform-Admins" group accesses admin features
+- **THEN** the request is allowed (group has full access)
+
 ### Requirement: Virtual Keys with Per-Team Budgets
 - The gateway MUST support virtual keys that can be assigned to teams or projects.
 - Virtual keys MUST have configurable budget limits (token count, cost, request count).
