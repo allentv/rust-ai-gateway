@@ -10,7 +10,7 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 - The benchmark MUST measure p50, p95, p99, and p99.9 latency from first token at gateway to first token at client.
 - The benchmark MUST use a real or mock OpenAI-compatible provider with controlled response times.
 - The benchmark MUST run with 1, 10, 50, and 100 concurrent streaming connections.
-- Results MUST be published as a Criterion benchmark in `benches/streaming_latency.rs`.
+- Results MUST be produced by `bench/bench-streaming.sh` using `oha` with `--latency-correction` and `--json` output.
 
 #### Scenario: Streaming latency measured at low concurrency
 - **WHEN** the streaming latency benchmark runs with 1 concurrent connection
@@ -26,9 +26,9 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 ### Requirement: Throughput benchmark
 - The gateway MUST provide a benchmark measuring sustained requests per second under concurrent load.
-- The benchmark MUST measure requests/second, error rate, p99, and p99.9 latency at 100, 500, 1,000, and 5,000 concurrent connections.
-- The benchmark MUST use `wrk` or `k6` for load generation against the HTTP API.
-- Results MUST be published as a Criterion benchmark in `benches/throughput.rs`.
+- The benchmark MUST measure requests/second, error rate, p99, and p99.9 latency at [PHONE], 500, 1,000, and 5,000 concurrent connections.
+- The benchmark MUST use `oha` for load generation against the HTTP API.
+- Results MUST be produced by `bench/bench-throughput.sh` using `oha` with `--json` output.
 
 #### Scenario: Throughput at moderate load
 - **WHEN** the throughput benchmark runs with 500 concurrent connections
@@ -44,9 +44,9 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 ### Requirement: Memory footprint benchmark
 - The gateway MUST provide a benchmark measuring RSS memory at idle and under load.
-- The benchmark MUST measure memory at idle, 100, 500, and 1,000 concurrent connections.
+- The benchmark MUST measure memory at idle, [PHONE], 500, and [PHONE] concurrent connections.
 - The benchmark MUST report memory per connection (RSS / concurrent connections).
-- Results MUST be published as a Criterion benchmark in `benches/memory.rs`.
+- Results MUST be produced by `bench/bench-memory.sh` using `docker stats` and `oha` for load generation.
 
 #### Scenario: Idle memory measured
 - **WHEN** the memory benchmark runs at idle (no connections)
@@ -78,7 +78,8 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 - The gateway MUST provide a comparison benchmark measuring identical workloads against LiteLLM (Python) and direct provider calls.
 - The comparison MUST use the same hardware, same provider endpoint, same prompts, and same concurrency levels.
 - The comparison MUST measure: requests/second, p99 and p99.9 latency, RSS memory, and startup time.
-- Results MUST be published in `benches/competitive.rs` and formatted for blog post inclusion.
+- Results MUST be produced by `bench/bench-competitive.sh` and formatted for blog post inclusion.
+- **DEFERRED**: Competitive comparison vs LiteLLM is deferred to post-launch. Core benchmarks (streaming, throughput, memory, startup) are implemented.
 
 #### Scenario: Gateway vs LiteLLM throughput
 - **WHEN** identical workloads run on the gateway and LiteLLM
@@ -95,7 +96,7 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 ### Requirement: Cold start benchmark
 - The gateway MUST provide a benchmark measuring time from process start to first request served.
 - The benchmark MUST measure startup time with default config and with 10 configured providers.
-- Results MUST be published in `benches/startup.rs`.
+- Results MUST be produced by `bench/bench-startup.sh` using health check polling.
 
 #### Scenario: Cold start with minimal config
 - **WHEN** the gateway starts with default config
@@ -154,10 +155,16 @@ The benchmark harness consists of the following components:
 | Component | Location | Purpose |
 |---|---|---|
 | Mock provider | `crates/mock-provider/` | OpenAI-compatible server with controlled response times, failure rates, and token delays |
-| Docker Compose stack | `docker-compose.bench.yml` | Reproducible benchmark environment: mock provider + gateway + load generator |
+| Mock provider Dockerfile | `crates/mock-provider/Dockerfile` | Container build for the mock provider |
+| Docker Compose stack | `docker-compose.bench.yml` | Reproducible benchmark environment: mock provider + gateway + bench runner |
 | Gateway config | `config/bench.yaml` | Pre-configured gateway routing to mock provider |
-| Bench scripts | `bench/README.md` | Instructions and scripts for running all benchmark scenarios |
-| Load generator | oha (Docker) | Rust-native HTTP load generator with percentile reporting |
+| Benchmark README | `bench/README.md` | Hardware requirements, setup steps, and interpretation guide |
+| Run all benchmarks | `bench/run-all.sh` | Runs all benchmark scripts sequentially, saves results |
+| Streaming latency | `bench/bench-streaming.sh` | Measures p50/p95/p99/p99.9 latency at 1/10/50/100 concurrency |
+| Throughput | `bench/bench-throughput.sh` | Measures req/s at [PHONE]/500/1000/5000 concurrency |
+| Memory footprint | `bench/bench-memory.sh` | Measures RSS at idle and under load |
+| Cold start | `bench/bench-startup.sh` | Measures time from start to first request |
+| Load generator | oha (installed in bench-runner) | Rust-native HTTP load generator with percentile reporting |
 
 ### Mock Provider Configuration
 
@@ -176,12 +183,14 @@ The mock provider (`crates/mock-provider/`) is configurable via environment vari
 # Start the stack
 docker compose -f docker-compose.bench.yml up -d
 
-# Run streaming latency benchmark
-docker compose -f docker-compose.bench.yml run --rm bench-runner \
-  oha -c [PHONE] --latency-correction \
-  -m POST -t application/json \
-  -d '{"model":"gpt-4","messages":[{"role":"user","content":"Hello"}],"stream":true}' \
-  http://gateway:8080/v1/chat/completions
+# Run all benchmarks
+docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/run-all.sh
+
+# Or run individual benchmarks
+docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/bench-streaming.sh
+docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/bench-throughput.sh
+docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/bench-memory.sh
+docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/bench-startup.sh
 
 # Tear down
 docker compose -f docker-compose.bench.yml down

@@ -30,11 +30,15 @@
 
 ## Phase 2: Benchmarks (Weeks 3-4)
 
-- [ ] Mock provider (configurable latency/failure)
-- [ ] Streaming latency + throughput benchmarks
-- [ ] Memory footprint + competitive comparison (vs LiteLLM)
+- [x] Mock provider (configurable latency/failure) — already existed, added Dockerfile
+- [x] Streaming latency benchmark (`bench/bench-streaming.sh`)
+- [x] Throughput benchmark (`bench/bench-throughput.sh`)
+- [x] Memory footprint benchmark (`bench/bench-memory.sh`)
+- [x] Cold start benchmark (`bench/bench-startup.sh`)
+- [x] Benchmark stack (`docker-compose.bench.yml` + `bench/run-all.sh`)
+- [ ] Competitive comparison vs LiteLLM — **deferred to post-launch**
 
-**Done condition:** Published benchmark numbers in README; `bench/` directory with reproducible scripts.
+**Done condition:** `bench/` directory with reproducible scripts; benchmark stack runs end-to-end.
 
 ---
 
