@@ -54,3 +54,19 @@ run = "cargo doc --workspace --no-deps"
 [tasks.fmt-crate]
 description = "Format a specific crate (usage: mise run fmt-crate gateway-core)"
 run = "cargo fmt -p {{arg(name='crate', i=1, required=true)}}"
+
+[tasks.graft-build]
+description = "Build Graft code graph (structural, no LLM)"
+run = "graft build"
+
+[tasks.graft-deep]
+description = "Build Graft code graph with LLM summaries (reads .env.graft)"
+run = "set -a && source .env.graft && set +a && graft build --deep --allow-partial"
+
+[tasks.graft-map]
+description = "Show Graft repo map"
+run = "graft map"
+
+[tasks.graft-ask]
+description = "Query Graft graph (usage: mise run graft-ask -- 'how does auth work?')"
+run = "graft ask {{arg(name='query', i=1, required=true)}}"
