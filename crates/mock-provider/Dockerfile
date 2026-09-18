@@ -1,5 +1,5 @@
 # Mock provider Dockerfile — for benchmark stack
-FROM rust:1.96.0-bookworm AS builder
+FROM rust:1.98-bookworm AS builder
 
 WORKDIR /app
 
