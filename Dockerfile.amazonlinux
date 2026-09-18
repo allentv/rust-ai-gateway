@@ -1,0 +1,61 @@
+# Stage 1: Build
+FROM rust:1.96.0-bookworm AS builder
+
+WORKDIR /app
+
+# Cache dependencies: copy manifests first, create dummy sources, build deps
+COPY Cargo.toml Cargo.lock ./
+COPY crates/gateway-core/Cargo.toml crates/gateway-core/Cargo.toml
+COPY crates/gateway-api/Cargo.toml crates/gateway-api/Cargo.toml
+COPY crates/gateway-cli/Cargo.toml crates/gateway-cli/Cargo.toml
+COPY crates/gateway-config/Cargo.toml crates/gateway-config/Cargo.toml
+COPY crates/mock-provider/Cargo.toml crates/mock-provider/Cargo.toml
+
+# Create dummy source files to satisfy cargo build
+RUN mkdir -p crates/gateway-core/src crates/gateway-api/src crates/gateway-cli/src crates/gateway-config/src crates/mock-provider/src && \
+    echo "fn main() {}" > crates/gateway-api/src/main.rs && \
+    echo "fn main() {}" > crates/gateway-cli/src/main.rs && \
+    echo "" > crates/gateway-core/src/lib.rs && \
+    echo "" > crates/gateway-api/src/lib.rs && \
+    echo "" > crates/gateway-cli/src/lib.rs && \
+    echo "" > crates/gateway-config/src/lib.rs && \
+    echo "" > crates/mock-provider/src/lib.rs
+
+# Build dependencies (cached layer)
+RUN cargo build --release 2>/dev/null || true
+
+# Now copy actual source code
+COPY crates/ crates/
+
+# Build the release binary
+RUN cargo build --release --bin gateway-api
+
+# Stage 2: Runtime — Amazon Linux 2023
+FROM amazonlinux:2023 AS runtime
+
+RUN dnf install -y ca-certificates curl-minimal shadow-utils && \
+    dnf clean all
+
+# Create non-root user
+RUN groupadd -r gateway && useradd -r -g gateway gateway
+
+WORKDIR /app
+
+# Copy binary from builder
+COPY --from=builder /app/target/release/gateway-api /app/gateway-api
+
+# Copy default config
+COPY config/ /app/config/
+
+# Set ownership
+RUN chown -R gateway:gateway /app
+
+USER gateway
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
+
+ENTRYPOINT ["/app/gateway-api"]
+CMD ["--config", "/app/config/default.yaml"]

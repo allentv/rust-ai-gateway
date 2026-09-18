@@ -1,7 +1,7 @@
 # Rust AI Gateway — Default Configuration
 #
 # This is the default configuration file for the AI Gateway.
-# Environment variables can be referenced as ${VAR_NAME}.
+# Environment variables can be referenced as $ENV_VAR_NAME.
 
 server:
   host: "0.0.0.0"

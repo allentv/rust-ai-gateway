@@ -1,7 +1,7 @@
 # Rust AI Gateway — Example Configuration
 #
 # This file demonstrates all available configuration options.
-# Environment variables can be referenced as ${VAR_NAME}.
+# Environment variables can be referenced as $ENV_VAR_NAME.
 
 # Server configuration
 server:

@@ -29,6 +29,12 @@ struct Cli {
     config: String,
 }
 
+/// Require a valid API key for all routes except liveness/readiness probes.
+async fn auth(
+    Extension(state): Extension<Arc<AppState>>,
+    request: Request,
+    next: Next,
+) -> Response {
     let path = request.uri().path();
     // Liveness/readiness probes must not require API keys.
     if path == "/health" || path == "/ready" {
