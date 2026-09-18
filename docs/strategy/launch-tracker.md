@@ -79,7 +79,7 @@
 - [x] Create GitHub org: [tributary-gateway](https://github.com/tributary-gateway)
 - [x] Create public repos (tributary, docs, website)
 - [x] Landing page initialized — lives in `tributary-gateway/website` (WIP, basic HTML)
-- [ ] Enable GitHub Pages on website repo
+- [ ] Enable GitHub Pages on website repo — enabled, serving static HTML from `main` branch
 - [ ] Blog: "Why I built a Rust AI Gateway" (launch post) — lives in `tributary-gateway/website`
 - [x] Contact email: `hello@tributary.slmail.me` (SimpleLogin alias)
 - [x] Licensing: BSL 1.1 (tributary), CC BY 4.0 (docs, website)
@@ -95,7 +95,8 @@
 - [ ] Recruit 3-5 design partners (companies using 2+ AI providers)
 - [ ] Onboarding guide for design partners
 - [x] Push docs site to `tributary-gateway/docs`
-- [ ] Enable GitHub Pages on docs repo
+- [x] Enable GitHub Pages on docs repo — live at https://tributary-gateway.github.io/docs/
+- [x] Set up GitHub Actions workflow for docs (auto-build + deploy on push)
 - [x] Push landing page to `tributary-gateway/website`
 - [x] Push README + examples to `tributary-gateway/tributary`
 - [ ] Set up cross-repo publishing (private CI → public repo's GHCR + releases)
