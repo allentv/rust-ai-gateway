@@ -1,6 +1,7 @@
 [tools]
-rust = "1.96.0"
-node = "22"
+rust = "1.98"
+node = "24"
+pnpm = "12.4"
 
 [tasks.build]
 description = "Build the workspace (development)"
