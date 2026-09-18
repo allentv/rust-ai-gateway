@@ -1,9 +1,24 @@
 # Launch Tracker — Hard Dependencies
 
-**Target**: Public launch (binary/docs-only repo, no source)
+**Target**: Public launch (binary/docs-only, no source)
 **Deadline**: End of November 2026
 **Budget**: ~85hr across 10 weeks (12hr/week)
 **Created**: 2026-09-18
+
+---
+
+## Repository Structure
+
+| Repo | GitHub | Local Path | Visibility | Purpose |
+|---|---|---|---|---|
+| `rust-ai-gateway` | `github.com/allentv/rust-ai-gateway` | `~/workspace/github/rust-ai-gateway` | Private | Source code, CI/CD |
+| `tributary` | `github.com/tributary-gateway/tributary` | `~/workspace/github/tributary-gateway/tributary` | Public | README, binary releases, issue templates, examples |
+| `docs` | `github.com/tributary-gateway/docs` | `~/workspace/github/tributary-gateway/docs` | Public | Documentation site (Starlight) |
+| `website` | `github.com/tributary-gateway/website` | `~/workspace/github/tributary-gateway/website` | Public | Landing page, blog |
+
+- **Project name**: Tributary ([naming decision](naming-decision.md))
+- **GitHub org**: [tributary-gateway](https://github.com/tributary-gateway)
+- **Domain**: Deferred (GitHub Pages for now)
 
 ---
 
@@ -60,11 +75,18 @@
 
 ## Phase 4: Brand + Landing (Weeks 7-8)
 
-- [ ] Finalize project name + register domain + create GitHub org
-- [ ] Landing page (single-page: value prop, benchmark highlights, CTA)
-- [ ] Blog: "Why I built a Rust AI Gateway" (launch post)
+- [x] Finalize project name: **Tributary**
+- [x] Create GitHub org: [tributary-gateway](https://github.com/tributary-gateway)
+- [x] Create public repos (tributary, docs, website)
+- [x] Landing page initialized — lives in `tributary-gateway/website` (WIP, basic HTML)
+- [ ] Enable GitHub Pages on website repo
+- [ ] Blog: "Why I built a Rust AI Gateway" (launch post) — lives in `tributary-gateway/website`
+- [x] Contact email: `hello@tributary.slmail.me` (SimpleLogin alias)
+- [x] Licensing: BSL 1.1 (tributary), CC BY 4.0 (docs, website)
+- [x] Identity hiding: generic git author + email on all public repos
+- [x] WIP notices on all public repos
 
-**Done condition:** Landing page live on Cloudflare Pages/Vercel; blog post drafted and reviewed by design partners.
+**Done condition:** Landing page live on GitHub Pages; blog post drafted and reviewed by design partners.
 
 ---
 
@@ -72,12 +94,15 @@
 
 - [ ] Recruit 3-5 design partners (companies using 2+ AI providers)
 - [ ] Onboarding guide for design partners
-- [ ] Create public repo (docs, examples, issue templates, no source code)
+- [x] Push docs site to `tributary-gateway/docs`
+- [ ] Enable GitHub Pages on docs repo
+- [x] Push landing page to `tributary-gateway/website`
+- [x] Push README + examples to `tributary-gateway/tributary`
 - [ ] Set up cross-repo publishing (private CI → public repo's GHCR + releases)
 - [ ] Prep HN/Reddit/Twitter content
 - [ ] Launch week execution (HN, r/rust, r/programming, Twitter thread)
 
-**Done condition:** Public repo live with docs + release links; 3-5 partners with onboarding complete; launch content published; all issues responded to within 24hr.
+**Done condition:** All three public repos live; docs site serving; landing page serving; binary releases on `tributary-gateway/tributary`; 3-5 partners with onboarding complete; launch content published; all issues responded to within 24hr.
 
 ---
 
