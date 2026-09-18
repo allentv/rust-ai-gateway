@@ -1,0 +1,81 @@
+---
+title: Architecture
+description: How the Rust AI Gateway is designed
+---
+
+## Overview
+
+The gateway is a thin proxy that sits between your application and AI providers. It adds routing, rate limiting, caching, and observability without modifying request/response semantics.
+
+```mermaid
+graph LR
+    Client --> Gateway
+    Gateway --> OpenAI
+    Gateway --> Anthropic
+    Gateway --> MockProvider
+```
+
+## Request flow
+
+```mermaid
+graph TD
+    A[Client Request] --> B[Auth Middleware]
+    B --> C[Rate Limiter]
+    C --> D[Cache Check]
+    D -->|Hit| E[Return Cached Response]
+    D -->|Miss| F[Router]
+    F --> G[Provider]
+    G --> H[Response]
+    H --> I[Cache Store]
+    H --> J[Cost Meter]
+    J --> K[Response to Client]
+```
+
+### 1. Authentication
+Validates the `Authorization` header against configured API keys. Probe paths (`/health`, `/ready`) bypass auth.
+
+### 2. Rate limiting
+Per-provider rate limiting using the `governor` crate. Returns `429 Too Many Requests` with `Retry-After` header when exceeded.
+
+### 3. Cache
+Optional response caching via Redis (via `moka` in-memory + Redis persistence). Identical requests within TTL are served from cache.
+
+### 4. Routing
+Resolves the target provider from the request model or falls back to the configured default. On provider failure, tries fallback providers in order.
+
+### 5. Provider call
+Forwards the request to the resolved provider using `reqwest` with connection pooling. Streaming responses are relayed byte-by-byte without buffering.
+
+### 6. Cost metering
+Optional per-request cost tracking for billing and usage dashboards.
+
+## Key design decisions
+
+| Decision | Rationale |
+|---|---|
+| **Rust + Tokio** | Sub-millisecond overhead, memory safety, no GC pauses |
+| **Axum** | Tower-based middleware, excellent streaming support |
+| **reqwest with rustls** | TLS without OpenSSL dependency |
+| **moka + Redis** | In-memory speed with distributed cache option |
+| **governor** | Token-bucket rate limiting with zero allocations |
+| **OpenAI-compatible API** | Drop-in replacement for existing OpenAI SDK users |
+
+## Provider isolation
+
+Each provider is self-contained with its own:
+- HTTP client (connection pool)
+- Rate limiter
+- Model list
+- Base URL and credentials
+
+Providers don't share state, so a failure in one doesn't affect others.
+
+## Streaming
+
+The gateway relays SSE streams without buffering:
+1. Opens a streaming connection to the provider
+2. Reads each SSE event from the provider
+3. Forwards it immediately to the client
+4. No parsing, transformation, or aggregation in between
+
+This means the gateway adds near-zero latency to streaming — the first token arrives as fast as the provider can generate it.

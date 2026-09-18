@@ -1,0 +1,38 @@
+---
+title: Rust AI Gateway
+description: The enterprise AI gateway for multi-provider routing
+template: splash
+hero:
+  tagline: Route once. Run everywhere.
+  image:
+    file: ../../assets/houston.webp
+  actions:
+    - text: Quick Start
+      link: /getting-started
+      icon: right-arrow
+    - text: GitHub
+      link: https://github.com/allentv/rust-ai-gateway
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## What is Rust AI Gateway?
+
+A high-throughput, low-latency proxy service that routes AI requests across multiple providers (OpenAI, Anthropic, and more) with a unified API, rate limiting, caching, and observability.
+
+<CardGrid stagger>
+	<Card title="Multi-Provider Routing" icon="star">
+		Unified API for OpenAI, Anthropic, and more. Switch providers without changing your application.
+	</Card>
+	<Card title="Enterprise Ready" icon="setting">
+		Rate limiting, response caching, cost metering, and authentication out of the box.
+	</Card>
+	<Card title="High Performance" icon="rocket">
+		Built in Rust with Tokio. Sub-millisecond overhead per request.
+	</Card>
+	<Card title="Self-Hosted" icon="laptop">
+		Run anywhere — Docker, Kubernetes, or bare metal. Your data stays your infrastructure.
+	</Card>
+</CardGrid>

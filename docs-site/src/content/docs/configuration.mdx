@@ -1,0 +1,128 @@
+---
+title: Configuration
+description: All configuration options for the Rust AI Gateway
+---
+
+The gateway is configured via a YAML or TOML file. Environment variables can be referenced as `$ENV_VAR_NAME`.
+
+## Minimal configuration
+
+```yaml
+server:
+  host: "0.0.0.0"
+  port: 8080
+
+providers:
+  openai:
+    api_key: "$OPENAI_API_KEY"
+    base_url: "https://api.openai.com/v1"
+    models:
+      - gpt-4o
+
+routing:
+  default_provider: "openai"
+```
+
+## Server
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `host` | string | `0.0.0.0` | Listen address |
+| `port` | integer | `8080` | Listen port |
+| `workers` | integer | CPU count | Number of worker threads |
+
+## Providers
+
+Each provider block configures an upstream AI API:
+
+```yaml
+providers:
+  openai:
+    api_key: "$OPENAI_API_KEY"
+    base_url: "https://api.openai.com/v1"
+    models:
+      - gpt-4o
+      - gpt-4o-mini
+    rate_limit:
+      requests_per_minute: 60
+      tokens_per_minute: 100000
+```
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `api_key` | string | yes | API key (use `$ENV_VAR` for env substitution) |
+| `base_url` | string | yes | Provider API base URL |
+| `models` | list | yes | Supported model identifiers |
+| `rate_limit.requests_per_minute` | integer | no | Max requests per minute |
+| `rate_limit.tokens_per_minute` | integer | no | Max tokens per minute |
+
+## Routing
+
+```yaml
+routing:
+  default_provider: "openai"
+  fallback_providers:
+    - anthropic
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `default_provider` | string | (required) | Default provider when none specified |
+| `fallback_providers` | list | `[]` | Ordered fallback list on provider failure |
+
+## Cache
+
+```yaml
+cache:
+  enabled: true
+  ttl_seconds: 3600
+  max_size: 10000
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `true` | Enable response caching |
+| `ttl_seconds` | integer | `3600` | Cache entry lifetime in seconds |
+| `max_size` | integer | `10000` | Maximum cached entries |
+
+## Authentication
+
+```yaml
+auth:
+  api_keys:
+    - "sk-my-secret-key"
+  required: false
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `api_keys` | list | `[]` | Valid API keys. Empty = open mode (any key accepted) |
+| `required` | boolean | `false` | Reject requests without a valid key |
+
+## Telemetry
+
+```yaml
+telemetry:
+  enabled: false
+  service_name: "ai-gateway"
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `false` | Enable OpenTelemetry export |
+| `service_name` | string | `ai-gateway` | OTLP service name |
+
+## Metering
+
+```yaml
+metering:
+  enabled: false
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `false` | Enable request cost metering |
+
+## Full example
+
+See [`config/example.yaml`](https://github.com/allentv/rust-ai-gateway/blob/main/config/example.yaml) for a complete configuration example with all options.

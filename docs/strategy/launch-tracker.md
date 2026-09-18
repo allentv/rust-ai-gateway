@@ -44,11 +44,17 @@
 
 ## Phase 3: Docs (Weeks 5-6)
 
-- [ ] README rewrite (problem → solution → quickstart → benchmarks)
-- [ ] Getting Started guide (5-min quickstart)
-- [ ] Config reference + CHANGELOG.md
+- [x] Starlight docs site (`docs-site/`)
+- [x] Landing page (Introduction)
+- [x] Quick Start guide (5-min docker quickstart)
+- [x] Configuration reference (all schema options)
+- [x] API Reference (endpoints, request/response shapes)
+- [x] Architecture overview (request flow, design decisions)
+- [x] Benchmarks docs (how to run, interpretation)
+- [x] Deployment guide (Docker, binary, Kubernetes)
+- [ ] README rewrite (deferred — docs site covers this)
 
-**Done condition:** README is polished first impression; quickstart works end-to-end; config reference covers all schema options.
+**Done condition:** Docs site builds and serves; covers all implemented features.
 
 ---
 

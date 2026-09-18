@@ -1,0 +1,133 @@
+---
+title: API Reference
+description: HTTP API endpoints for the Rust AI Gateway
+---
+
+The gateway exposes an OpenAI-compatible API. All endpoints accept and return JSON.
+
+## Base URL
+
+```
+http://localhost:8080
+```
+
+## Authentication
+
+Most endpoints require an `Authorization: Bearer <api-key>` header. Authentication can be disabled in [configuration](/configuration#authentication).
+
+## Endpoints
+
+### Health Check
+
+```
+GET /health
+```
+
+Returns gateway status. Does not require authentication.
+
+**Response** `200 OK`:
+```json
+{
+  "service": "rust-ai-gateway",
+  "status": "ok",
+  "version": "0.1.0"
+}
+```
+
+### Readiness Check
+
+```
+GET /ready
+```
+
+Returns `200` when providers are reachable, `503` when unreachable. Does not require authentication.
+
+### Chat Completions
+
+```
+POST /v1/chat/completions
+```
+
+OpenAI-compatible chat completions endpoint. Supports both streaming and non-streaming.
+
+**Request body**:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `model` | string | yes | Model identifier (e.g., `gpt-4o`) |
+| `messages` | array | yes | Array of `{"role": "...", "content": "..."}` |
+| `stream` | boolean | no | Enable SSE streaming (default: `false`) |
+| `temperature` | float | no | Sampling temperature |
+| `max_tokens` | integer | no | Maximum tokens to generate |
+
+**Non-streaming response** `200 OK`:
+```json
+{
+  "id": "chatcmpl-abc123",
+  "object": "chat.completion",
+  "model": "gpt-4o",
+  "choices": [{
+    "index": 0,
+    "message": {"role": "assistant", "content": "..."},
+    "finish_reason": "stop"
+  }],
+  "usage": {
+    "prompt_tokens": 10,
+    "completion_tokens": 20,
+    "total_tokens": 30
+  }
+}
+```
+
+**Streaming response** `200 OK`:
+
+Returns `text/event-stream` with SSE chunks:
+
+```
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","model":"gpt-4o","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","model":"gpt-4o","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}
+
+data: [DONE]
+```
+
+### List Models
+
+```
+GET /v1/models
+```
+
+Returns all configured models across providers.
+
+**Response** `200 OK`:
+```json
+{
+  "object": "list",
+  "data": [
+    {"id": "gpt-4o", "object": "model", "owned_by": "openai"},
+    {"id": "claude-sonnet-4-20250514", "object": "model", "owned_by": "anthropic"}
+  ]
+}
+```
+
+## Error responses
+
+All errors follow the OpenAI error format:
+
+```json
+{
+  "error": {
+    "type": "invalid_request_error",
+    "message": "Invalid model specified"
+  }
+}
+```
+
+| HTTP Status | Meaning |
+|---|---|
+| `400` | Invalid request (bad JSON, missing fields) |
+| `401` | Authentication failed |
+| `429` | Rate limit exceeded (`Retry-After` header included) |
+| `500` | Internal server error |
+| `502` | Provider error (upstream failure) |
+| `503` | Service unavailable (provider unreachable) |
