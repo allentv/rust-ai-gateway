@@ -41,9 +41,7 @@ pub struct ProviderRateLimiter {
 
 impl ProviderRateLimiter {
     /// Create rate limiters from provider configurations
-    pub fn from_config(
-        providers: &HashMap<String, gateway_config::schema::ProviderConfig>,
-    ) -> Self {
+    pub fn from_config(providers: &HashMap<String, gateway_config::schema::ProviderConfig>) -> Self {
         let mut limiters = HashMap::new();
 
         for (name, config) in providers {

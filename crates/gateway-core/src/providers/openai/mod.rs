@@ -292,10 +292,10 @@ impl Provider for OpenAiProvider {
                         }
                         futures::stream::iter(chunks).boxed()
                     }
-                    Err(e) => futures::stream::once(async move {
-                        Err(GatewayError::provider("openai", e.to_string()))
-                    })
-                    .boxed(),
+                    Err(e) => {
+                        futures::stream::once(async move { Err(GatewayError::provider("openai", e.to_string())) })
+                            .boxed()
+                    }
                 }
             })
             .boxed();

@@ -79,8 +79,8 @@ pub fn estimate_cost_micros(model: &str, usage: &TokenUsage) -> u64 {
         .or_else(|| model_price("google", model))
         .unwrap_or((DEFAULT_PROMPT_PRICE, DEFAULT_COMPLETION_PRICE));
 
-    let total_usd = usage.prompt_tokens as f64 * prompt_price * 0.001
-        + usage.completion_tokens as f64 * completion_price * 0.001;
+    let total_usd =
+        usage.prompt_tokens as f64 * prompt_price * 0.001 + usage.completion_tokens as f64 * completion_price * 0.001;
 
     let micros = (total_usd * MICROS_PER_DOLLAR as f64).round() as u64;
 

@@ -37,8 +37,7 @@ async fn validate_config(path: &str) -> Result<()> {
 async fn show_config(path: &str) -> Result<()> {
     tracing::info!("Loading configuration from: {}", path);
 
-    let config = gateway_config::validation::load_config_with_env(path)
-        .context("Failed to load configuration")?;
+    let config = gateway_config::validation::load_config_with_env(path).context("Failed to load configuration")?;
 
     println!("Configuration from: {}", path);
     println!();

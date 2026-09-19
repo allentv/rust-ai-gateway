@@ -30,11 +30,7 @@ struct Cli {
 }
 
 /// Require a valid API key for all routes except liveness/readiness probes.
-async fn auth(
-    Extension(state): Extension<Arc<AppState>>,
-    request: Request,
-    next: Next,
-) -> Response {
+async fn auth(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
     // Liveness/readiness probes must not require API keys.
     if path == "/health" || path == "/ready" {
@@ -58,11 +54,7 @@ async fn auth(
 
 /// Resolve the serving provider for this request and attach it to extensions,
 /// then enforce the per-provider rate limit (429 + Retry-After).
-async fn rate_limit(
-    Extension(state): Extension<Arc<AppState>>,
-    request: Request,
-    next: Next,
-) -> Response {
+async fn rate_limit(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
     // Opportunistically resolve the provider from the body; on failure fall
     // back to the default provider.
     let (parts, body) = request.into_parts();
@@ -143,8 +135,7 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     tracing::info!("Loading configuration from: {}", cli.config);
 
-    let config = gateway_config::validation::load_config_with_env(&cli.config)
-        .expect("Failed to load configuration");
+    let config = gateway_config::validation::load_config_with_env(&cli.config).expect("Failed to load configuration");
 
     tracing::info!(
         "Starting gateway on {}:{}",

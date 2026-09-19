@@ -1,0 +1,29 @@
+# Rustfmt Configuration — Stable settings only
+# https://rust-lang.github.io/rustfmt/
+# Run `cargo fmt` to format, `cargo fmt --check` to verify
+
+# Width
+max_width = 120
+fn_call_width = 60
+attr_fn_like_width = 70
+struct_lit_width = 18
+struct_variant_width = 35
+array_width = 60
+chain_width = 60
+single_line_if_else_max_width = 50
+single_line_let_else_max_width = 50
+
+# Indentation
+hard_tabs = false
+tab_spaces = 4
+
+# Misc
+use_small_heuristics = "Default"
+merge_derives = true
+use_field_init_shorthand = false
+use_try_shorthand = false
+force_explicit_abi = true
+reorder_imports = true
+reorder_modules = true
+edition = "2021"
+style_edition = "2021"

@@ -115,10 +115,7 @@ where
                     let provider = extension_provider.clone().unwrap_or(chat_response.provider);
                     meter.record_request(&provider, &chat_response.usage).await;
                     if meter.is_enabled() {
-                        let cost = crate::pricing::estimate_cost_micros(
-                            &chat_response.model,
-                            &chat_response.usage,
-                        );
+                        let cost = crate::pricing::estimate_cost_micros(&chat_response.model, &chat_response.usage);
                         meter.record_estimated_cost(cost).await;
                     }
                 }

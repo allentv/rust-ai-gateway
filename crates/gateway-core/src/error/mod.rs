@@ -116,34 +116,22 @@ impl GatewayError {
 impl From<GatewayError> for (axum::http::StatusCode, axum::Json<serde_json::Value>) {
     fn from(err: GatewayError) -> Self {
         let (status, error_type) = match &err {
-            GatewayError::ProviderNotFound(_) => {
-                (axum::http::StatusCode::NOT_FOUND, "provider_not_found")
-            }
-            GatewayError::ModelNotSupported { .. } => {
-                (axum::http::StatusCode::BAD_REQUEST, "model_not_supported")
-            }
-            GatewayError::Timeout(_) => {
-                (axum::http::StatusCode::GATEWAY_TIMEOUT, "request_timeout")
-            }
+            GatewayError::ProviderNotFound(_) => (axum::http::StatusCode::NOT_FOUND, "provider_not_found"),
+            GatewayError::ModelNotSupported { .. } => (axum::http::StatusCode::BAD_REQUEST, "model_not_supported"),
+            GatewayError::Timeout(_) => (axum::http::StatusCode::GATEWAY_TIMEOUT, "request_timeout"),
             GatewayError::RateLimitExceeded(_) => (
                 axum::http::StatusCode::TOO_MANY_REQUESTS,
                 "rate_limit_exceeded",
             ),
-            GatewayError::Authentication(_) => {
-                (axum::http::StatusCode::UNAUTHORIZED, "authentication_error")
-            }
+            GatewayError::Authentication(_) => (axum::http::StatusCode::UNAUTHORIZED, "authentication_error"),
             GatewayError::Configuration(_) => (
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                 "configuration_error",
             ),
-            GatewayError::Serialization(_) => {
-                (axum::http::StatusCode::BAD_REQUEST, "serialization_error")
-            }
+            GatewayError::Serialization(_) => (axum::http::StatusCode::BAD_REQUEST, "serialization_error"),
             GatewayError::Network(_) => (axum::http::StatusCode::BAD_GATEWAY, "network_error"),
             GatewayError::StreamClosed => (axum::http::StatusCode::BAD_GATEWAY, "stream_closed"),
-            GatewayError::Provider { .. } => {
-                (axum::http::StatusCode::BAD_GATEWAY, "provider_error")
-            }
+            GatewayError::Provider { .. } => (axum::http::StatusCode::BAD_GATEWAY, "provider_error"),
             GatewayError::Internal(_) => (
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                 "internal_error",

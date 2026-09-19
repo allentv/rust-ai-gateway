@@ -9,9 +9,7 @@ use axum::{
     http::{header, StatusCode},
     response::Response,
 };
-use gateway_config::schema::{
-    CacheConfig, MeteringConfig, MetricType, ProviderConfig, RateLimitConfig,
-};
+use gateway_config::schema::{CacheConfig, MeteringConfig, MetricType, ProviderConfig, RateLimitConfig};
 use std::convert::Infallible;
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
@@ -213,8 +211,7 @@ async fn test_auth_layer_rejects_missing_key() {
     let validator = Arc::new(AuthValidator::new(vec!["secret".to_string()], true));
     let layer = AuthLayer::new(validator);
 
-    let inner =
-        service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+    let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
     let svc = layer.layer(inner);
 
     // Missing key -> 401
@@ -249,8 +246,7 @@ async fn test_rate_limit_layer_passthrough() {
     let limiter = Arc::new(ProviderRateLimiter::from_config(&HashMap::new()));
     let layer = RateLimitLayer::new(limiter);
 
-    let inner =
-        service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+    let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
     let svc = layer.layer(inner);
 
     let mut req = Request::builder()
@@ -322,9 +318,7 @@ async fn test_cache_layer_miss_forwards() {
     }));
     let layer = CacheLayer::new(cache);
 
-    let inner = service_fn(|_req: Request| async {
-        Ok::<_, Infallible>(Response::new(Body::from("fresh")))
-    });
+    let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("fresh"))) });
     let svc = layer.layer(inner);
 
     let request = test_request("gpt-4");
@@ -377,3 +371,9 @@ async fn test_cost_meter_layer() {
     assert_eq!(stats.provider_tokens.get("openai"), Some(&30));
     assert!(stats.estimated_cost > 0);
 }
+
+// Sub-modules for test organization
+mod auth_layer_tests;
+mod cache_layer_tests;
+mod cost_meter_layer_tests;
+mod rate_limit_layer_tests;

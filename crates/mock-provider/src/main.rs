@@ -18,6 +18,7 @@ use uuid::Uuid;
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 struct ChatRequest {
     model: String,
     messages: Vec<ChatMessage>,
@@ -216,7 +217,9 @@ async fn chat_completions(
                 }],
             };
             let _ = tx
-                .send(Ok(Event::default().data(serde_json::to_string(&role_chunk).unwrap())))
+                .send(Ok(
+                    Event::default().data(serde_json::to_string(&role_chunk).unwrap())
+                ))
                 .await;
 
             // Send content tokens
@@ -244,9 +247,9 @@ async fn chat_completions(
                     }],
                 };
                 let _ = tx
-                    .send(Ok(Event::default().data(
-                        serde_json::to_string(&chunk).unwrap(),
-                    )))
+                    .send(Ok(
+                        Event::default().data(serde_json::to_string(&chunk).unwrap())
+                    ))
                     .await;
             }
 
@@ -254,8 +257,7 @@ async fn chat_completions(
             let _ = tx.send(Ok(Event::default().data("[DONE]"))).await;
         });
 
-        let stream: BoxStream<'static, Result<Event, std::io::Error>> =
-            Box::pin(ReceiverStream::new(rx));
+        let stream: BoxStream<'static, Result<Event, std::io::Error>> = Box::pin(ReceiverStream::new(rx));
         Sse::new(stream).into_response()
     } else {
         let response = ChatResponse {
@@ -289,8 +291,7 @@ async fn chat_completions(
 async fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info".parse().unwrap()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".parse().unwrap()),
         )
         .init();
 

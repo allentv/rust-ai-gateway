@@ -321,10 +321,10 @@ impl Provider for AnthropicProvider {
                         }
                         futures::stream::iter(chunks).boxed()
                     }
-                    Err(e) => futures::stream::once(async move {
-                        Err(GatewayError::provider("anthropic", e.to_string()))
-                    })
-                    .boxed(),
+                    Err(e) => {
+                        futures::stream::once(async move { Err(GatewayError::provider("anthropic", e.to_string())) })
+                            .boxed()
+                    }
                 }
             })
             .boxed();

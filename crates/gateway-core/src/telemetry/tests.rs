@@ -22,8 +22,7 @@ fn disabled_config(service_name: &str) -> TelemetryConfig {
 /// record, and nothing panics.
 #[test]
 fn test_disabled_returns_noop() {
-    let (tracer, meter) =
-        init(&disabled_config("test-service")).expect("disabled init must not fail");
+    let (tracer, meter) = init(&disabled_config("test-service")).expect("disabled init must not fail");
 
     // A span can be created and ended without a live collector.
     let mut span = tracer.start("test.operation");

@@ -81,9 +81,11 @@
 - [x] Landing page initialized — lives in `tributary-gateway/website` (WIP, basic HTML)
 - [x] Enable GitHub Pages on website repo — live at https://tributary-gateway.github.io/website/ via GitHub Actions
 - [ ] Blog: "Why I built a Rust AI Gateway" (launch post) — lives in `tributary-gateway/website`
-- [x] Contact email: `hello@tributary.slmail.me` (SimpleLogin alias)
+- [x] Contact email: `tributary-gateway@protonmail.com` (ProtonMail)
 - [x] Licensing: BSL 1.1 (tributary), CC BY 4.0 (docs, website)
 - [x] Identity hiding: generic git author + email on all public repos
+- [x] Commit history rewritten to Tributary Contributors
+- [x] SSH signing configured (verified badges on commits)
 - [x] WIP notices on all public repos
 
 **Done condition:** Landing page live on GitHub Pages; blog post drafted and reviewed by design partners.
@@ -100,8 +102,9 @@
 - [x] Push landing page to `tributary-gateway/website`
 - [x] Push README + examples to `tributary-gateway/tributary`
 - [ ] Set up cross-repo publishing (private CI → public repo's GHCR + releases)
-- [ ] Create `tributary-maintainer` GitHub account (rate-limited — retry after cooldown)
-- [ ] Add `tributary-maintainer` to org + configure SSH + force push all 3 repos
+- [x] Create GitHub account: `maintainer-tributary-gateway`
+- [x] Configure SSH key + signing key for new account
+- [x] Force push all 3 repos with rewritten history
 - [ ] Prep HN/Reddit/Twitter content
 - [ ] Launch week execution (HN, r/rust, r/programming, Twitter thread)
 

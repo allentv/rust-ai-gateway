@@ -21,8 +21,7 @@ pub enum ConfigError {
 /// Load configuration from a YAML file
 pub fn load_from_yaml(path: impl AsRef<Path>) -> Result<GatewayConfig, ConfigError> {
     let content = std::fs::read_to_string(path.as_ref())?;
-    let config: GatewayConfig =
-        serde_yaml::from_str(&content).map_err(|e| ConfigError::Parse(e.to_string()))?;
+    let config: GatewayConfig = serde_yaml::from_str(&content).map_err(|e| ConfigError::Parse(e.to_string()))?;
     validate(&config)?;
     Ok(config)
 }
@@ -30,8 +29,7 @@ pub fn load_from_yaml(path: impl AsRef<Path>) -> Result<GatewayConfig, ConfigErr
 /// Load configuration from a TOML file
 pub fn load_from_toml(path: impl AsRef<Path>) -> Result<GatewayConfig, ConfigError> {
     let content = std::fs::read_to_string(path.as_ref())?;
-    let config: GatewayConfig =
-        toml::from_str(&content).map_err(|e| ConfigError::Parse(e.to_string()))?;
+    let config: GatewayConfig = toml::from_str(&content).map_err(|e| ConfigError::Parse(e.to_string()))?;
     validate(&config)?;
     Ok(config)
 }
@@ -39,8 +37,7 @@ pub fn load_from_toml(path: impl AsRef<Path>) -> Result<GatewayConfig, ConfigErr
 /// Load configuration from a JSON file
 pub fn load_from_json(path: impl AsRef<Path>) -> Result<GatewayConfig, ConfigError> {
     let content = std::fs::read_to_string(path.as_ref())?;
-    let config: GatewayConfig =
-        serde_json::from_str(&content).map_err(|e| ConfigError::Parse(e.to_string()))?;
+    let config: GatewayConfig = serde_json::from_str(&content).map_err(|e| ConfigError::Parse(e.to_string()))?;
     validate(&config)?;
     Ok(config)
 }
@@ -161,8 +158,7 @@ pub fn load_config_with_env(path: impl AsRef<Path>) -> Result<GatewayConfig, Con
             Ok(config)
         }
         Some("toml") => {
-            let config: GatewayConfig =
-                toml::from_str(&resolved).map_err(|e| ConfigError::Parse(e.to_string()))?;
+            let config: GatewayConfig = toml::from_str(&resolved).map_err(|e| ConfigError::Parse(e.to_string()))?;
             validate(&config)?;
             Ok(config)
         }

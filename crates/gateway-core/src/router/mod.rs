@@ -4,9 +4,7 @@ use std::collections::HashMap;
 use tracing::{info, warn};
 
 use crate::error::GatewayError;
-use crate::providers::{
-    AnthropicProvider, CustomProvider, GoogleProvider, OpenAiProvider, Provider,
-};
+use crate::providers::{AnthropicProvider, CustomProvider, GoogleProvider, OpenAiProvider, Provider};
 use crate::types::{ChatChunk, ChatRequest, ChatResponse};
 use gateway_config::schema::{GatewayConfig, ProviderConfig};
 
@@ -59,10 +57,7 @@ impl Router {
     }
 
     /// Create a provider instance from configuration
-    fn create_provider(
-        name: &str,
-        config: &ProviderConfig,
-    ) -> Result<Box<dyn Provider>, GatewayError> {
+    fn create_provider(name: &str, config: &ProviderConfig) -> Result<Box<dyn Provider>, GatewayError> {
         let provider: Box<dyn Provider> = match name {
             "openai" => Box::new(OpenAiProvider::new(
                 config.api_key.clone(),
@@ -115,10 +110,7 @@ impl Router {
     }
 
     /// Resolve which provider to use for a request (primary or fallback)
-    pub fn resolve_provider<'a>(
-        &'a self,
-        request: &'a ChatRequest,
-    ) -> Result<&'a str, GatewayError> {
+    pub fn resolve_provider<'a>(&'a self, request: &'a ChatRequest) -> Result<&'a str, GatewayError> {
         let provider_name = request
             .provider
             .as_deref()

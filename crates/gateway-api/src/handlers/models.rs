@@ -7,9 +7,7 @@ use std::sync::Arc;
 use crate::AppState;
 
 /// List all available models across providers (OpenAI-compatible /v1/models endpoint)
-pub async fn list_models(
-    Extension(state): Extension<Arc<AppState>>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+pub async fn list_models(Extension(state): Extension<Arc<AppState>>) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     let models = state.router.available_models_with_providers();
 
     let data: Vec<Value> = models

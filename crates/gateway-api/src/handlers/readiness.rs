@@ -10,9 +10,7 @@ use crate::AppState;
 ///
 /// Returns 200 OK when every provider responds, 503 Service Unavailable
 /// otherwise.
-pub async fn readiness_check(
-    Extension(state): Extension<Arc<AppState>>,
-) -> (StatusCode, Json<Value>) {
+pub async fn readiness_check(Extension(state): Extension<Arc<AppState>>) -> (StatusCode, Json<Value>) {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(2))
         .build()

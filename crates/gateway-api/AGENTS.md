@@ -92,7 +92,7 @@ pub async fn chat_completion(
 4. **`handlers/health.rs`** — Health check endpoint
 5. **`handlers/mod.rs`** — Handler module re-exports
 6. **`middleware/mod.rs`** — Middleware module declarations
-7. **Tests** — Integration tests for HTTP endpoints
+7. **Tests** — Unit tests for all HTTP handlers (chat, health, models, readiness). Tests use the `tests/` directory pattern with shared helpers.
 
 ## Implementation Plan Reference
 

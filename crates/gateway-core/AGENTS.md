@@ -72,7 +72,7 @@ pub trait Provider: Send + Sync {
 4. **`router/`** — Request routing logic (planned, not started)
 5. **`middleware/`** — Rate limiter, cost meter, cache, auth, telemetry (planned, not started)
 6. **`config.rs`** — Configuration loading within core (planned, not started)
-7. **Tests** — No unit tests exist for any of the current modules
+7. **Tests** — Unit tests exist for middleware, types, error, pricing, router, telemetry, and providers (openai, anthropic). Tests use the `tests/` directory pattern.
 
 ## Implementation Plan Reference
 

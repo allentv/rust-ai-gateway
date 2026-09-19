@@ -78,9 +78,7 @@ pub fn init(config: &TelemetryConfig) -> Result<(Tracer, Meter), TelemetryError>
                 .tonic()
                 .with_endpoint(endpoint),
         )
-        .with_trace_config(
-            opentelemetry_sdk::trace::Config::default().with_resource(resource.clone()),
-        )
+        .with_trace_config(opentelemetry_sdk::trace::Config::default().with_resource(resource.clone()))
         .install_batch(runtime::Tokio)?;
 
     let meter_provider = opentelemetry_otlp::new_pipeline()

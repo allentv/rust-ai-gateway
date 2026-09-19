@@ -67,10 +67,7 @@ async fn handle_non_streaming(
 }
 
 /// Handle streaming chat completion requests via SSE
-async fn handle_streaming(
-    state: Arc<AppState>,
-    request: ChatRequest,
-) -> Result<Response, (StatusCode, Json<Value>)> {
+async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<Response, (StatusCode, Json<Value>)> {
     let stream = state.router.route_stream(request).await?;
 
     let sse_stream = stream
