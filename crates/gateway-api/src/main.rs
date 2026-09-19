@@ -1,8 +1,7 @@
 use anyhow::Result;
 use axum::body::Body;
 use axum::extract::{Extension, Request};
-use axum::http::header::AUTHORIZATION;
-use axum::http::StatusCode;
+use axum::http::{self, header::AUTHORIZATION, StatusCode};
 use axum::middleware::Next;
 use axum::response::IntoResponse;
 use axum::response::Response;
@@ -98,6 +97,74 @@ async fn rate_limit(Extension(state): Extension<Arc<AppState>>, request: Request
     }
 }
 
+/// Cache middleware: serve cached chat responses and populate cache for non-streaming requests.
+async fn cache(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
+    // Only intercept POST requests with JSON content type.
+    if request.method() != http::Method::POST
+        || !request
+            .headers()
+            .get(http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|ct| ct.starts_with("application/json"))
+            .unwrap_or(false)
+    {
+        return next.run(request).await;
+    }
+
+    let (parts, body) = request.into_parts();
+    let body_bytes = match axum::body::to_bytes(body, 2 * 1024 * 1024).await {
+        Ok(b) => b,
+        Err(_) => {
+            return Response::builder()
+                .status(StatusCode::BAD_REQUEST)
+                .body(Body::from("Failed to read request body"))
+                .unwrap();
+        }
+    };
+
+    let chat_request: ChatRequest = match serde_json::from_slice(&body_bytes) {
+        Ok(req) => req,
+        Err(_) => {
+            // Not a valid chat request; pass through.
+            let request = Request::from_parts(parts, Body::from(body_bytes));
+            return next.run(request).await;
+        }
+    };
+
+    // Streaming responses are never cached.
+    let store_in_cache = !chat_request.stream;
+
+    // Check cache for hit.
+    if let Some(cached) = state.cache.get(&chat_request).await {
+        tracing::debug!("Cache hit for model={}", chat_request.model);
+        return Response::builder()
+            .status(StatusCode::OK)
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .body(Body::from(cached))
+            .unwrap();
+    }
+
+    // Cache miss — forward to handler.
+    let request = Request::from_parts(parts, Body::from(body_bytes));
+    let response = next.run(request).await;
+
+    // Store non-streaming OK responses in cache.
+    if store_in_cache && response.status() == StatusCode::OK {
+        let (resp_parts, resp_body) = response.into_parts();
+        if let Ok(resp_bytes) = axum::body::to_bytes(resp_body, usize::MAX).await {
+            if !resp_bytes.is_empty() {
+                if let Ok(chat_response) = serde_json::from_slice::<gateway_core::types::ChatResponse>(&resp_bytes) {
+                    state.cache.put(&chat_request, &chat_response).await;
+                }
+                return Response::from_parts(resp_parts, Body::from(resp_bytes));
+            }
+        }
+        return Response::from_parts(resp_parts, Body::empty());
+    }
+
+    response
+}
+
 pub fn build_router(state: Arc<AppState>) -> axum::Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -112,8 +179,14 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             post(handlers::chat::chat_completion),
         )
         .route("/v1/models", get(handlers::models::list_models))
+        .route("/v1/cache/stats", get(handlers::cache::cache_stats))
+        .route(
+            "/v1/cache",
+            axum::routing::delete(handlers::cache::cache_clear),
+        )
         .layer(cors)
         .layer(TraceLayer::new_for_http())
+        .layer(axum::middleware::from_fn_with_state(state.clone(), cache))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             rate_limit,
