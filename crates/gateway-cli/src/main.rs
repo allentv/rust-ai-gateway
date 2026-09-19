@@ -16,6 +16,10 @@ struct Cli {
     #[command(subcommand)]
     command: Commands,
 
+    /// Gateway API URL (e.g. http://localhost:8080)
+    #[arg(short, long, global = true, default_value = "http://localhost:8080")]
+    gateway_url: String,
+
     /// Enable verbose logging
     #[arg(short, long, global = true)]
     verbose: bool,
@@ -54,6 +58,6 @@ async fn main() -> Result<()> {
     match cli.command {
         Commands::Config { command } => commands::config::run(command).await,
         Commands::Status => commands::status::run().await,
-        Commands::Cache { command } => commands::cache::run(command).await,
+        Commands::Cache { command } => commands::cache::run(command, &cli.gateway_url).await,
     }
 }

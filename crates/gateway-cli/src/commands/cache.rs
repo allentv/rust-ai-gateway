@@ -1,25 +1,59 @@
 use crate::commands::CacheCommand;
-use anyhow::Result;
+use anyhow::{Context, Result};
 
-pub async fn run(command: CacheCommand) -> Result<()> {
+pub async fn run(command: CacheCommand, gateway_url: &str) -> Result<()> {
     match command {
-        CacheCommand::Clear => clear_cache().await,
-        CacheCommand::Stats => show_stats().await,
+        CacheCommand::Clear => clear_cache(gateway_url).await,
+        CacheCommand::Stats => show_stats(gateway_url).await,
     }
 }
 
-async fn clear_cache() -> Result<()> {
+async fn clear_cache(gateway_url: &str) -> Result<()> {
     println!("Clearing response cache...");
-    // TODO: Implement actual cache clearing when cache middleware is implemented
-    println!("✓ Cache cleared (not yet implemented — this is a placeholder)");
+
+    let client = reqwest::Client::new();
+    let url = format!("{}/v1/cache", gateway_url);
+
+    let response = client
+        .delete(&url)
+        .send()
+        .await
+        .context("Failed to connect to gateway")?;
+
+    if response.status().is_success() {
+        println!("✓ Cache cleared");
+    } else {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        anyhow::bail!("Failed to clear cache: {} {}", status, body);
+    }
+
     Ok(())
 }
 
-async fn show_stats() -> Result<()> {
+async fn show_stats(gateway_url: &str) -> Result<()> {
     println!("Cache Statistics");
     println!("================");
-    // TODO: Implement actual cache stats when cache middleware is implemented
-    println!("Status: Not yet implemented from the CLI");
-    println!("  Caching is implemented in the gateway (see openspec/specs/response-caching).");
+
+    let client = reqwest::Client::new();
+    let url = format!("{}/v1/cache/stats", gateway_url);
+
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .context("Failed to connect to gateway")?;
+
+    if response.status().is_success() {
+        let stats: serde_json::Value = response.json().await?;
+        println!("Enabled: {}", stats["enabled"]);
+        println!("Entries: {}", stats["entry_count"]);
+        println!("Size: {}", stats["weighted_size"]);
+    } else {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        anyhow::bail!("Failed to get cache stats: {} {}", status, body);
+    }
+
     Ok(())
 }
