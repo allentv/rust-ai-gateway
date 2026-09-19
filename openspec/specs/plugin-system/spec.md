@@ -1,42 +1,7 @@
-# Plugin System & Dependency Injection
+# Plugin System
 
 ## Purpose
-Provide a configurable, extensible architecture using dependency injection and an event-driven plugin system that allows users to swap features in/out and perform actions based on gateway events (similar to Kubernetes CRDs and operators), without modifying gateway core code.
-
-## Design Patterns
-
-### Pattern: Event-Driven Architecture (Primary)
-Plugins subscribe to events and perform actions when events occur. Similar to Kubernetes controllers that watch for resource changes and reconcile state.
-
-```
-Event Bus → [Plugin A] → [Plugin B] → [Plugin C]
-                ↓            ↓            ↓
-            Action A     Action B     Action C
-```
-
-### Pattern: Tower Layer/Service (Request Pipeline)
-For request/response transformation, Tower's `Layer` and `Service` traits provide the middleware composition.
-
-```
-Request → [Plugin A] → [Plugin B] → [Core Service] → [Plugin B] → [Plugin A] → Response
-```
-
-### Pattern: Kubernetes CRDs & Operators (Inspiration)
-- **CRD**: Defines a custom resource schema
-- **Controller**: Watches for events on resources and performs actions
-- **Reconciler**: Ensures desired state matches actual state
-
-### Pattern: Envoy Filter Chain (Inspiration)
-Envoy proxy uses a filter chain where each filter can:
-- Read/modify headers
-- Read/modify body
-- Short-circuit the request
-- Continue to next filter
-
-### Pattern: Datadog Vector (Inspiration)
-Vector uses a pipeline of sources → transforms → sinks with configurable ordering.
-
----
+Provide a configurable, extensible architecture using dependency injection and an event-driven plugin system that allows users to swap features in/out and perform actions based on gateway events, without modifying gateway core code.
 
 ## Requirements
 
@@ -131,19 +96,19 @@ pub enum GatewayEvent {
 pub trait Plugin: Send + Sync {
     /// Plugin identifier
     fn name(&self) -> &str;
-    
+
     /// Plugin version
     fn version(&self) -> &str;
-    
+
     /// Events this plugin subscribes to
     fn subscribed_events(&self) -> Vec<EventType>;
-    
+
     /// Initialize plugin with configuration
     async fn init(&mut self, config: serde_json::Value) -> Result<(), PluginError>;
-    
+
     /// Handle an event
     async fn handle_event(&self, event: &GatewayEvent) -> Result<(), PluginError>;
-    
+
     /// Called when plugin is unloaded
     async fn shutdown(&mut self) -> Result<(), PluginError>;
 }
@@ -189,7 +154,7 @@ plugins:
     config:
       log_level: "info"
       include_body: false
-  
+
   - name: "metrics-exporter"
     enabled: true
     priority: 200
@@ -199,7 +164,7 @@ plugins:
       - "CacheMiss"
     config:
       export_interval: 60
-  
+
   - name: "alerting"
     enabled: true
     priority: 300
@@ -212,7 +177,7 @@ plugins:
       threshold:
         error_rate: 0.1
         latency_ms: 5000
-  
+
   - name: "custom-header-injection"
     enabled: true
     priority: 100
@@ -259,98 +224,6 @@ impl EventBus {
 - **WHEN** an event is published
 - **THEN** all internal subscribers receive the event asynchronously
 
-### Requirement: External event API
-- The gateway MUST provide an external event API for external consumers.
-- The external event API MUST support: Webhooks, Server-Sent Events (SSE), and WebSockets.
-- External consumers MUST authenticate via API key or OAuth2.
-- External consumers MUST be able to subscribe to specific event types.
-- Rate limiting MUST be applied to external event subscriptions.
-
-```yaml
-event_api:
-  enabled: true
-  port: 8081
-  
-  # Webhook subscriptions
-  webhooks:
-    - name: "audit-logger"
-      url: "https://audit.example.com/events"
-      events: ["RequestReceived", "ResponseReceived", "ErrorOccurred"]
-      auth:
-        type: "bearer"
-        token: "${AUDIT_WEBHOOK_TOKEN}"
-      retry:
-        max_attempts: 3
-        backoff: "exponential"
-    
-    - name: "metrics-exporter"
-      url: "https://metrics.example.com/ingest"
-      events: ["ResponseReceived", "CacheHit", "CacheMiss"]
-      auth:
-        type: "hmac"
-        secret: "${METRICS_WEBHOOK_SECRET}"
-  
-  # SSE endpoints
-  sse:
-    enabled: true
-    path: "/events/stream"
-    auth:
-      type: "api_key"
-      header: "X-API-Key"
-    rate_limit:
-      requests_per_minute: 100
-  
-  # WebSocket endpoints
-  websocket:
-    enabled: true
-    path: "/events/ws"
-    auth:
-      type: "api_key"
-      header: "X-API-Key"
-    max_connections: 100
-```
-
-#### Scenario: External webhook subscription
-- **WHEN** an external system subscribes via webhook
-- **THEN** it receives HTTP POST requests for subscribed events
-
-#### Scenario: External SSE subscription
-- **WHEN** an external system connects to SSE endpoint
-- **THEN** it receives a stream of events in real-time
-
-#### Scenario: External WebSocket subscription
-- **WHEN** an external system connects via WebSocket
-- **THEN** it receives events in real-time with bidirectional communication
-
-#### Scenario: External authentication
-- **WHEN** an external consumer connects without valid credentials
-- **THEN** the connection is rejected with 401 Unauthorized
-
-#### Scenario: External rate limiting
-- **WHEN** an external consumer exceeds rate limit
-- **THEN** the connection is throttled or rejected with 429 Too Many Requests
-
-### Requirement: Event API endpoints
-- The gateway MUST expose the following REST API endpoints for event management:
-  - `GET /events` - List available event types
-  - `POST /events/subscribe` - Subscribe to events (webhook)
-  - `DELETE /events/subscribe/{id}` - Unsubscribe from events
-  - `GET /events/subscriptions` - List active subscriptions
-  - `GET /events/stream` - SSE endpoint for real-time events
-  - `WebSocket /events/ws` - WebSocket endpoint for real-time events
-
-#### Scenario: List event types
-- **WHEN** a consumer calls `GET /events`
-- **THEN** it returns list of available event types with descriptions
-
-#### Scenario: Subscribe to events
-- **WHEN** a consumer calls `POST /events/subscribe` with webhook URL and events
-- **THEN** a subscription is created and events are delivered to the URL
-
-#### Scenario: Unsubscribe from events
-- **WHEN** a consumer calls `DELETE /events/subscribe/{id}`
-- **THEN** the subscription is removed and events stop being delivered
-
 ### Requirement: Plugin pipeline
 - The gateway MUST execute plugins in priority order for each event.
 - Plugins MUST NOT block the event pipeline.
@@ -385,19 +258,19 @@ plugins:
         # Static header
         - name: "X-Gateway-Version"
           value: "1.0.0"
-        
+
         # From environment variable
         - name: "X-Deployment-Env"
           value: "${DEPLOYMENT_ENV}"
-        
+
         # From request header
         - name: "X-Forwarded-For"
           value: "{{request_header:X-Forwarded-For}}"
-        
+
         # Computed value
         - name: "X-Request-ID"
           value: "{{trace_id}}"
-        
+
         # Conditional header
         - name: "X-Priority"
           value: "high"
@@ -527,218 +400,3 @@ plugins:
 #### Scenario: Plugin metrics recorded
 - **WHEN** plugins execute
 - **THEN** execution count, error count, and latency are recorded
-
----
-
-## Examples
-
-### Example 1: Audit Logging Plugin
-
-```yaml
-plugins:
-  - name: "audit-logger"
-    enabled: true
-    priority: 100
-    subscribe_to:
-      - "RequestReceived"
-      - "ResponseReceived"
-      - "ErrorOccurred"
-    config:
-      log_level: "info"
-      include_headers: true
-      include_body: false
-      destination: "file"  # file | syslog | http
-      file_path: "/var/log/gateway/audit.log"
-```
-
-```rust
-pub struct AuditLoggerPlugin {
-    logger: Arc<dyn Logger>,
-}
-
-#[async_trait]
-impl Plugin for AuditLoggerPlugin {
-    fn name(&self) -> &str { "audit-logger" }
-    
-    fn subscribed_events(&self) -> Vec<EventType> {
-        vec![
-            EventType::RequestReceived,
-            EventType::ResponseReceived,
-            EventType::ErrorOccurred,
-        ]
-    }
-    
-    async fn handle_event(&self, event: &GatewayEvent) -> Result<(), PluginError> {
-        match event {
-            GatewayEvent::RequestReceived { request_id, context } => {
-                self.logger.log(format!(
-                    "request_received: id={} provider={} model={} client_ip={}",
-                    request_id,
-                    context.provider.as_deref().unwrap_or("none"),
-                    context.model.as_deref().unwrap_or("none"),
-                    context.client_ip
-                ));
-            }
-            GatewayEvent::ResponseReceived { request_id, provider, latency_ms, tokens_used } => {
-                self.logger.log(format!(
-                    "response_received: id={} provider={} latency_ms={} tokens={}",
-                    request_id, provider, latency_ms, tokens_used.unwrap_or(0)
-                ));
-            }
-            GatewayEvent::ErrorOccurred { request_id, error, retryable } => {
-                self.logger.log(format!(
-                    "error: id={} error={} retryable={}",
-                    request_id.as_deref().unwrap_or("none"), error, retryable
-                ));
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-}
-```
-
-### Example 2: Alerting Plugin
-
-```yaml
-plugins:
-  - name: "alerting"
-    enabled: true
-    priority: 300
-    subscribe_to:
-      - "ErrorOccurred"
-      - "RateLimitExceeded"
-      - "ProviderHealthChanged"
-    config:
-      webhook_url: "${ALERT_WEBHOOK_URL}"
-      threshold:
-        error_rate: 0.1
-        latency_ms: 5000
-      channels:
-        - type: "slack"
-          webhook: "${SLACK_WEBHOOK}"
-        - type: "pagerduty"
-          key: "${PAGERDUTY_KEY}"
-```
-
-```rust
-pub struct AlertingPlugin {
-    config: AlertingConfig,
-    client: reqwest::Client,
-}
-
-#[async_trait]
-impl Plugin for AlertingPlugin {
-    fn name(&self) -> &str { "alerting" }
-    
-    fn subscribed_events(&self) -> Vec<EventType> {
-        vec![
-            EventType::ErrorOccurred,
-            EventType::RateLimitExceeded,
-            EventType::ProviderHealthChanged,
-        ]
-    }
-    
-    async fn handle_event(&self, event: &GatewayEvent) -> Result<(), PluginError> {
-        match event {
-            GatewayEvent::ErrorOccurred { error, retryable, .. } if !retryable => {
-                self.send_alert(Alert {
-                    severity: "critical".to_string(),
-                    title: "Non-retryable error".to_string(),
-                    message: error.clone(),
-                }).await?;
-            }
-            GatewayEvent::ProviderHealthChanged { name, healthy: false } => {
-                self.send_alert(Alert {
-                    severity: "warning".to_string(),
-                    title: "Provider unhealthy".to_string(),
-                    message: format!("Provider {} is now unhealthy", name),
-                }).await?;
-            }
-            GatewayEvent::RateLimitExceeded { provider, retry_after_secs, .. } => {
-                self.send_alert(Alert {
-                    severity: "info".to_string(),
-                    title: "Rate limit exceeded".to_string(),
-                    message: format!("Provider {} rate limited, retry after {}s", provider, retry_after_secs),
-                }).await?;
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-}
-```
-
-### Example 3: Custom Header Injection
-
-```yaml
-plugins:
-  - name: "header-injection"
-    enabled: true
-    priority: 100
-    subscribe_to:
-      - "RequestReceived"
-    config:
-      headers:
-        - name: "X-Deployment"
-          value: "${DEPLOYMENT_ENV:-production}"
-        - name: "X-API-Version"
-          value: "{{request_header:X-API-Version}}"
-          default: "v1"
-        - name: "X-Trace-ID"
-          value: "{{trace_id}}"
-```
-
-### Example 4: Metrics Exporter
-
-```yaml
-plugins:
-  - name: "metrics-exporter"
-    enabled: true
-    priority: 200
-    subscribe_to:
-      - "ResponseReceived"
-      - "CacheHit"
-      - "CacheMiss"
-    config:
-      export_interval: 60
-      metrics:
-        - name: "gateway_requests_total"
-          type: "counter"
-          labels: ["provider", "model", "status"]
-        - name: "gateway_latency_ms"
-          type: "histogram"
-          labels: ["provider", "model"]
-```
-
----
-
-## Existing Patterns at Scale
-
-| Project | Pattern | Language | Notes |
-|---------|---------|----------|-------|
-| **Envoy Proxy** | Filter Chain | C++/Wasm | Industry standard for extensibility |
-| **Istio** | WasmPlugin | Go/Wasm | Envoy-based, sandboxed plugins |
-| **Kong** | Plugin System | Lua | Request/response transformation |
-| **APISIX** | Plugin System | Lua/Wasm | High-performance, multi-language |
-| **Vector** | Transform Pipeline | Rust | Source → Transform → Sink |
-| **OpenTelemetry Collector** | Receiver/Processor/Exporter | Go | Pluggable pipeline |
-| **Fluent Bit** | Plugin System | C | Input/Filter/Output plugins |
-| **Cloudflare Workers** | JavaScript/Wasm | JS/Rust | User code execution at edge |
-| **Traefik** | Middleware Chain | Go | Configurable middleware |
-| **Caddy** | HTTP Handler Chain | Go | Modular handler system |
-
----
-
-## Recommended Approach
-
-For the Rust AI Gateway, use a **hybrid approach**:
-
-1. **Tower Layer/Service** - For Rust-native plugins (built-in and external crates)
-2. **Configuration-driven** - For simple header injection and transformations
-3. **Wasm plugins** (Future) - For sandboxed user-provided code
-
-This provides:
-- **Type safety** for built-in plugins
-- **Flexibility** for configuration-based plugins
-- **Isolation** for untrusted user code (Wasm)

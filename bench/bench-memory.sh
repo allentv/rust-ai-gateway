@@ -28,7 +28,7 @@ echo "To get accurate RSS, run this on the host with:"
 echo "  watch -n 1 'docker stats --no-stream gateway'"
 echo ""
 
-for CONCURRENCY in [PHONE] 1000; do
+for CONCURRENCY in 100 500 1000; do
     echo "--- Concurrency: $CONCURRENCY ---"
 
     # Run load for 10 seconds and collect stats

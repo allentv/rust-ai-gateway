@@ -8,9 +8,8 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 ### Requirement: Streaming latency benchmark
 - The gateway MUST provide a benchmark measuring overhead added to token delivery through the gateway vs direct provider call.
 - The benchmark MUST measure p50, p95, p99, and p99.9 latency from first token at gateway to first token at client.
-- The benchmark MUST use a real or mock OpenAI-compatible provider with controlled response times.
 - The benchmark MUST run with 1, 10, 50, and 100 concurrent streaming connections.
-- Results MUST be produced by `bench/bench-streaming.sh` using `oha` with `--latency-correction` and `--json` output.
+- Results MUST be produced by `bench/bench-streaming.sh` with percentile and JSON output.
 
 #### Scenario: Streaming latency measured at low concurrency
 - **WHEN** the streaming latency benchmark runs with 1 concurrent connection
@@ -26,7 +25,7 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 ### Requirement: Throughput benchmark
 - The gateway MUST provide a benchmark measuring sustained requests per second under concurrent load.
-- The benchmark MUST measure requests/second, error rate, p99, and p99.9 latency at [PHONE], 500, 1,000, and 5,000 concurrent connections.
+- The benchmark MUST measure requests/second, error rate, p99, and p99.9 latency at 100, 500, 1,000, and 5,000 concurrent connections.
 - The benchmark MUST use `oha` for load generation against the HTTP API.
 - Results MUST be produced by `bench/bench-throughput.sh` using `oha` with `--json` output.
 
@@ -44,7 +43,7 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 ### Requirement: Memory footprint benchmark
 - The gateway MUST provide a benchmark measuring RSS memory at idle and under load.
-- The benchmark MUST measure memory at idle, [PHONE], 500, and [PHONE] concurrent connections.
+- The benchmark MUST measure memory at idle, 100, 500, and 1,000 concurrent connections.
 - The benchmark MUST report memory per connection (RSS / concurrent connections).
 - Results MUST be produced by `bench/bench-memory.sh` using `docker stats` and `oha` for load generation.
 
@@ -76,7 +75,7 @@ Define reproducible performance benchmarks for the gateway covering streaming la
 
 ### Requirement: Competitive comparison benchmark
 - The gateway MUST provide a comparison benchmark measuring identical workloads against LiteLLM (Python) and direct provider calls.
-- The comparison MUST use the same hardware, same provider endpoint, same prompts, and same concurrency levels.
+- The comparison MUST use the same hardware, provider endpoint, prompts, and concurrency levels.
 - The comparison MUST measure: requests/second, p99 and p99.9 latency, RSS memory, and startup time.
 - Results MUST be produced by `bench/bench-competitive.sh` and formatted for blog post inclusion.
 - **DEFERRED**: Competitive comparison vs LiteLLM is deferred to post-launch. Core benchmarks (streaming, throughput, memory, startup) are implemented.
@@ -161,7 +160,7 @@ The benchmark harness consists of the following components:
 | Benchmark README | `bench/README.md` | Hardware requirements, setup steps, and interpretation guide |
 | Run all benchmarks | `bench/run-all.sh` | Runs all benchmark scripts sequentially, saves results |
 | Streaming latency | `bench/bench-streaming.sh` | Measures p50/p95/p99/p99.9 latency at 1/10/50/100 concurrency |
-| Throughput | `bench/bench-throughput.sh` | Measures req/s at [PHONE]/500/1000/5000 concurrency |
+| Throughput | `bench/bench-throughput.sh` | Measures req/s at 100/500/1000/5000 concurrency |
 | Memory footprint | `bench/bench-memory.sh` | Measures RSS at idle and under load |
 | Cold start | `bench/bench-startup.sh` | Measures time from start to first request |
 | Load generator | oha (installed in bench-runner) | Rust-native HTTP load generator with percentile reporting |
