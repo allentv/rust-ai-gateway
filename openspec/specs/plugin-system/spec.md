@@ -49,7 +49,7 @@ Vector uses a pipeline of sources → transforms → sinks with configurable ord
   - `ErrorOccurred` - When an error occurs
   - `ProviderAdded` - When a provider is added
   - `ProviderRemoved` - When a provider is removed
-  - `Provider健康Changed` - When provider health status changes
+  - `ProviderHealthChanged` - When provider health status changes
   - `ConfigReloaded` - When configuration is reloaded
   - `CacheHit` - When a cache hit occurs
   - `CacheMiss` - When a cache miss occurs
@@ -90,7 +90,7 @@ pub enum GatewayEvent {
     ProviderRemoved {
         name: String,
     },
-    Provider健康Changed {
+    ProviderHealthChanged {
         name: String,
         healthy: bool,
     },
@@ -206,7 +206,7 @@ plugins:
     subscribe_to:
       - "ErrorOccurred"
       - "RateLimitExceeded"
-      - "Provider健康Changed"
+      - "ProviderHealthChanged"
     config:
       webhook_url: "${ALERT_WEBHOOK_URL}"
       threshold:
@@ -223,6 +223,14 @@ plugins:
         - name: "X-Custom-Header"
           value: "${CUSTOM_VALUE}"
 ```
+
+#### Scenario: Plugin enabled with subscription
+- **WHEN** a plugin is configured with `enabled: true`, a priority, and `subscribe_to` events
+- **THEN** the plugin is registered with the given priority and receives only the subscribed events
+
+#### Scenario: Plugin disabled by config
+- **WHEN** a plugin is configured with `enabled: false`
+- **THEN** the plugin is registered but does not receive or handle events
 
 ### Requirement: Internal event bus
 - The gateway MUST provide an internal `EventBus` for publishing and subscribing to events.
@@ -355,7 +363,7 @@ Event Flow:
                        Action A                  Action B                  Action C
 ```
 
-…
+#### Scenario: Plugins execute in priority order
 - **WHEN** a request enters the gateway
 - **THEN** plugins execute in priority order, then the provider, then response plugins
 
@@ -473,7 +481,7 @@ impl PluginRegistry {
 - **THEN** the alerting plugin sends a webhook notification
 
 #### Scenario: Provider health monitoring
-- **WHEN** Provider健康Changed event occurs
+- **WHEN** ProviderHealthChanged event occurs
 - **THEN** the provider-health-monitor plugin updates health status and alerts if unhealthy
 
 ### Requirement: External plugin support (Future)
@@ -600,7 +608,7 @@ plugins:
     subscribe_to:
       - "ErrorOccurred"
       - "RateLimitExceeded"
-      - "Provider健康Changed"
+      - "ProviderHealthChanged"
     config:
       webhook_url: "${ALERT_WEBHOOK_URL}"
       threshold:
@@ -627,7 +635,7 @@ impl Plugin for AlertingPlugin {
         vec![
             EventType::ErrorOccurred,
             EventType::RateLimitExceeded,
-            EventType::Provider健康Changed,
+            EventType::ProviderHealthChanged,
         ]
     }
     
@@ -640,7 +648,7 @@ impl Plugin for AlertingPlugin {
                     message: error.clone(),
                 }).await?;
             }
-            GatewayEvent::Provider健康Changed { name, healthy: false } => {
+            GatewayEvent::ProviderHealthChanged { name, healthy: false } => {
                 self.send_alert(Alert {
                     severity: "warning".to_string(),
                     title: "Provider unhealthy".to_string(),
