@@ -222,22 +222,8 @@ sso:
 - **WHEN** the gateway is deployed in an air-gapped environment
 - **THEN** the gateway runs without external dependencies
 
-### Requirement: Web UI Dashboard
-- The gateway MUST provide a web UI for managing providers, virtual keys, teams, and audit logs.
-- The web UI MUST be protected by SSO/OIDC.
-- The web UI MUST support dark mode and responsive design.
-- The web UI MUST provide real-time usage dashboards.
-
-#### Scenario: Web UI access
-- **WHEN** a user accesses the web UI
-- **THEN** the gateway redirects to SSO login
-
-#### Scenario: Web UI dashboard
-- **WHEN** a user is authenticated
-- **THEN** the web UI displays usage dashboards with real-time data
-
 ### Requirement: Provider Management
-- The gateway MUST support adding, editing, and removing providers via API and web UI.
+- The gateway MUST support adding, editing, and removing providers via API.
 - Providers MUST be configurable with API keys, base URLs, model lists, and rate limits.
 - The gateway MUST validate provider configurations before applying them.
 
@@ -272,16 +258,11 @@ sso:
 
 ### Requirement: Monitoring and Alerting
 - The gateway MUST expose Prometheus metrics for request counts, latency, error rates, and cost.
-- The gateway MUST support OpenTelemetry tracing for request flow.
 - The gateway MUST support alerting on anomalies (e.g., sudden cost spikes, high error rates).
 
 #### Scenario: Prometheus metrics
 - **WHEN** Prometheus scrapes the gateway
 - **THEN** the gateway exposes metrics for request counts, latency, error rates, and cost
-
-#### Scenario: OpenTelemetry tracing
-- **WHEN** a request is processed by the gateway
-- **THEN** the gateway creates a trace span for the request
 
 #### Scenario: Alerting
 - **WHEN** an anomaly is detected

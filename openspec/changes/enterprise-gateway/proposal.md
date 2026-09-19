@@ -12,7 +12,7 @@ The Rust AI Gateway needs enterprise-grade features to compete with LiteLLM and 
 - Add compliance support (SOC 2, HIPAA, air-gapped deployments)
 - Add provider management (add, edit, remove providers via API)
 - Add team management (create, edit, delete teams)
-- Add monitoring and alerting (Prometheus, OpenTelemetry)
+- Add monitoring and alerting (Prometheus, alerting)
 
 ### Web UI (Spec: web-ui)
 - Add SSO-protected web UI dashboard
@@ -52,13 +52,13 @@ The Rust AI Gateway needs enterprise-grade features to compete with LiteLLM and 
 
 ## Capabilities
 
-### New Capabilities
+The capabilities this change implements are already specified in main (`openspec/specs/`); this change tracks their implementation, not new spec deltas:
 
-- `enterprise-features`: SSO/SAML/OIDC, virtual keys, RBAC, audit logging, compliance
-- `web-ui`: SSO-protected web UI dashboard with real-time usage
-- `mcp-gateway`: Native MCP support for tool governance and LLM integration
-- `a2a-gateway`: Native A2A support for agent discovery and communication
-- `kagent-integration`: Integration with kagent.dev for Kubernetes-native agent deployment
+- `enterprise-features` (main spec exists): SSO/SAML/OIDC, virtual keys, RBAC, audit logging, compliance
+- `web-ui` (main spec exists): SSO-protected web UI dashboard with real-time usage
+- `mcp-gateway` (main spec exists): Native MCP support for tool governance and LLM integration
+- `a2a-gateway` (main spec exists): Native A2A support for agent discovery and communication
+- `kagent-integration` (main spec exists): Integration with kagent.dev for Kubernetes-native agent deployment
 
 ### Modified Capabilities
 
@@ -84,8 +84,7 @@ The Rust AI Gateway needs enterprise-grade features to compete with LiteLLM and 
 ### Infrastructure
 - PostgreSQL or ClickHouse for audit logs
 - Redis for session management and caching
-- K8s manifests for enterprise deployment
-- Helm chart for enterprise deployment
+- Kubernetes packaging: Helm chart + kind smoke test owned by the separate `k8s-helm-chart` change, not this one
 
 ## Risks and Mitigations
 
