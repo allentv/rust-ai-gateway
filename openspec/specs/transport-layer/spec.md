@@ -215,3 +215,4 @@ server:
 
 #### Scenario: Per-IP connection limit
 - **WHEN** a single IP exceeds max_connections_per_ip
+- **THEN** new connections from that IP are rejected
