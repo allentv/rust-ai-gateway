@@ -1,4 +1,4 @@
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: Config hot-reload
 - The gateway MUST watch the active config file and reload it when it changes.
