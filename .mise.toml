@@ -2,6 +2,8 @@
 rust = "1.98"
 node = "24"
 pnpm = "12.4"
+"cargo:cargo-nextest" = "0.9"
+"cargo:cargo-llvm-cov" = "0.9"
 
 [tasks.build]
 description = "Build the workspace (development)"
@@ -12,16 +14,28 @@ description = "Build the workspace (release)"
 run = "cargo build --workspace --release"
 
 [tasks.test]
-description = "Run all workspace tests"
-run = "cargo test --workspace"
+description = "Run all workspace tests with summary"
+depends = ["test-nextest"]
+
+[tasks.test-nextest]
+description = "Run all tests via cargo-nextest (per-crate summary)"
+run = "cargo nextest run --workspace"
 
 [tasks.test-output]
-description = "Run all workspace tests with output"
-run = "cargo test --workspace -- --nocapture"
+description = "Run all workspace tests with full output"
+run = "cargo nextest run --workspace --no-capture"
 
 [tasks.test-crate]
 description = "Run tests for a specific crate (usage: mise run test-crate gateway-core)"
-run = "cargo test -p {{arg(name='crate', i=1, required=true)}}"
+run = "cargo nextest run -p {{arg(name='crate', i=1, required=true)}}"
+
+[tasks.coverage]
+description = "Run tests with code coverage report"
+run = "cargo llvm-cov --workspace"
+
+[tasks.coverage-html]
+description = "Generate HTML code coverage report"
+run = "cargo llvm-cov --workspace --html --output-dir target/coverage"
 
 [tasks.fmt]
 description = "Format all Rust code"
