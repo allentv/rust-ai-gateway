@@ -66,8 +66,9 @@ async fn test_cache_operations() {
         enabled: true,
         ttl_seconds: 60,
         max_size: 100,
+        ..Default::default()
     };
-    let cache = ChatCache::new(&config);
+    let cache = ChatCache::new(&config).await.unwrap();
 
     let request = test_request("gpt-4");
 
@@ -94,8 +95,9 @@ async fn test_cache_disabled() {
         enabled: false,
         ttl_seconds: 60,
         max_size: 100,
+        ..Default::default()
     };
-    let cache = ChatCache::new(&config);
+    let cache = ChatCache::new(&config).await.unwrap();
 
     let request = test_request("gpt-4");
     let response = test_response();
@@ -113,8 +115,9 @@ async fn test_cache_key_uniqueness() {
         enabled: true,
         ttl_seconds: 60,
         max_size: 100,
+        ..Default::default()
     };
-    let cache = ChatCache::new(&config);
+    let cache = ChatCache::new(&config).await.unwrap();
 
     let request = |temperature: Option<f32>, max_tokens: Option<u32>| ChatRequest {
         messages: vec![],
@@ -147,8 +150,9 @@ async fn test_cache_clear() {
         enabled: true,
         ttl_seconds: 60,
         max_size: 100,
+        ..Default::default()
     };
-    let cache = ChatCache::new(&config);
+    let cache = ChatCache::new(&config).await.unwrap();
 
     let request = test_request("gpt-4");
     cache.put(&request, &test_response()).await;
@@ -268,11 +272,16 @@ async fn test_rate_limit_layer_passthrough() {
 
 #[tokio::test]
 async fn test_cache_layer_hit() {
-    let cache = Arc::new(ChatCache::new(&CacheConfig {
-        enabled: true,
-        ttl_seconds: 60,
-        max_size: 100,
-    }));
+    let cache = Arc::new(
+        ChatCache::new(&CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    );
 
     // Prime the cache
     let request = test_request("gpt-4");
@@ -311,11 +320,16 @@ async fn test_cache_layer_hit() {
 
 #[tokio::test]
 async fn test_cache_layer_miss_forwards() {
-    let cache = Arc::new(ChatCache::new(&CacheConfig {
-        enabled: true,
-        ttl_seconds: 60,
-        max_size: 100,
-    }));
+    let cache = Arc::new(
+        ChatCache::new(&CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    );
     let layer = CacheLayer::new(cache);
 
     let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("fresh"))) });

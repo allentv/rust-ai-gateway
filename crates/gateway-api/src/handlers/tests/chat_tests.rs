@@ -17,7 +17,7 @@ fn chat_request(model: &str) -> serde_json::Value {
 #[tokio::test]
 async fn test_chat_post_required() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",
@@ -38,7 +38,7 @@ async fn test_chat_post_required() {
 #[tokio::test]
 async fn test_chat_empty_messages_returns_400() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",
@@ -65,7 +65,7 @@ async fn test_chat_empty_messages_returns_400() {
 #[tokio::test]
 async fn test_chat_unsupported_model_returns_400() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",
@@ -89,7 +89,7 @@ async fn test_chat_unsupported_model_returns_400() {
 #[tokio::test]
 async fn test_chat_unsupported_model_error_detail() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",
@@ -114,7 +114,7 @@ async fn test_chat_unsupported_model_error_detail() {
 #[tokio::test]
 async fn test_chat_with_multiple_messages() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",
@@ -147,7 +147,7 @@ async fn test_chat_with_multiple_messages() {
 #[tokio::test]
 async fn test_chat_with_temperature_and_max_tokens() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",
@@ -177,7 +177,7 @@ async fn test_chat_with_temperature_and_max_tokens() {
 #[tokio::test]
 async fn test_chat_with_stream_flag() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",
@@ -206,7 +206,7 @@ async fn test_chat_with_stream_flag() {
 #[tokio::test]
 async fn test_chat_explicit_provider_routed_correctly() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",
@@ -235,7 +235,7 @@ async fn test_chat_explicit_provider_routed_correctly() {
 #[tokio::test]
 async fn test_chat_unknown_explicit_provider_returns_400() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",
@@ -263,7 +263,7 @@ async fn test_chat_unknown_explicit_provider_returns_400() {
 #[tokio::test]
 async fn test_chat_stream_unsupported_model_returns_400() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route(
             "/v1/chat/completions",

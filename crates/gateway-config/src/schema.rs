@@ -99,22 +99,60 @@ pub struct RoutingConfig {
 }
 
 /// Cache configuration
+///
+/// Supports pluggable backends: `memory` (default, moka) or `redis`/`valkey`.
+/// The `backend` field selects the implementation; the remaining fields are
+/// backend-specific options applied to whichever backend is chosen.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CacheConfig {
+    /// Whether caching is enabled. Disabled caches are no-ops.
     #[serde(default = "default_true")]
     pub enabled: bool,
+
+    /// Backend type: `"memory"` (default), `"redis"`, or `"valkey"`.
+    #[serde(default = "default_backend")]
+    pub backend: String,
+
+    /// Time-to-live in seconds. `0` means no expiry.
     #[serde(default = "default_ttl")]
     pub ttl_seconds: u64,
+
+    /// Maximum number of entries (in-memory) or maximum weight.
     #[serde(default = "default_max_size")]
     pub max_size: u64,
+
+    /// Redis/Valkey connection URL (required for redis/valkey backends).
+    /// Supports `${ENV_VAR}` substitution for sensitive values.
+    pub url: Option<String>,
+
+    /// Redis password (supports `${ENV_VAR}` substitution).
+    pub password: Option<String>,
+
+    /// Redis database number (default 0).
+    #[serde(default)]
+    pub database: u32,
+
+    /// Redis connection pool size (default 5).
+    #[serde(default = "default_pool_size")]
+    pub pool_size: u32,
+
+    /// Key prefix for namespacing entries in a shared backend.
+    #[serde(default)]
+    pub key_prefix: String,
 }
 
 impl Default for CacheConfig {
     fn default() -> Self {
         Self {
             enabled: true,
+            backend: default_backend(),
             ttl_seconds: default_ttl(),
             max_size: default_max_size(),
+            url: None,
+            password: None,
+            database: 0,
+            pool_size: default_pool_size(),
+            key_prefix: "chat:".into(),
         }
     }
 }
@@ -123,12 +161,20 @@ fn default_true() -> bool {
     true
 }
 
+fn default_backend() -> String {
+    "memory".to_string()
+}
+
 fn default_ttl() -> u64 {
     3600
 }
 
 fn default_max_size() -> u64 {
     10_000
+}
+
+fn default_pool_size() -> u32 {
+    5
 }
 
 /// Telemetry configuration

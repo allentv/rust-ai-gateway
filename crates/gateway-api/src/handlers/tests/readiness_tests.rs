@@ -9,7 +9,7 @@ use crate::handlers::readiness;
 
 #[tokio::test]
 async fn test_readiness_no_targets_returns_ready() {
-    let state = empty_router_state();
+    let state = empty_router_state().await;
     let app = Router::new()
         .route("/ready", axum::routing::get(readiness::readiness_check))
         .layer(Extension(state));
@@ -25,7 +25,7 @@ async fn test_readiness_no_targets_returns_ready() {
 
 #[tokio::test]
 async fn test_readiness_response_shape_ready() {
-    let state = empty_router_state();
+    let state = empty_router_state().await;
     let app = Router::new()
         .route("/ready", axum::routing::get(readiness::readiness_check))
         .layer(Extension(state));
@@ -50,7 +50,7 @@ async fn test_readiness_unreachable_provider_returns_503() {
         "http://192.0.2.1:1".to_string(),
         "test-key".to_string(),
     )];
-    let state = state_with_readiness_targets(targets);
+    let state = state_with_readiness_targets(targets).await;
     let app = Router::new()
         .route("/ready", axum::routing::get(readiness::readiness_check))
         .layer(Extension(state));
@@ -71,7 +71,7 @@ async fn test_readiness_response_shape_not_ready() {
         "http://192.0.2.1:1".to_string(),
         "test-key".to_string(),
     )];
-    let state = state_with_readiness_targets(targets);
+    let state = state_with_readiness_targets(targets).await;
     let app = Router::new()
         .route("/ready", axum::routing::get(readiness::readiness_check))
         .layer(Extension(state));
@@ -90,7 +90,7 @@ async fn test_readiness_response_shape_not_ready() {
 
 #[tokio::test]
 async fn test_readiness_get_only() {
-    let state = empty_router_state();
+    let state = empty_router_state().await;
     let app = Router::new()
         .route("/ready", axum::routing::get(readiness::readiness_check))
         .layer(Extension(state));
@@ -112,7 +112,7 @@ async fn test_readiness_empty_api_key() {
         "http://192.0.2.1:1".to_string(),
         String::new(),
     )];
-    let state = state_with_readiness_targets(targets);
+    let state = state_with_readiness_targets(targets).await;
     let app = Router::new()
         .route("/ready", axum::routing::get(readiness::readiness_check))
         .layer(Extension(state));
@@ -141,7 +141,7 @@ async fn test_readiness_multiple_unreachable() {
             "key2".to_string(),
         ),
     ];
-    let state = state_with_readiness_targets(targets);
+    let state = state_with_readiness_targets(targets).await;
     let app = Router::new()
         .route("/ready", axum::routing::get(readiness::readiness_check))
         .layer(Extension(state));

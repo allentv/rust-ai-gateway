@@ -40,11 +40,16 @@ fn chat_response_json() -> String {
 
 #[tokio::test]
 async fn test_cache_layer_get_request_passthrough() {
-    let cache = Arc::new(ChatCache::new(&CacheConfig {
-        enabled: true,
-        ttl_seconds: 60,
-        max_size: 100,
-    }));
+    let cache = Arc::new(
+        ChatCache::new(&CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    );
     let layer = CacheLayer::new(cache);
 
     let inner_called = Arc::new(AtomicUsize::new(0));
@@ -71,11 +76,16 @@ async fn test_cache_layer_get_request_passthrough() {
 
 #[tokio::test]
 async fn test_cache_layer_non_json_post_passthrough() {
-    let cache = Arc::new(ChatCache::new(&CacheConfig {
-        enabled: true,
-        ttl_seconds: 60,
-        max_size: 100,
-    }));
+    let cache = Arc::new(
+        ChatCache::new(&CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    );
     let layer = CacheLayer::new(cache);
 
     let inner_called = Arc::new(AtomicUsize::new(0));
@@ -103,11 +113,16 @@ async fn test_cache_layer_non_json_post_passthrough() {
 
 #[tokio::test]
 async fn test_cache_layer_invalid_json_passthrough() {
-    let cache = Arc::new(ChatCache::new(&CacheConfig {
-        enabled: true,
-        ttl_seconds: 60,
-        max_size: 100,
-    }));
+    let cache = Arc::new(
+        ChatCache::new(&CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    );
     let layer = CacheLayer::new(cache);
 
     let inner_called = Arc::new(AtomicUsize::new(0));
@@ -136,11 +151,16 @@ async fn test_cache_layer_invalid_json_passthrough() {
 
 #[tokio::test]
 async fn test_cache_layer_streaming_not_cached() {
-    let cache = Arc::new(ChatCache::new(&CacheConfig {
-        enabled: true,
-        ttl_seconds: 60,
-        max_size: 100,
-    }));
+    let cache = Arc::new(
+        ChatCache::new(&CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    );
     let layer = CacheLayer::new(cache.clone());
 
     let inner = service_fn(|_req: Request| async {
@@ -174,11 +194,16 @@ async fn test_cache_layer_streaming_not_cached() {
 
 #[tokio::test]
 async fn test_cache_layer_error_response_not_cached() {
-    let cache = Arc::new(ChatCache::new(&CacheConfig {
-        enabled: true,
-        ttl_seconds: 60,
-        max_size: 100,
-    }));
+    let cache = Arc::new(
+        ChatCache::new(&CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    );
     let layer = CacheLayer::new(cache.clone());
 
     let inner = service_fn(|_req: Request| async {
@@ -207,11 +232,16 @@ async fn test_cache_layer_error_response_not_cached() {
 
 #[tokio::test]
 async fn test_cache_layer_disabled_passthrough() {
-    let cache = Arc::new(ChatCache::new(&CacheConfig {
-        enabled: false,
-        ttl_seconds: 60,
-        max_size: 100,
-    }));
+    let cache = Arc::new(
+        ChatCache::new(&CacheConfig {
+            enabled: false,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    );
 
     let inner_calls = Arc::new(AtomicUsize::new(0));
     let called = inner_calls.clone();
@@ -252,11 +282,16 @@ async fn test_cache_layer_disabled_passthrough() {
 
 #[tokio::test]
 async fn test_cache_layer_caches_valid_response() {
-    let cache = Arc::new(ChatCache::new(&CacheConfig {
-        enabled: true,
-        ttl_seconds: 60,
-        max_size: 100,
-    }));
+    let cache = Arc::new(
+        ChatCache::new(&CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    );
     let layer = CacheLayer::new(cache.clone());
 
     let inner_calls = Arc::new(AtomicUsize::new(0));

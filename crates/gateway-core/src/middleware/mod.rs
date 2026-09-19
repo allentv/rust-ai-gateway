@@ -1,15 +1,15 @@
 use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::Arc;
 
 use bytes::Bytes;
 use governor::clock::Clock;
 use governor::{Quota, RateLimiter};
-use moka::future::Cache as MokaCache;
 use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
 
+use crate::cache::{CacheBackend, CacheError, CacheFactory, CacheStats};
 use crate::error::GatewayError;
 use crate::types::{ChatRequest, ChatResponse, TokenUsage};
 
@@ -89,30 +89,40 @@ impl ProviderRateLimiter {
 
 // ===== Cache =====
 
-/// Cache for chat responses using moka
+/// Chat response cache backed by a pluggable [`CacheBackend`].
+///
+/// Wraps a backend created by [`CacheFactory`] from configuration, so the
+/// same facade can sit on top of in-memory (moka), Redis/Valkey, or a custom
+/// backend without callers changing.
 pub struct ChatCache {
-    cache: MokaCache<String, Bytes>,
-    enabled: bool,
+    backend: Arc<dyn CacheBackend>,
 }
 
 impl ChatCache {
-    /// Create a new cache from configuration
-    pub fn new(config: &gateway_config::schema::CacheConfig) -> Self {
-        let mut builder = MokaCache::builder().max_capacity(config.max_size);
-        if config.ttl_seconds > 0 {
-            builder = builder.time_to_live(Duration::from_secs(config.ttl_seconds));
-        }
-        let cache = builder.build();
-
-        info!(
-            "Chat cache initialized: enabled={}, ttl={}s, max_size={}",
-            config.enabled, config.ttl_seconds, config.max_size
-        );
-
-        Self {
-            cache,
+    /// Create a new chat cache from configuration.
+    ///
+    /// The backend is selected by `config.backend` and built by
+    /// [`CacheFactory::create`]. Legacy flat configs (no `backend` field)
+    /// default to the in-memory backend.
+    pub async fn new(config: &gateway_config::schema::CacheConfig) -> Result<Self, CacheError> {
+        let instance = crate::cache::CacheInstanceConfig {
+            backend: config.backend.clone(),
             enabled: config.enabled,
-        }
+            ttl_seconds: config.ttl_seconds,
+            max_size: config.max_size,
+            url: config.url.clone(),
+            password: config.password.clone(),
+            database: config.database,
+            pool_size: config.pool_size,
+            key_prefix: config.key_prefix.clone(),
+        };
+        let backend = CacheFactory::create(&instance).await?;
+        Ok(Self { backend })
+    }
+
+    /// Wrap an already-constructed backend (used by tests and custom wiring).
+    pub fn from_backend(backend: Arc<dyn CacheBackend>) -> Self {
+        Self { backend }
     }
 
     /// Generate a cache key from a chat request
@@ -136,51 +146,39 @@ impl ChatCache {
 
     /// Get a cached response if available
     pub async fn get(&self, request: &ChatRequest) -> Option<Bytes> {
-        if !self.enabled {
-            return None;
-        }
         let key = Self::cache_key(request);
-        let result = self.cache.get(&key).await;
-        if result.is_some() {
-            debug!("Cache hit for key: {}", key);
+        match self.backend.get(&key).await {
+            Ok(Some(bytes)) => {
+                debug!("Cache hit for key: {}", key);
+                Some(bytes)
+            }
+            Ok(None) => None,
+            Err(e) => {
+                warn!("Cache get failed for key {}: {}", key, e);
+                None
+            }
         }
-        result
     }
 
     /// Store a response in the cache
     pub async fn put(&self, request: &ChatRequest, response: &ChatResponse) {
-        if !self.enabled {
-            return;
-        }
         let key = Self::cache_key(request);
         debug!("Cache put for key: {}", key);
         if let Ok(bytes) = serde_json::to_vec(response) {
-            self.cache.insert(key, Bytes::from(bytes)).await;
+            self.backend.set(&key, Bytes::from(bytes), None).await.ok();
         }
     }
 
     /// Clear all cached entries
     pub async fn clear(&self) {
-        self.cache.invalidate_all();
+        self.backend.clear().await.ok();
         info!("Chat cache cleared");
     }
 
     /// Get cache statistics
     pub fn stats(&self) -> CacheStats {
-        CacheStats {
-            enabled: self.enabled,
-            entry_count: self.cache.entry_count(),
-            weighted_size: self.cache.weighted_size(),
-        }
+        self.backend.stats()
     }
-}
-
-/// Cache statistics
-#[derive(Debug, Clone)]
-pub struct CacheStats {
-    pub enabled: bool,
-    pub entry_count: u64,
-    pub weighted_size: u64,
 }
 
 // ===== Auth Validator =====

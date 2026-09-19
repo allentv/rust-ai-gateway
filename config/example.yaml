@@ -73,10 +73,25 @@ routing:
 cache:
   # Enable response caching (default: true)
   enabled: true
+  # Backend type: "memory" (default, in-process LRU via moka) or
+  # "redis" / "valkey" (enabled by default in builds; can be disabled with
+  # cargo build --no-default-features)
+  backend: memory
   # Time-to-live in seconds (default: 3600)
   ttl_seconds: 3600
   # Maximum number of cached entries (default: 10000)
   max_size: 10000
+  # Redis/Valkey only: connection URL, e.g. redis://localhost:6379.
+  # Supports ${ENV_VAR} substitution for sensitive values.
+  # url: "redis://localhost:6379"
+  # Redis/Valkey only: password (supports ${ENV_VAR} substitution)
+  # password: "${REDIS_PASSWORD}"
+  # Redis/Valkey only: database number (default: 0)
+  # database: 0
+  # Redis/Valkey only: connection pool size (default: 5)
+  # pool_size: 5
+  # Key prefix for namespacing entries in a shared backend (default: "chat:")
+  key_prefix: "chat:"
 
 # Telemetry / OpenTelemetry configuration
 telemetry:

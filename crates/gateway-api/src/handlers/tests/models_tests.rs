@@ -10,7 +10,7 @@ use crate::handlers::models;
 #[tokio::test]
 async fn test_list_models_returns_configured_providers() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route("/v1/models", axum::routing::get(models::list_models))
         .layer(Extension(state));
@@ -30,7 +30,7 @@ async fn test_list_models_returns_configured_providers() {
 #[tokio::test]
 async fn test_list_models_response_shape() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route("/v1/models", axum::routing::get(models::list_models))
         .layer(Extension(state));
@@ -55,7 +55,7 @@ async fn test_list_models_response_shape() {
 #[tokio::test]
 async fn test_models_get_only() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route("/v1/models", axum::routing::get(models::list_models))
         .layer(Extension(state));
@@ -73,7 +73,7 @@ async fn test_models_get_only() {
 #[tokio::test]
 async fn test_list_models_provider_ownership() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route("/v1/models", axum::routing::get(models::list_models))
         .layer(Extension(state));
@@ -95,7 +95,7 @@ async fn test_list_models_provider_ownership() {
 #[tokio::test]
 async fn test_list_models_with_providers() {
     let config = test_config();
-    let state = make_state(&config);
+    let state = make_state(&config).await;
     let app = Router::new()
         .route("/v1/models", axum::routing::get(models::list_models))
         .layer(Extension(state));

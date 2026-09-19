@@ -233,7 +233,11 @@ async fn main() -> Result<()> {
     let state = Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
-        cache: Arc::new(ChatCache::new(&config.cache)),
+        cache: Arc::new(
+            ChatCache::new(&config.cache)
+                .await
+                .expect("Failed to create cache"),
+        ),
         auth: Arc::new(AuthValidator::new(
             config.auth.api_keys.clone(),
             config.auth.required,

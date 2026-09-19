@@ -9,7 +9,7 @@ use crate::handlers::health;
 
 #[tokio::test]
 async fn test_health_check_returns_ok() {
-    let state = empty_router_state();
+    let state = empty_router_state().await;
     let app = Router::new()
         .route("/health", axum::routing::get(health::health_check))
         .layer(Extension(state));
@@ -25,7 +25,7 @@ async fn test_health_check_returns_ok() {
 
 #[tokio::test]
 async fn test_health_check_response_shape() {
-    let state = empty_router_state();
+    let state = empty_router_state().await;
     let app = Router::new()
         .route("/health", axum::routing::get(health::health_check))
         .layer(Extension(state));
@@ -43,7 +43,7 @@ async fn test_health_check_response_shape() {
 
 #[tokio::test]
 async fn test_health_check_get_only() {
-    let state = empty_router_state();
+    let state = empty_router_state().await;
     let app = Router::new()
         .route("/health", axum::routing::get(health::health_check))
         .layer(Extension(state));

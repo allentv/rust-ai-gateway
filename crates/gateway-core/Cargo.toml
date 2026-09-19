@@ -22,10 +22,14 @@ axum.workspace = true
 url.workspace = true
 governor.workspace = true
 moka.workspace = true
+fred = { workspace = true, optional = true }
 tower.workspace = true
-
 gateway-config = { path = "../gateway-config" }
 opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true
 opentelemetry-semantic-conventions.workspace = true
+
+[features]
+default = ["redis"]
+redis = ["fred"]
