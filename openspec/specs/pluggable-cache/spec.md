@@ -3,6 +3,19 @@
 ## Purpose
 Provide a trait-based cache layer that allows users to configure their preferred backend (Redis, Valkey, in-memory, or custom implementations) through a common interface, enabling flexible caching strategies across deployments.
 
+## Status: Implemented
+
+### Implementation Summary
+- **Backend trait**: `CacheBackend` in `crates/gateway-core/src/cache/backend.rs` with async `get`, `set`, `delete`, `exists`, `increment`, `clear`, `stats`
+- **In-memory backend**: `MemoryCache` wrapping `moka::future::Cache` in `crates/gateway-core/src/cache/memory.rs`
+- **Redis/Valkey backend**: `RedisCache` using `fred` in `crates/gateway-core/src/cache/redis.rs` (behind the `redis` cargo feature, enabled by default in builds; disable with `cargo build --no-default-features`)
+- **Factory**: `CacheFactory::create` in `crates/gateway-core/src/cache/factory.rs` — `memory` / `redis` / `valkey`; unknown types return `CacheError::UnsupportedBackend`
+- **Config**: `CacheConfig.backend` selects the backend; flat fields (`ttl_seconds`, `max_size`, `url`, `password`, `database`, `pool_size`, `key_prefix`) apply to the selected backend
+- **Integration**: `ChatCache` now wraps a `CacheBackend` selected from config; middleware and API surface unchanged
+
+### Separate instances
+Named cache instances (response / rate-limit / session) with per-instance backend selection are specified separately in `specs/cache-instances-wiring/spec.md`.
+
 ## Requirements
 
 ### Requirement: CacheBackend trait
@@ -15,7 +28,7 @@ Provide a trait-based cache layer that allows users to configure their preferred
 - **THEN** it provides get, set, delete, exists, increment, clear, and stats methods
 
 ### Requirement: In-memory backend (moka)
-- The gateway MUST ship an in-memory backend using `moka::sync::Cache`.
+- The gateway MUST ship an in-memory backend using `moka::future::Cache`.
 - Configuration MUST support `max_size` and `ttl_seconds`.
 - A disabled cache MUST be a no-op (get returns miss, set stores nothing).
 
@@ -31,6 +44,11 @@ Provide a trait-based cache layer that allows users to configure their preferred
 - The gateway MUST ship a Redis/Valkey backend using `fred` client.
 - Configuration MUST support `url`, `password`, `database`, `pool_size`, and `key_prefix`.
 - The backend MUST support connection pooling.
+- The backend MUST be available in default builds: the `redis` cargo feature MUST be enabled by default (disablable with `--no-default-features`).
+
+#### Scenario: Redis backend available in default build
+- **WHEN** the gateway is built with default features (no `--no-default-features`)
+- **THEN** the `redis` and `valkey` backend types are available at runtime
 
 #### Scenario: Redis cache get/set
 - **WHEN** a value is set with a key and TTL

@@ -6,13 +6,14 @@ Deduplicate identical chat requests with configurable TTL and maximum size using
 ## Status: Implemented
 
 ### Implementation Summary
-- **Cache backend**: `moka::future::Cache` with configurable TTL and max size
+- **Cache backend**: pluggable `CacheBackend` trait; default in-memory `moka::future::Cache` with configurable TTL and max size (see `pluggable-cache` spec for Redis/Valkey backends)
 - **Middleware**: `axum::middleware::from_fn` pattern wired into the router
 - **API endpoints**: `GET /v1/cache/stats`, `DELETE /v1/cache`
 - **CLI commands**: `gateway-cli cache stats`, `gateway-cli cache clear`
 
 ### Files
-- `crates/gateway-core/src/middleware/mod.rs` — `ChatCache` struct, `CacheStats`
+- `crates/gateway-core/src/cache/` — `CacheBackend` trait, `MemoryCache`, `RedisCache`, `CacheFactory`
+- `crates/gateway-core/src/middleware/mod.rs` — `ChatCache` facade (wraps a `CacheBackend`)
 - `crates/gateway-core/src/middleware/cache_layer.rs` — Tower `CacheLayer`/`CacheMiddleware`
 - `crates/gateway-api/src/main.rs` — `cache()` middleware function, routes
 - `crates/gateway-api/src/handlers/cache.rs` — `cache_stats`, `cache_clear` handlers
