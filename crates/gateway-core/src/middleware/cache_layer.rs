@@ -19,6 +19,14 @@ pub struct CacheLayer {
     cache: Arc<ChatCache>,
 }
 
+impl Clone for CacheLayer {
+    fn clone(&self) -> Self {
+        Self {
+            cache: self.cache.clone(),
+        }
+    }
+}
+
 impl CacheLayer {
     /// Create a new cache layer wrapping the given cache.
     pub fn new(cache: Arc<ChatCache>) -> Self {
