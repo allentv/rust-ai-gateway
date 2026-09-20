@@ -73,6 +73,8 @@ struct OpenAiStreamChunk {
     id: String,
     choices: Vec<OpenAiStreamChoice>,
     model: String,
+    #[serde(default)]
+    usage: Option<OpenAiUsage>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -273,6 +275,12 @@ impl Provider for OpenAiProvider {
                                 }
                                 match serde_json::from_str::<OpenAiStreamChunk>(data) {
                                     Ok(chunk) => {
+                                        // Map provider usage from terminal chunk (stream_options.include_usage)
+                                        let usage = chunk.usage.map(|u| TokenUsage {
+                                            prompt_tokens: u.prompt_tokens,
+                                            completion_tokens: u.completion_tokens,
+                                            total_tokens: u.total_tokens,
+                                        });
                                         for choice in chunk.choices {
                                             chunks.push(Ok(ChatChunk {
                                                 id: chunk.id.clone(),
@@ -282,7 +290,7 @@ impl Provider for OpenAiProvider {
                                                     content: choice.delta.content,
                                                 },
                                                 finish_reason: choice.finish_reason,
-                                                usage: None,
+                                                usage: usage.clone(),
                                             }));
                                         }
                                     }

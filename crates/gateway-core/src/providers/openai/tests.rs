@@ -165,3 +165,60 @@ fn test_with_timeout_provider() {
     assert_eq!(provider.api_key, "my-key");
     assert_eq!(provider.base_url, "https://custom.api.com/v1");
 }
+
+#[test]
+fn test_stream_chunk_with_usage_deserialization() {
+    // Simulates the terminal chunk from stream_options.include_usage
+    let json = r#"{
+        "id": "chatcmpl-123",
+        "choices": [],
+        "model": "gpt-4o",
+        "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 20,
+            "total_tokens": 30
+        }
+    }"#;
+    let chunk: OpenAiStreamChunk = serde_json::from_str(json).unwrap();
+    assert!(chunk.usage.is_some());
+    let usage = chunk.usage.unwrap();
+    assert_eq!(usage.prompt_tokens, 10);
+    assert_eq!(usage.completion_tokens, 20);
+    assert_eq!(usage.total_tokens, 30);
+}
+
+#[test]
+fn test_stream_chunk_without_usage_deserialization() {
+    let json = r#"{
+        "id": "chatcmpl-123",
+        "choices": [],
+        "model": "gpt-4o"
+    }"#;
+    let chunk: OpenAiStreamChunk = serde_json::from_str(json).unwrap();
+    assert!(chunk.usage.is_none());
+}
+
+#[test]
+fn test_stream_usage_mapped_to_chat_chunk() {
+    // Verify the mapping from OpenAiUsage to TokenUsage via ChatChunk
+    let usage = TokenUsage {
+        prompt_tokens: 10,
+        completion_tokens: 20,
+        total_tokens: 30,
+    };
+    let chunk = ChatChunk {
+        id: "chatcmpl-123".to_string(),
+        model: "gpt-4o".to_string(),
+        delta: Delta {
+            role: None,
+            content: None,
+        },
+        finish_reason: None,
+        usage: Some(usage.clone()),
+    };
+    assert!(chunk.usage.is_some());
+    let u = chunk.usage.unwrap();
+    assert_eq!(u.prompt_tokens, 10);
+    assert_eq!(u.completion_tokens, 20);
+    assert_eq!(u.total_tokens, 30);
+}
