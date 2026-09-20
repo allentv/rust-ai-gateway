@@ -19,16 +19,15 @@ func init() {
 }
 
 func TestAccGatewayConfig_basic(t *testing.T) {
-	tmpDir := t.TempDir()
-	configPath := filepath.Join(tmpDir, "gateway.yaml")
+	configPath := testConfigPath(t)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() {},
 		Providers:    testAccProviders,
-		CheckDestroy: testAccGatewayConfigDestroy(configPath),
+		CheckDestroy: testAccGatewayConfigDestroy(t, configPath),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccGatewayConfigConfig(configPath, 8080, 4),
+				Config: testAccGatewayConfigConfig(t, configPath, 8080, 4),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("tributary_config.main", "host", "0.0.0.0"),
 					resource.TestCheckResourceAttr("tributary_config.main", "port", "8080"),
@@ -36,7 +35,7 @@ func TestAccGatewayConfig_basic(t *testing.T) {
 				),
 			},
 			{
-				Config: testAccGatewayConfigConfig(configPath, 9090, 8),
+				Config: testAccGatewayConfigConfig(t, configPath, 9090, 8),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("tributary_config.main", "port", "9090"),
 					resource.TestCheckResourceAttr("tributary_config.main", "workers", "8"),
@@ -47,16 +46,15 @@ func TestAccGatewayConfig_basic(t *testing.T) {
 }
 
 func TestAccProvider_basic(t *testing.T) {
-	tmpDir := t.TempDir()
-	configPath := filepath.Join(tmpDir, "gateway.yaml")
+	configPath := testConfigPath(t)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() {},
 		Providers:    testAccProviders,
-		CheckDestroy: testAccProviderDestroy(configPath),
+		CheckDestroy: testAccProviderDestroy(t, configPath),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccProviderConfig(configPath, "test-key-123"),
+				Config: testAccProviderConfig(t, configPath, "test-key-123"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("tributary_provider.test", "name", "openai"),
 					resource.TestCheckResourceAttr("tributary_provider.test", "base_url", "https://api.openai.com/v1"),
@@ -64,7 +62,7 @@ func TestAccProvider_basic(t *testing.T) {
 				),
 			},
 			{
-				Config: testAccProviderConfig(configPath, "new-key-456"),
+				Config: testAccProviderConfig(t, configPath, "new-key-456"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("tributary_provider.test", "api_key", "new-key-456"),
 				),
@@ -74,16 +72,15 @@ func TestAccProvider_basic(t *testing.T) {
 }
 
 func TestAccRouting_basic(t *testing.T) {
-	tmpDir := t.TempDir()
-	configPath := filepath.Join(tmpDir, "gateway.yaml")
+	configPath := testConfigPath(t)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() {},
 		Providers:    testAccProviders,
-		CheckDestroy: testAccRoutingDestroy(configPath),
+		CheckDestroy: testAccRoutingDestroy(t, configPath),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccRoutingConfig(configPath, "openai"),
+				Config: testAccRoutingConfig(t, configPath, "openai"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("tributary_routing.main", "default_provider", "openai"),
 					resource.TestCheckResourceAttr("tributary_routing.main", "fallback_providers.#", "1"),
@@ -94,16 +91,15 @@ func TestAccRouting_basic(t *testing.T) {
 }
 
 func TestAccCache_basic(t *testing.T) {
-	tmpDir := t.TempDir()
-	configPath := filepath.Join(tmpDir, "gateway.yaml")
+	configPath := testConfigPath(t)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() {},
 		Providers:    testAccProviders,
-		CheckDestroy: testAccCacheDestroy(configPath),
+		CheckDestroy: testAccCacheDestroy(t, configPath),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccCacheConfig(configPath, true, "memory"),
+				Config: testAccCacheConfig(t, configPath, true, "memory"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("tributary_cache.main", "enabled", "true"),
 					resource.TestCheckResourceAttr("tributary_cache.main", "backend", "memory"),
@@ -111,7 +107,7 @@ func TestAccCache_basic(t *testing.T) {
 				),
 			},
 			{
-				Config: testAccCacheConfig(configPath, false, "memory"),
+				Config: testAccCacheConfig(t, configPath, false, "memory"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("tributary_cache.main", "enabled", "false"),
 				),
@@ -121,15 +117,14 @@ func TestAccCache_basic(t *testing.T) {
 }
 
 func TestAccDataSource_basic(t *testing.T) {
-	tmpDir := t.TempDir()
-	configPath := filepath.Join(tmpDir, "gateway.yaml")
+	configPath := testConfigPath(t)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() {},
 		Providers:    testAccProviders,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceConfig(configPath),
+				Config: testAccDataSourceConfig(t, configPath),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("data.tributary_config.current", "host", "0.0.0.0"),
 					resource.TestCheckResourceAttr("data.tributary_config.current", "port", "8080"),
@@ -140,7 +135,13 @@ func TestAccDataSource_basic(t *testing.T) {
 	})
 }
 
-func testAccGatewayConfigDestroy(configPath string) func(s *terraform.State) error {
+func testConfigPath(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), "gateway.yaml")
+}
+
+func testAccGatewayConfigDestroy(t *testing.T, configPath string) func(s *terraform.State) error {
+	t.Helper()
 	return func(s *terraform.State) error {
 		mgr, err := NewGatewayConfig(configPath)
 		if err != nil {
@@ -154,7 +155,8 @@ func testAccGatewayConfigDestroy(configPath string) func(s *terraform.State) err
 	}
 }
 
-func testAccProviderDestroy(configPath string) func(s *terraform.State) error {
+func testAccProviderDestroy(t *testing.T, configPath string) func(s *terraform.State) error {
+	t.Helper()
 	return func(s *terraform.State) error {
 		mgr, err := NewGatewayConfig(configPath)
 		if err != nil {
@@ -170,19 +172,22 @@ func testAccProviderDestroy(configPath string) func(s *terraform.State) error {
 	}
 }
 
-func testAccRoutingDestroy(configPath string) func(s *terraform.State) error {
+func testAccRoutingDestroy(t *testing.T, configPath string) func(s *terraform.State) error {
+	t.Helper()
 	return func(s *terraform.State) error {
 		return nil
 	}
 }
 
-func testAccCacheDestroy(configPath string) func(s *terraform.State) error {
+func testAccCacheDestroy(t *testing.T, configPath string) func(s *terraform.State) error {
+	t.Helper()
 	return func(s *terraform.State) error {
 		return nil
 	}
 }
 
-func testAccGatewayConfigConfig(configPath string, port, workers int) string {
+func testAccGatewayConfigConfig(t *testing.T, configPath string, port, workers int) string {
+	t.Helper()
 	return `
 resource "tributary_config" "main" {
   host    = "0.0.0.0"
@@ -192,7 +197,8 @@ resource "tributary_config" "main" {
 `
 }
 
-func testAccProviderConfig(configPath, apiKey string) string {
+func testAccProviderConfig(t *testing.T, configPath, apiKey string) string {
+	t.Helper()
 	return `
 resource "tributary_provider" "test" {
   name     = "openai"
@@ -203,7 +209,8 @@ resource "tributary_provider" "test" {
 `
 }
 
-func testAccRoutingConfig(configPath, defaultProvider string) string {
+func testAccRoutingConfig(t *testing.T, configPath, defaultProvider string) string {
+	t.Helper()
 	return `
 resource "tributary_routing" "main" {
   default_provider   = "` + defaultProvider + `"
@@ -212,7 +219,8 @@ resource "tributary_routing" "main" {
 `
 }
 
-func testAccCacheConfig(configPath string, enabled bool, backend string) string {
+func testAccCacheConfig(t *testing.T, configPath string, enabled bool, backend string) string {
+	t.Helper()
 	enabledStr := "false"
 	if enabled {
 		enabledStr = "true"
@@ -227,7 +235,8 @@ resource "tributary_cache" "main" {
 `
 }
 
-func testAccDataSourceConfig(configPath string) string {
+func testAccDataSourceConfig(t *testing.T, configPath string) string {
+	t.Helper()
 	return `
 resource "tributary_config" "main" {
   host    = "0.0.0.0"
