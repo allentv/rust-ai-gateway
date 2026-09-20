@@ -301,33 +301,55 @@ pub(crate) async fn cost_meter(Extension(state): Extension<Arc<AppState>>, reque
         }
     };
 
-    if let Ok(chat_response) = serde_json::from_slice::<gateway_core::types::ChatResponse>(&resp_bytes) {
-        let provider = &chat_response.provider;
+    // Parse response JSON to extract usage data. The response is in
+    // OpenAI-compatible format with a `choices` array and `usage` object.
+    if let Ok(body) = serde_json::from_slice::<serde_json::Value>(&resp_bytes) {
+        let provider = body
+            .get("provider")
+            .and_then(|v| v.as_str())
+            .or(chat_request.provider.as_deref())
+            .unwrap_or("unknown")
+            .to_string();
+        let model = body
+            .get("model")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown")
+            .to_string();
+        let usage = body.get("usage");
+        let prompt_tokens = usage
+            .and_then(|u| u.get("prompt_tokens"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let completion_tokens = usage
+            .and_then(|u| u.get("completion_tokens"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
 
         // Record usage telemetry (always, regardless of metering).
         state
             .usage_telemetry
-            .record_request(
-                provider,
-                chat_response.usage.prompt_tokens as u64,
-                chat_response.usage.completion_tokens as u64,
-            )
+            .record_request(&provider, prompt_tokens, completion_tokens)
             .await;
 
         // Record cost/OTel metrics and response headers when metering is enabled.
         if state.cost_meter.is_enabled() {
-            let cost = gateway_core::pricing::estimate_cost_micros(&chat_response.model, &chat_response.usage);
+            let token_usage = gateway_core::types::TokenUsage {
+                prompt_tokens: prompt_tokens as u32,
+                completion_tokens: completion_tokens as u32,
+                total_tokens: (prompt_tokens + completion_tokens) as u32,
+            };
+            let cost = gateway_core::pricing::estimate_cost_micros(&model, &token_usage);
             state.cost_meter.record_estimated_cost(cost).await;
 
             state.instruments.token_total.add(
-                chat_response.usage.prompt_tokens as u64,
+                prompt_tokens,
                 &[
                     opentelemetry::KeyValue::new("provider", provider.clone()),
                     opentelemetry::KeyValue::new("token_type", "input"),
                 ],
             );
             state.instruments.token_total.add(
-                chat_response.usage.completion_tokens as u64,
+                completion_tokens,
                 &[
                     opentelemetry::KeyValue::new("provider", provider.clone()),
                     opentelemetry::KeyValue::new("token_type", "output"),
@@ -342,17 +364,18 @@ pub(crate) async fn cost_meter(Extension(state): Extension<Arc<AppState>>, reque
                 &[opentelemetry::KeyValue::new("provider", provider.clone())],
             );
 
+            let total_tokens = prompt_tokens + completion_tokens;
             resp_parts.headers.insert(
                 "x-tributary-usage-input-tokens",
-                HeaderValue::from(chat_response.usage.prompt_tokens),
+                HeaderValue::from(prompt_tokens),
             );
             resp_parts.headers.insert(
                 "x-tributary-usage-output-tokens",
-                HeaderValue::from(chat_response.usage.completion_tokens),
+                HeaderValue::from(completion_tokens),
             );
             resp_parts.headers.insert(
                 "x-tributary-usage-total-tokens",
-                HeaderValue::from(chat_response.usage.total_tokens),
+                HeaderValue::from(total_tokens),
             );
 
             if state.cost_meter.has_cost_estimate() {

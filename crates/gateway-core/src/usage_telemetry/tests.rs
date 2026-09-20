@@ -2,7 +2,7 @@ use gateway_config::schema::{FeatureTrackingConfig, UsageTelemetryConfig};
 
 use super::*;
 
-fn test_config(enabled: bool) -> UsageTelemetryConfig {
+pub(crate) fn test_config(enabled: bool) -> UsageTelemetryConfig {
     UsageTelemetryConfig {
         enabled,
         flush_interval_secs: 60,
@@ -12,6 +12,7 @@ fn test_config(enabled: bool) -> UsageTelemetryConfig {
             track_usage: true,
             track_adoption: false,
         }],
+        vendor_endpoint: Default::default(),
     }
 }
 

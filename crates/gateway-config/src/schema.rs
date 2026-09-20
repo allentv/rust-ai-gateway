@@ -246,6 +246,10 @@ pub struct UsageTelemetryConfig {
     /// Feature flags to track adoption for.
     #[serde(default)]
     pub features: Vec<FeatureTrackingConfig>,
+
+    /// Vendor endpoint configuration for sending anonymized telemetry.
+    #[serde(default)]
+    pub vendor_endpoint: VendorEndpointConfig,
 }
 
 impl Default for UsageTelemetryConfig {
@@ -255,8 +259,29 @@ impl Default for UsageTelemetryConfig {
             flush_interval_secs: default_flush_interval(),
             retention_days: default_retention_days(),
             features: Vec::new(),
+            vendor_endpoint: VendorEndpointConfig::default(),
         }
     }
+}
+
+/// Vendor endpoint for sending anonymized usage telemetry.
+///
+/// When `enabled` is true and `url` is set, the gateway periodically POSTs
+/// aggregated usage stats to this endpoint. The `api_key` is sent as a
+/// `Bearer` token in the `Authorization` header.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct VendorEndpointConfig {
+    /// Enable sending telemetry to the vendor endpoint (default: `false`).
+    #[serde(default)]
+    pub enabled: bool,
+
+    /// URL to POST usage stats to. Supports `${ENV_VAR}` substitution.
+    #[serde(default)]
+    pub url: Option<String>,
+
+    /// API key for the vendor endpoint. Supports `${ENV_VAR}` substitution.
+    #[serde(default)]
+    pub api_key: Option<String>,
 }
 
 fn default_flush_interval() -> u64 {

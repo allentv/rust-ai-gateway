@@ -37,6 +37,16 @@ async fn main() -> Result<()> {
     );
 
     let state = init_state(&config).await?;
+
+    // Spawn vendor telemetry sender if configured.
+    if config.usage_telemetry.vendor_endpoint.enabled {
+        gateway_core::usage_telemetry::vendor_sender::spawn(
+            &config.usage_telemetry.vendor_endpoint,
+            state.usage_telemetry.clone(),
+            config.usage_telemetry.flush_interval_secs,
+        );
+    }
+
     let app = build_router(state);
     let addr: SocketAddr = format!("{}:{}", config.server.host, config.server.port)
         .parse()

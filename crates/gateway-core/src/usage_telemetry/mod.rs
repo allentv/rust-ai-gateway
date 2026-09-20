@@ -14,6 +14,8 @@ use tracing::{debug, info};
 
 use gateway_config::schema::UsageTelemetryConfig;
 
+pub mod vendor_sender;
+
 // ── Public types ───────────────────────────────────────────────────────
 
 /// Aggregated usage statistics returned by the admin API.

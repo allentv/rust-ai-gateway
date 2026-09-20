@@ -53,6 +53,11 @@ usage_telemetry:
   enabled: true
   flush_interval_secs: 60
   retention_days: 90
+  # Vendor endpoint for sending anonymized telemetry (disabled by default)
+  # vendor_endpoint:
+  #   enabled: false
+  #   url: "https://telemetry.example.com/v1/usage"
+  #   api_key: "${USAGE_TELEMETRY_API_KEY}"
 
 metering:
   enabled: false
