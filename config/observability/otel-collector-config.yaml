@@ -4,8 +4,8 @@
 # Ports:
 #   4317 - OTLP gRPC receiver (gateway traces/metrics/logs)
 #   4318 - OTLP HTTP receiver (gateway traces/metrics/logs)
-#   9090 - Prometheus remote write receiver (k6 load test metrics)
 #   8889 - Prometheus exporter endpoint (scraped by Prometheus)
+#   9091 - Prometheus (scraped by gateway /metrics if exposed)
 
 receivers:
   otlp:
@@ -14,10 +14,6 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
-
-  # Accept Prometheus remote write from k6
-  prometheusremotewrite:
-    endpoint: 0.0.0.0:9090
 
 exporters:
   # Metrics → Prometheus (scraped by prometheus on port 8889)
@@ -50,10 +46,15 @@ processors:
     limit_mib: 256
     spike_limit_mib: 64
 
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
 service:
+  extensions: [health_check]
   pipelines:
     metrics:
-      receivers: [otlp, prometheusremotewrite]
+      receivers: [otlp]
       processors: [memory_limiter, batch]
       exporters: [prometheus]
 

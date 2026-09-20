@@ -18,23 +18,20 @@ metrics_generator:
     external_labels:
       source: tempo
   storage:
-    path: /tempo/wal
+    path: /var/tempo/wal
     remote_write:
       - url: http://prometheus:9090/api/v1/write
         send_exemplars: true
   traces_storage:
-    path: /tempo/traces
-  metrics_generator_ring:
-    kvstore:
-      store: inmemory
+    path: /var/tempo/traces
 
 storage:
   trace:
     backend: local
     local:
-      path: /tempo/traces
+      path: /var/tempo/traces
     wal:
-      path: /tempo/wal
+      path: /var/tempo/wal
 
 compactor:
   compaction:

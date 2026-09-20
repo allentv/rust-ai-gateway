@@ -15,7 +15,7 @@ LOAD_DIR="$REPO_ROOT/tests/load"
 
 SCENARIO="${1:-constant-rate}"
 TARGET_URL="${2:-http://localhost:8080}"
-REMOTE_WRITE_URL="${OTEL_REMOTE_WRITE:-http://localhost:9090/metrics}"
+REMOTE_WRITE_URL="${PROMETHEUS_REMOTE_WRITE:-http://localhost:9091/api/v1/write}"
 
 log() { echo "==> $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
