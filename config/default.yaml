@@ -55,3 +55,14 @@ auth:
   api_keys: []
   # Reject requests without a key when true.
   required: false
+
+# Storage/persistence configuration
+storage:
+  # Backend type: "sqlite" (default, embedded), "postgres", or "mysql"
+  backend: "sqlite"
+  # Connection URL for postgres/mysql (supports ${ENV_VAR} substitution)
+  # database_url: "${DATABASE_URL}"
+  # File path for SQLite database (default: "gateway.db")
+  # database_path: "gateway.db"
+  # Maximum number of connections in the pool (default: 5)
+  # max_connections: 5
