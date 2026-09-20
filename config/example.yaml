@@ -93,6 +93,20 @@ cache:
   # Key prefix for namespacing entries in a shared backend (default: "chat:")
   key_prefix: "chat:"
 
+# Usage telemetry — anonymized, aggregated usage tracking
+usage_telemetry:
+  # Enable usage telemetry collection (default: true)
+  enabled: true
+  # How often to flush aggregated stats to storage in seconds (default: 60)
+  flush_interval_secs: 60
+  # Retention days for daily aggregates (default: 90)
+  retention_days: 90
+  # Feature flags to track adoption for (optional)
+  # features:
+  #   - name: "new_streaming_protocol"
+  #     track_usage: true
+  #     track_adoption: false
+
 # Telemetry / OpenTelemetry configuration
 telemetry:
   # Enable telemetry export (default: false)

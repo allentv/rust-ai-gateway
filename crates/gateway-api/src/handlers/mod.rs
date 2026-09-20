@@ -5,6 +5,7 @@ pub mod health;
 pub mod keys;
 pub mod models;
 pub mod readiness;
+pub mod usage;
 pub mod users;
 
 #[cfg(test)]

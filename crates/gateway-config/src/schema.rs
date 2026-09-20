@@ -17,6 +17,8 @@ pub struct GatewayConfig {
     pub auth: AuthConfig,
     #[serde(default)]
     pub storage: StorageConfig,
+    #[serde(default)]
+    pub usage_telemetry: UsageTelemetryConfig,
 }
 
 /// Server configuration
@@ -220,6 +222,62 @@ pub enum MetricType {
     RequestCount,
     TokenUsage,
     CostEstimate,
+}
+
+/// Usage telemetry configuration — opt-in anonymized usage reporting.
+///
+/// Enabled by default. Aggregates feature and provider usage in memory and
+/// exposes stats via `/v1/usage/stats`. Future storage backends (Postgres,
+/// ClickHouse, S3, OTLP) are additive.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UsageTelemetryConfig {
+    /// Enable usage telemetry collection (default: `true`).
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+
+    /// How often to flush aggregated stats to storage (seconds, default 60).
+    #[serde(default = "default_flush_interval")]
+    pub flush_interval_secs: u64,
+
+    /// Retention days for daily aggregates (default: 90).
+    #[serde(default = "default_retention_days")]
+    pub retention_days: u32,
+
+    /// Feature flags to track adoption for.
+    #[serde(default)]
+    pub features: Vec<FeatureTrackingConfig>,
+}
+
+impl Default for UsageTelemetryConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            flush_interval_secs: default_flush_interval(),
+            retention_days: default_retention_days(),
+            features: Vec::new(),
+        }
+    }
+}
+
+fn default_flush_interval() -> u64 {
+    60
+}
+
+fn default_retention_days() -> u32 {
+    90
+}
+
+/// A feature flag to track usage/adoption for.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FeatureTrackingConfig {
+    /// Feature flag name.
+    pub name: String,
+    /// Track request-level usage for this feature.
+    #[serde(default = "default_true")]
+    pub track_usage: bool,
+    /// Track adoption rate (% of users using the feature).
+    #[serde(default)]
+    pub track_adoption: bool,
 }
 
 /// Storage/persistence configuration

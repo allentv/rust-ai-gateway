@@ -35,4 +35,6 @@ pub struct AppState {
     pub auth_manager: Option<Arc<gateway_core::auth::AuthManager>>,
     /// JWT session token manager
     pub jwt: Option<Arc<gateway_core::auth::jwt::JwtManager>>,
+    /// Usage telemetry tracker (anonymized, aggregated)
+    pub usage_telemetry: Arc<gateway_core::usage_telemetry::UsageTelemetry>,
 }

@@ -38,6 +38,7 @@ pub(crate) fn test_config() -> GatewayConfig {
         metering: MeteringConfig::default(),
         auth: AuthConfig::default(),
         storage: StorageConfig::default(),
+        usage_telemetry: Default::default(),
     }
 }
 
@@ -65,6 +66,9 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
         storage: None,
         auth_manager: None,
         jwt: None,
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
     })
 }
 
@@ -89,6 +93,9 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
         storage: None,
         auth_manager: None,
         jwt: None,
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
     })
 }
 
@@ -113,6 +120,9 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
         storage: None,
         auth_manager: None,
         jwt: None,
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
     })
 }
 

@@ -48,6 +48,12 @@ telemetry:
   enabled: false
   service_name: "ai-gateway"
 
+# Usage telemetry — anonymized, aggregated usage tracking (enabled by default)
+usage_telemetry:
+  enabled: true
+  flush_interval_secs: 60
+  retention_days: 90
+
 metering:
   enabled: false
 auth:

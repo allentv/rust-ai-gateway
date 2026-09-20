@@ -113,5 +113,8 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         storage,
         auth_manager: Some(auth_manager),
         jwt: Some(jwt),
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
     }))
 }
