@@ -6,6 +6,7 @@
 
 pub mod backend;
 pub mod factory;
+pub mod models;
 pub mod sqlite;
 
 #[cfg(feature = "storage-postgres")]
@@ -16,3 +17,7 @@ pub mod mysql;
 
 pub use backend::{StorageBackend, StorageError, StoragePool};
 pub use factory::StorageFactory;
+pub use models::{ApiKey, User};
+
+#[cfg(test)]
+mod models_tests;

@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tributary Playground</title>
+<style>
+/* ── Reset & Base ────────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#1a1a2e;--card:#16213e;--accent:#0f3460;--hl:#e94560;
+  --text:#e0e0e0;--text-dim:#8892a4;--input-bg:#0f3460;
+  --border:#1e3a5f;--success:#2ecc71;--danger:#e74c3c;
+  --radius:8px;--font:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+}
+html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.5}
+a{color:var(--hl);text-decoration:none}
+a:hover{text-decoration:underline}
+button{cursor:pointer;font-family:inherit;border:none;border-radius:var(--radius);padding:8px 16px;font-size:14px;transition:background .15s,opacity .15s}
+input,textarea,select{font-family:inherit;font-size:14px;color:var(--text);background:var(--input-bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;width:100%;outline:none;transition:border-color .15s}
+input:focus,textarea:focus,select:focus{border-color:var(--hl)}
+select{appearance:auto}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--accent);border-radius:3px}
+
+/* ── Layout ──────────────────────────────────────────────────── */
+.hidden{display:none!important}
+#app{display:flex;flex-direction:column;height:100vh}
+header{display:flex;align-items:center;gap:16px;padding:12px 24px;background:var(--card);border-bottom:1px solid var(--border)}
+header h1{font-size:18px;font-weight:700;color:var(--hl);margin-right:auto;white-space:nowrap}
+nav{display:flex;gap:4px}
+nav a{padding:6px 14px;border-radius:var(--radius);color:var(--text-dim);font-size:13px;font-weight:500;transition:background .15s,color .15s}
+nav a:hover,nav a.active{background:var(--accent);color:#fff;text-decoration:none}
+.btn{background:var(--hl);color:#fff}
+.btn:hover{opacity:.85}
+.btn-sm{padding:5px 10px;font-size:12px}
+.btn-outline{background:transparent;border:1px solid var(--hl);color:var(--hl)}
+.btn-outline:hover{background:var(--hl);color:#fff}
+.btn-danger{background:var(--danger);color:#fff}
+.btn-danger:hover{opacity:.85}
+.btn-ghost{background:transparent;color:var(--text-dim)}
+.btn-ghost:hover{background:var(--accent);color:#fff}
+main{flex:1;overflow:auto;padding:24px;display:flex;justify-content:center}
+
+/* ── Login ───────────────────────────────────────────────────── */
+.login-wrap{display:flex;align-items:center;justify-content:center;flex:1;padding:24px}
+.login-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:40px 32px;width:100%;max-width:380px}
+.login-card h2{text-align:center;margin-bottom:24px;font-size:22px}
+.login-card .logo{text-align:center;margin-bottom:8px;font-size:32px;color:var(--hl);font-weight:700}
+.login-card .subtitle{text-align:center;color:var(--text-dim);font-size:13px;margin-bottom:24px}
+.form-group{margin-bottom:16px}
+.form-group label{display:block;font-size:13px;color:var(--text-dim);margin-bottom:4px}
+.error-msg{background:rgba(231,76,60,.15);border:1px solid rgba(231,76,60,.3);color:var(--danger);padding:10px 12px;border-radius:var(--radius);font-size:13px;margin-bottom:16px}
+
+/* ── Chat ────────────────────────────────────────────────────── */
+.chat-wrap{display:flex;flex-direction:column;width:100%;max-width:900px;height:100%}
+.model-bar{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-shrink:0}
+.model-bar select{width:auto;min-width:200px}
+.messages{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:12px 0}
+.msg{display:flex;gap:10px;max-width:85%}
+.msg.user{align-self:flex-end;flex-direction:row-reverse}
+.msg .bubble{padding:12px 16px;border-radius:12px;font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.msg.user .bubble{background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+.msg.assistant .bubble{background:var(--card);border:1px solid var(--border);border-bottom-left-radius:4px}
+.msg.system .bubble{background:rgba(233,69,96,.1);border:1px solid rgba(233,69,96,.2);font-size:13px;color:var(--text-dim);border-radius:8px}
+.msg .label{font-size:11px;color:var(--text-dim);margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px}
+.msg .cursor{display:inline-block;width:2px;height:1em;background:var(--hl);animation:blink 1s step-end infinite;vertical-align:text-bottom;margin-left:2px}
+@keyframes blink{50%{opacity:0}}
+.chat-input{display:flex;gap:8px;padding-top:12px;border-top:1px solid var(--border);flex-shrink:0}
+.chat-input textarea{resize:none;min-height:48px;max-height:160px}
+.chat-input .btn{flex-shrink:0;min-width:80px}
+.usage-bar{display:flex;gap:16px;padding:10px 0;border-top:1px solid var(--border);font-size:12px;color:var(--text-dim);flex-shrink:0;flex-wrap:wrap}
+.usage-bar span{display:flex;align-items:center;gap:4px}
+.usage-bar .val{color:var(--text);font-weight:500;font-family:var(--mono)}
+
+/* ── Keys ────────────────────────────────────────────────────── */
+.keys-wrap{width:100%;max-width:1000px;display:flex;flex-direction:column;gap:20px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px}
+.card h3{margin-bottom:16px;font-size:16px}
+.card-row{display:flex;gap:12px;align-items:flex-end}
+.card-row .form-group{flex:1;margin-bottom:0}
+
+/* ── Table ───────────────────────────────────────────────────── */
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:10px 12px;color:var(--text-dim);border-bottom:2px solid var(--border);font-weight:600;white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+tr:hover td{background:rgba(15,52,96,.3)}
+.actions{display:flex;gap:6px}
+
+/* ── Key reveal ──────────────────────────────────────────────── */
+.key-reveal{background:rgba(46,204,113,.1);border:1px solid rgba(46,204,113,.3);border-radius:var(--radius);padding:16px;margin-top:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.key-reveal code{font-family:var(--mono);font-size:13px;color:var(--success);word-break:break-all;flex:1}
+.key-reveal .label{font-size:12px;color:var(--text-dim);width:100%;margin-bottom:4px}
+
+/* ── Toast ───────────────────────────────────────────────────── */
+#toast{position:fixed;bottom:24px;right:24px;padding:12px 20px;border-radius:var(--radius);font-size:13px;z-index:9999;opacity:0;transform:translateY(10px);transition:opacity .25s,transform .25s;pointer-events:none}
+#toast.show{opacity:1;transform:translateY(0);pointer-events:auto}
+#toast.success{background:rgba(46,204,113,.9);color:#fff}
+#toast.error{background:rgba(231,76,60,.9);color:#fff}
+#toast.info{background:rgba(15,52,96,.95);border:1px solid var(--border);color:var(--text)}
+
+/* ── Empty state ─────────────────────────────────────────────── */
+.empty{text-align:center;padding:40px 0;color:var(--text-dim);font-size:14px}
+.empty .icon{font-size:36px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Header (shown when logged in) -->
+  <header id="app-header" class="hidden">
+    <h1>Tributary Playground</h1>
+    <nav id="app-nav">
+      <a href="#/" data-route="/">Chat</a>
+      <a href="#/keys" data-route="/keys">Keys</a>
+      <a href="#/users" data-route="/users">Users</a>
+    </nav>
+    <button class="btn-ghost btn-sm" onclick="logout()">Logout</button>
+  </header>
+
+  <!-- Login View -->
+  <div id="view-login" class="hidden">
+    <div class="login-wrap">
+      <div class="login-card">
+        <div class="logo">▲</div>
+        <h2>Tributary Playground</h2>
+        <p class="subtitle">Sign in to manage your gateway</p>
+        <div id="login-error" class="error-msg hidden"></div>
+        <form id="login-form" onsubmit="handleLogin(event)">
+          <div class="form-group">
+            <label for="login-user">Username or Email</label>
+            <input id="login-user" type="text" required autocomplete="username" placeholder="admin">
+          </div>
+          <div class="form-group">
+            <label for="login-pass">Password</label>
+            <input id="login-pass" type="password" required autocomplete="current-password" placeholder="••••••••">
+          </div>
+          <button type="submit" class="btn" style="width:100%;margin-top:8px" id="login-btn">Sign In</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat View -->
+  <div id="view-chat" class="hidden" style="flex:1;display:flex;flex-direction:column;padding:24px;overflow:hidden">
+    <div class="chat-wrap">
+      <div class="model-bar">
+        <label for="model-select" style="font-size:13px;color:var(--text-dim)">Model:</label>
+        <select id="model-select"></select>
+      </div>
+      <div class="messages" id="messages"></div>
+      <div class="usage-bar hidden" id="usage-bar">
+        <span>Input: <span class="val" id="usage-in">0</span></span>
+        <span>Output: <span class="val" id="usage-out">0</span></span>
+        <span>Total: <span class="val" id="usage-total">0</span></span>
+        <span>Cost: <span class="val" id="usage-cost">—</span></span>
+      </div>
+      <div class="chat-input">
+        <textarea id="chat-input" placeholder="Type a message…" rows="1"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat()}"></textarea>
+        <button class="btn" onclick="sendChat()" id="send-btn">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keys View -->
+  <div id="view-keys" class="hidden">
+    <div class="keys-wrap">
+      <div class="card">
+        <h3>Create API Key</h3>
+        <div class="card-row">
+          <div class="form-group">
+            <label for="key-name">Name</label>
+            <input id="key-name" type="text" placeholder="my-key">
+          </div>
+          <button class="btn" onclick="createKey()" id="create-key-btn">Create Key</button>
+        </div>
+        <div id="key-reveal" class="key-reveal hidden">
+          <div class="label">Copy this key now — it will not be shown again.</div>
+          <code id="key-reveal-value"></code>
+          <button class="btn btn-sm btn-outline" onclick="copyKey()">Copy</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>API Keys</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th><th>Prefix</th><th>Created</th><th>Last Used</th>
+                <th>Requests</th><th>Tokens</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="keys-tbody"></tbody>
+          </table>
+        </div>
+        <div id="keys-empty" class="empty hidden"><div class="icon">🔑</div>No API keys yet</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Users View -->
+  <div id="view-users" class="hidden">
+    <div class="keys-wrap">
+      <div class="card">
+        <h3>Users</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th><th>Email</th><th>Role</th><th>Created</th><th>Last Login</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+        <div id="users-empty" class="empty hidden"><div class="icon">👤</div>No users found</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ================================================================
+   Tributary Playground — Single-file SPA
+   ================================================================ */
+
+// ── Auth helpers ─────────────────────────────────────────────────
+const TOKEN_KEY = 'token';
+
+function getToken() { return localStorage.getItem(TOKEN_KEY); }
+function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
+function clearToken() { localStorage.removeItem(TOKEN_KEY); }
+
+function isLoggedIn() { return !!getToken(); }
+
+function logout() {
+  clearToken();
+  navigate('/login');
+}
+
+/** Decode a JWT payload (no signature verification — client-side display only). */
+function decodeJwt(token) {
+  try {
+    const payload = token.split('.')[1];
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+    return JSON.parse(json);
+  } catch { return null; }
+}
+
+function getUserRole() {
+  const t = getToken();
+  if (!t) return null;
+  const p = decodeJwt(t);
+  return p?.role || null;
+}
+
+// ── API helpers ──────────────────────────────────────────────────
+const API_BASE = '';  // same origin
+
+async function apiFetch(path, opts = {}) {
+  const token = getToken();
+  const headers = { 'Content-Type': 'application/json', ...opts.headers };
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const resp = await fetch(API_BASE + path, { ...opts, headers });
+  return resp;
+}
+
+async function apiJson(path, opts = {}) {
+  const resp = await apiFetch(path, opts);
+  if (!resp.ok) {
+    const body = await resp.json().catch(() => ({}));
+    throw { status: resp.status, message: body.error || body.message || 'Request failed', body };
+  }
+  return resp.json();
+}
+
+// ── Toast ────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg, type = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = type + ' show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.className = '', 3000);
+}
+
+// ── Router ───────────────────────────────────────────────────────
+const VIEWS = { '/': 'view-chat', '/login': 'view-login', '/keys': 'view-keys', '/users': 'view-users' };
+
+function navigate(route) {
+  if (!isLoggedIn() && route !== '/login') {
+    route = '/login';
+  }
+  window.location.hash = '#' + route;
+}
+
+function handleRoute() {
+  const hash = window.location.hash.slice(1) || '/';
+  const route = isLoggedIn() ? (hash === '/login' ? '/' : hash) : '/login';
+
+  // Show header only when logged in (not on login page)
+  const header = document.getElementById('app-header');
+  header.classList.toggle('hidden', !isLoggedIn() || route === '/login');
+
+  // Hide all views
+  Object.values(VIEWS).forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.add('hidden');
+    el.style.display = '';
+  });
+
+  // Show active view
+  const viewId = VIEWS[route] || VIEWS['/'];
+  const viewEl = document.getElementById(viewId);
+  viewEl.classList.remove('hidden');
+  if (route === '/chat' || route === '/') {
+    viewEl.style.display = 'flex';
+  }
+
+  // Highlight nav
+  document.querySelectorAll('#app-nav a').forEach(a => {
+    a.classList.toggle('active', a.dataset.route === route);
+  });
+
+  // Load data for view
+  if (route === '/' || route === '/chat') loadModels();
+  if (route === '/keys') loadKeys();
+  if (route === '/users') {
+    if (getUserRole() !== 'admin') {
+      navigate('/');
+      toast('Admin access required', 'error');
+      return;
+    }
+    loadUsers();
+  }
+
+  // Sync hash if redirected
+  if (route !== hash.replace('#', '')) {
+    history.replaceState(null, '', '#' + route);
+  }
+}
+
+window.addEventListener('hashchange', handleRoute);
+
+// ── Login ────────────────────────────────────────────────────────
+async function handleLogin(e) {
+  e.preventDefault();
+  const username = document.getElementById('login-user').value.trim();
+  const password = document.getElementById('login-pass').value;
+  const btn = document.getElementById('login-btn');
+  const errEl = document.getElementById('login-error');
+
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+  errEl.classList.add('hidden');
+
+  try {
+    const data = await apiJson('/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password })
+    });
+    if (data.token) {
+      setToken(data.token);
+      document.getElementById('login-user').value = '';
+      document.getElementById('login-pass').value = '';
+      navigate('/');
+      toast('Signed in', 'success');
+    } else {
+      throw { message: 'No token in response' };
+    }
+  } catch (err) {
+    errEl.textContent = err.message || 'Login failed';
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign In';
+  }
+}
+
+// ── Chat ─────────────────────────────────────────────────────────
+let chatHistory = [];       // {role, content}
+let isStreaming = false;
+
+async function loadModels() {
+  const sel = document.getElementById('model-select');
+  if (sel.options.length > 0) return; // already loaded
+  try {
+    const data = await apiJson('/v1/models');
+    const models = data.models || data.data || [];
+    sel.innerHTML = '';
+    models.forEach(m => {
+      const name = typeof m === 'string' ? m : (m.id || m.name || m);
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      sel.appendChild(opt);
+    });
+  } catch {
+    sel.innerHTML = '<option value="gpt-3.5-turbo">gpt-3.5-turbo</option>';
+  }
+}
+
+function appendMessage(role, content) {
+  const container = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  const label = role === 'user' ? 'You' : 'Assistant';
+  div.innerHTML = `<div><div class="label">${label}</div><div class="bubble"></div></div>`;
+  container.appendChild(div);
+  const bubble = div.querySelector('.bubble');
+  bubble.textContent = content;
+  container.scrollTop = container.scrollHeight;
+  return bubble;
+}
+
+function appendStreamingMessage() {
+  const container = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg assistant';
+  div.innerHTML = `<div><div class="label">Assistant</div><div class="bubble"><span class="cursor"></span></div></div>`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  return div.querySelector('.bubble');
+}
+
+function updateBubble(bubble, text) {
+  bubble.innerHTML = '';
+  bubble.textContent = text;
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  bubble.appendChild(cursor);
+  const container = document.getElementById('messages');
+  container.scrollTop = container.scrollHeight;
+}
+
+async function sendChat() {
+  if (isStreaming) return;
+  const input = document.getElementById('chat-input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = '';
+  input.style.height = 'auto';
+  appendMessage('user', text);
+  chatHistory.push({ role: 'user', content: text });
+
+  isStreaming = true;
+  const btn = document.getElementById('send-btn');
+  btn.disabled = true;
+  btn.textContent = '…';
+
+  const model = document.getElementById('model-select').value || 'gpt-3.5-turbo';
+  const bubble = appendStreamingMessage();
+  let fullText = '';
+
+  try {
+    const resp = await apiFetch('/v1/chat/completions', {
+      method: 'POST',
+      body: JSON.stringify({
+        model,
+        messages: chatHistory,
+        stream: true
+      })
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.error || err.message || 'Request failed');
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // keep incomplete line
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith('data:')) continue;
+        const data = trimmed.slice(5).trim();
+        if (data === '[DONE]') break;
+        try {
+          const parsed = JSON.parse(data);
+          const delta = parsed.choices?.[0]?.delta;
+          if (delta?.content) {
+            fullText += delta.content;
+            updateBubble(bubble, fullText);
+          }
+        } catch { /* skip malformed */ }
+      }
+    }
+
+    chatHistory.push({ role: 'assistant', content: fullText });
+
+    // Usage headers
+    const inTok = resp.headers.get('x-tributary-usage-input-tokens');
+    const outTok = resp.headers.get('x-tributary-usage-output-tokens');
+    const totTok = resp.headers.get('x-tributary-usage-total-tokens');
+    const cost = resp.headers.get('x-tributary-cost-micros');
+
+    if (inTok || outTok || totTok || cost) {
+      document.getElementById('usage-bar').classList.remove('hidden');
+      document.getElementById('usage-in').textContent = inTok || '0';
+      document.getElementById('usage-out').textContent = outTok || '0';
+      document.getElementById('usage-total').textContent = totTok || '0';
+      if (cost && cost !== '0') {
+        const micros = parseInt(cost, 10);
+        document.getElementById('usage-cost').textContent = '$' + (micros / 1_000_000).toFixed(6);
+      } else {
+        document.getElementById('usage-cost').textContent = '—';
+      }
+    }
+
+  } catch (err) {
+    appendMessage('system', 'Error: ' + (err.message || 'Stream failed'));
+    // remove last user msg from history if assistant failed
+    chatHistory.pop();
+  } finally {
+    isStreaming = false;
+    btn.disabled = false;
+    btn.textContent = 'Send';
+  }
+}
+
+// Auto-grow textarea
+document.getElementById('chat-input')?.addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 160) + 'px';
+});
+
+// ── Keys ─────────────────────────────────────────────────────────
+async function loadKeys() {
+  const tbody = document.getElementById('keys-tbody');
+  const emptyEl = document.getElementById('keys-empty');
+  try {
+    const data = await apiJson('/v1/keys');
+    const keys = data.keys || data || [];
+    if (!Array.isArray(keys) || keys.length === 0) {
+      tbody.innerHTML = '';
+      emptyEl.classList.remove('hidden');
+      return;
+    }
+    emptyEl.classList.add('hidden');
+    tbody.innerHTML = keys.map(k => `
+      <tr>
+        <td>${esc(k.name)}</td>
+        <td><code>${esc(k.prefix || '—')}</code></td>
+        <td>${formatDate(k.created_at)}</td>
+        <td>${k.last_used_at ? formatDate(k.last_used_at) : '—'}</td>
+        <td>${k.request_count ?? 0}</td>
+        <td>${k.token_count ?? 0}</td>
+        <td class="actions">
+          <button class="btn btn-sm btn-danger" onclick="revokeKey('${k.id}','${esc(k.name)}')">Revoke</button>
+        </td>
+      </tr>
+    `).join('');
+  } catch {
+    tbody.innerHTML = '';
+    emptyEl.classList.remove('hidden');
+  }
+}
+
+async function createKey() {
+  const nameInput = document.getElementById('key-name');
+  const name = nameInput.value.trim();
+  if (!name) { toast('Enter a key name', 'error'); return; }
+
+  const btn = document.getElementById('create-key-btn');
+  btn.disabled = true;
+  btn.textContent = 'Creating…';
+
+  try {
+    const data = await apiJson('/v1/keys', {
+      method: 'POST',
+      body: JSON.stringify({ name })
+    });
+    const fullKey = data.key || data.api_key || data.full_key;
+    if (fullKey) {
+      document.getElementById('key-reveal-value').textContent = fullKey;
+      document.getElementById('key-reveal').classList.remove('hidden');
+    }
+    nameInput.value = '';
+    loadKeys();
+    toast('Key created', 'success');
+  } catch (err) {
+    toast(err.message || 'Failed to create key', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Create Key';
+  }
+}
+
+function copyKey() {
+  const key = document.getElementById('key-reveal-value').textContent;
+  navigator.clipboard.writeText(key).then(
+    () => toast('Copied to clipboard', 'success'),
+    () => toast('Copy failed', 'error')
+  );
+}
+
+async function revokeKey(id, name) {
+  if (!confirm(`Revoke key "${name}"? This cannot be undone.`)) return;
+  try {
+    await apiJson('/v1/keys/' + id, { method: 'DELETE' });
+    toast('Key revoked', 'success');
+    loadKeys();
+  } catch (err) {
+    toast(err.message || 'Failed to revoke key', 'error');
+  }
+}
+
+// ── Users ────────────────────────────────────────────────────────
+async function loadUsers() {
+  const tbody = document.getElementById('users-tbody');
+  const emptyEl = document.getElementById('users-empty');
+  try {
+    const data = await apiJson('/v1/users');
+    const users = data.users || data || [];
+    if (!Array.isArray(users) || users.length === 0) {
+      tbody.innerHTML = '';
+      emptyEl.classList.remove('hidden');
+      return;
+    }
+    emptyEl.classList.add('hidden');
+    tbody.innerHTML = users.map(u => `
+      <tr>
+        <td>${esc(u.username)}</td>
+        <td>${esc(u.email || '—')}</td>
+        <td><span style="color:${u.role === 'admin' ? 'var(--hl)' : 'var(--text-dim)'}">${esc(u.role)}</span></td>
+        <td>${formatDate(u.created_at)}</td>
+        <td>${u.last_login_at ? formatDate(u.last_login_at) : '—'}</td>
+      </tr>
+    `).join('');
+  } catch {
+    tbody.innerHTML = '';
+    emptyEl.classList.remove('hidden');
+  }
+}
+
+// ── Utilities ────────────────────────────────────────────────────
+function esc(s) {
+  if (s == null) return '';
+  const d = document.createElement('div');
+  d.textContent = String(s);
+  return d.innerHTML;
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch { return iso; }
+}
+
+// ── Init ─────────────────────────────────────────────────────────
+handleRoute();
+</script>
+</body>
+</html>
