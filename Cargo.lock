@@ -863,6 +863,7 @@ dependencies = [
  "gateway-core",
  "hex",
  "mime_guess",
+ "opentelemetry",
  "reqwest",
  "rust-embed",
  "serde",

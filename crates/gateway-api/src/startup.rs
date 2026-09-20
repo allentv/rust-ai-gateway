@@ -8,10 +8,24 @@ use crate::AppState;
 /// Initialize all gateway state from config: router, rate limiters, cache, storage.
 pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>> {
     // Initialize telemetry (no-op when disabled; never fail startup)
-    match gateway_core::telemetry::init(&config.telemetry) {
-        Ok(_) => tracing::info!("Telemetry initialized"),
-        Err(e) => tracing::warn!("Telemetry initialization failed: {}", e),
-    }
+    let instruments = match gateway_core::telemetry::init(&config.telemetry) {
+        Ok((_tracer, _meter, instruments)) => {
+            tracing::info!("Telemetry initialized");
+            Arc::new(instruments)
+        }
+        Err(e) => {
+            tracing::warn!("Telemetry initialization failed: {}", e);
+            // Build no-op instruments so recording calls are safe.
+            // We need a meter to create them — use a disabled config to get one.
+            let (_, _, noop_instruments) = gateway_core::telemetry::init(&gateway_config::schema::TelemetryConfig {
+                enabled: false,
+                endpoint: None,
+                service_name: config.telemetry.service_name.clone(),
+            })
+            .expect("disabled telemetry init must not fail");
+            Arc::new(noop_instruments)
+        }
+    };
 
     let router = gateway_core::router::Router::new(config).expect("Failed to create router");
     let readiness_targets: Vec<(String, String, String)> = config
@@ -52,6 +66,24 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
     // Load dynamic keys from database and start refresh task
     if let Some(backend) = &storage {
         let pool = backend.pool().as_pool();
+
+        // Bootstrap default admin user on first startup
+        match gateway_core::storage::User::list_all(pool).await {
+            Ok(users) if users.is_empty() => {
+                let hash = bcrypt::hash("changeme", 12).expect("Failed to hash default admin password");
+                match gateway_core::storage::User::create(pool, "admin", "admin@tributaryproxy.com", &hash, "admin")
+                    .await
+                {
+                    Ok(_) => {
+                        tracing::warn!("Created default admin user (admin/changeme). CHANGE THE PASSWORD IMMEDIATELY.")
+                    }
+                    Err(e) => tracing::error!("Failed to create default admin user: {}", e),
+                }
+            }
+            Ok(_) => tracing::info!("Users table has existing users, skipping admin bootstrap"),
+            Err(e) => tracing::warn!("Could not check users table for bootstrap: {}", e),
+        }
+
         if let Err(e) = auth_manager.load_dynamic_keys(pool).await {
             tracing::warn!("Failed to load dynamic API keys: {}", e);
         }
@@ -76,9 +108,13 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
             config.auth.required,
         )),
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
+        instruments,
         readiness_targets,
         storage,
         auth_manager: Some(auth_manager),
         jwt: Some(jwt),
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
     }))
 }

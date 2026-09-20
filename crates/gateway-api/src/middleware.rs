@@ -39,6 +39,13 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
             }
             Err(err) => {
                 tracing::warn!("Auth failed: {}", err);
+                state.instruments.error_count.add(
+                    1,
+                    &[
+                        opentelemetry::KeyValue::new("provider", "auth"),
+                        opentelemetry::KeyValue::new("error_type", err.error_type()),
+                    ],
+                );
                 let body = Json(serde_json::json!({
                     "error": { "type": "authentication_error", "message": err.to_string() }
                 }));
@@ -57,6 +64,13 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
             }
             Err(err) => {
                 tracing::warn!("{}", err.log_message());
+                state.instruments.error_count.add(
+                    1,
+                    &[
+                        opentelemetry::KeyValue::new("provider", "auth"),
+                        opentelemetry::KeyValue::new("error_type", err.error_type()),
+                    ],
+                );
                 let body = Json(serde_json::json!({
                     "error": { "type": err.error_type(), "message": err.to_string() }
                 }));
@@ -110,6 +124,23 @@ pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, reque
     let request = Request::from_parts(parts, Body::from(bytes));
 
     let response = next.run(request).await;
+
+    // Record request count per provider.
+    state.instruments.request_count.add(
+        1,
+        &[
+            opentelemetry::KeyValue::new("provider", provider.clone()),
+            opentelemetry::KeyValue::new(
+                "status",
+                if response.status().is_success() {
+                    "ok"
+                } else {
+                    "error"
+                },
+            ),
+        ],
+    );
+
     match state.rate_limiter.check_rate_limit(&provider).await {
         Ok(()) => response,
         Err(err) => {
@@ -239,13 +270,26 @@ pub(crate) async fn cost_meter(Extension(state): Extension<Arc<AppState>>, reque
     }
 
     let request = Request::from_parts(parts, Body::from(body_bytes));
-    let response = next.run(request).await;
 
-    // Only add headers to successful non-streaming responses when metering enabled.
-    if !state.cost_meter.is_enabled() || response.status() != StatusCode::OK {
+    // Measure latency around the handler (includes provider call).
+    let start = std::time::Instant::now();
+    let response = next.run(request).await;
+    let duration_ms = start.elapsed().as_secs_f64();
+
+    // Non-OK responses: record latency only.
+    if response.status() != StatusCode::OK {
+        let provider = chat_request.provider.as_deref().unwrap_or("unknown");
+        state.instruments.request_duration.record(
+            duration_ms,
+            &[opentelemetry::KeyValue::new(
+                "provider",
+                provider.to_string(),
+            )],
+        );
         return response;
     }
 
+    // Successful response: parse body for usage telemetry + optional headers.
     let (mut resp_parts, resp_body) = response.into_parts();
     let resp_bytes = match axum::body::to_bytes(resp_body, usize::MAX).await {
         Ok(bytes) => bytes,
@@ -257,27 +301,88 @@ pub(crate) async fn cost_meter(Extension(state): Extension<Arc<AppState>>, reque
         }
     };
 
-    if let Ok(chat_response) = serde_json::from_slice::<gateway_core::types::ChatResponse>(&resp_bytes) {
-        let cost = gateway_core::pricing::estimate_cost_micros(&chat_response.model, &chat_response.usage);
-        state.cost_meter.record_estimated_cost(cost).await;
+    // Parse response JSON to extract usage data. The response is in
+    // OpenAI-compatible format with a `choices` array and `usage` object.
+    if let Ok(body) = serde_json::from_slice::<serde_json::Value>(&resp_bytes) {
+        let provider = body
+            .get("provider")
+            .and_then(|v| v.as_str())
+            .or(chat_request.provider.as_deref())
+            .unwrap_or("unknown")
+            .to_string();
+        let model = body
+            .get("model")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown")
+            .to_string();
+        let usage = body.get("usage");
+        let prompt_tokens = usage
+            .and_then(|u| u.get("prompt_tokens"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let completion_tokens = usage
+            .and_then(|u| u.get("completion_tokens"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
 
-        resp_parts.headers.insert(
-            "x-tributary-usage-input-tokens",
-            HeaderValue::from(chat_response.usage.prompt_tokens),
-        );
-        resp_parts.headers.insert(
-            "x-tributary-usage-output-tokens",
-            HeaderValue::from(chat_response.usage.completion_tokens),
-        );
-        resp_parts.headers.insert(
-            "x-tributary-usage-total-tokens",
-            HeaderValue::from(chat_response.usage.total_tokens),
-        );
+        // Record usage telemetry (always, regardless of metering).
+        state
+            .usage_telemetry
+            .record_request(&provider, prompt_tokens, completion_tokens)
+            .await;
 
-        if state.cost_meter.has_cost_estimate() {
-            resp_parts
-                .headers
-                .insert("x-tributary-cost-micros", HeaderValue::from(cost));
+        // Record cost/OTel metrics and response headers when metering is enabled.
+        if state.cost_meter.is_enabled() {
+            let token_usage = gateway_core::types::TokenUsage {
+                prompt_tokens: prompt_tokens as u32,
+                completion_tokens: completion_tokens as u32,
+                total_tokens: (prompt_tokens + completion_tokens) as u32,
+            };
+            let cost = gateway_core::pricing::estimate_cost_micros(&model, &token_usage);
+            state.cost_meter.record_estimated_cost(cost).await;
+
+            state.instruments.token_total.add(
+                prompt_tokens,
+                &[
+                    opentelemetry::KeyValue::new("provider", provider.clone()),
+                    opentelemetry::KeyValue::new("token_type", "input"),
+                ],
+            );
+            state.instruments.token_total.add(
+                completion_tokens,
+                &[
+                    opentelemetry::KeyValue::new("provider", provider.clone()),
+                    opentelemetry::KeyValue::new("token_type", "output"),
+                ],
+            );
+            state.instruments.cost_micros.add(
+                cost,
+                &[opentelemetry::KeyValue::new("provider", provider.clone())],
+            );
+            state.instruments.request_duration.record(
+                duration_ms,
+                &[opentelemetry::KeyValue::new("provider", provider.clone())],
+            );
+
+            let total_tokens = prompt_tokens + completion_tokens;
+            resp_parts.headers.insert(
+                "x-tributary-usage-input-tokens",
+                HeaderValue::from(prompt_tokens),
+            );
+            resp_parts.headers.insert(
+                "x-tributary-usage-output-tokens",
+                HeaderValue::from(completion_tokens),
+            );
+            resp_parts.headers.insert(
+                "x-tributary-usage-total-tokens",
+                HeaderValue::from(total_tokens),
+            );
+
+            if state.cost_meter.has_cost_estimate() {
+                resp_parts
+                    .headers
+                    .insert("x-tributary-cost-micros", HeaderValue::from(cost));
+            }
         }
     }
 

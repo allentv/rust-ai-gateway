@@ -42,6 +42,8 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         )
         // Authentication
         .route("/v1/auth/login", post(handlers::auth::login))
+        // Usage telemetry
+        .route("/v1/usage/stats", get(handlers::usage::usage_stats))
         // API key management
         .route(
             "/v1/keys",

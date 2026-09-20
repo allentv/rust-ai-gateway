@@ -38,11 +38,13 @@ pub(crate) fn test_config() -> GatewayConfig {
         metering: MeteringConfig::default(),
         auth: AuthConfig::default(),
         storage: StorageConfig::default(),
+        usage_telemetry: Default::default(),
     }
 }
 
 pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
     let router = CoreRouter::new(config).expect("Failed to create test router");
+    let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
     Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -55,6 +57,7 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
             config.auth.required,
         )),
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
+        instruments: Arc::new(instruments),
         readiness_targets: config
             .providers
             .iter()
@@ -63,12 +66,16 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
         storage: None,
         auth_manager: None,
         jwt: None,
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
     })
 }
 
 pub(crate) async fn empty_router_state() -> Arc<AppState> {
     let config = test_config();
     let router = CoreRouter::new(&config).expect("Failed to create empty router");
+    let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
     Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -81,16 +88,21 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
             config.auth.required,
         )),
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
+        instruments: Arc::new(instruments),
         readiness_targets: vec![],
         storage: None,
         auth_manager: None,
         jwt: None,
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
     })
 }
 
 pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, String)>) -> Arc<AppState> {
     let config = test_config();
     let router = CoreRouter::new(&config).expect("Failed to create router");
+    let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
     Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -103,10 +115,14 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
             config.auth.required,
         )),
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
+        instruments: Arc::new(instruments),
         readiness_targets: targets,
         storage: None,
         auth_manager: None,
         jwt: None,
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
     })
 }
 

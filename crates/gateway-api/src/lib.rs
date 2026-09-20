@@ -3,6 +3,7 @@ use std::sync::Arc;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_core::router::Router;
 use gateway_core::storage::StorageBackend;
+use gateway_core::telemetry::GatewayInstruments;
 
 pub mod handlers;
 pub mod middleware;
@@ -24,6 +25,8 @@ pub struct AppState {
     pub auth: Arc<AuthValidator>,
     /// Cost / token usage meter
     pub cost_meter: Arc<CostMeter>,
+    /// OpenTelemetry instruments for recording metrics
+    pub instruments: Arc<GatewayInstruments>,
     /// Provider readiness targets: (name, base_url, api_key)
     pub readiness_targets: Vec<(String, String, String)>,
     /// Storage/persistence backend
@@ -32,4 +35,6 @@ pub struct AppState {
     pub auth_manager: Option<Arc<gateway_core::auth::AuthManager>>,
     /// JWT session token manager
     pub jwt: Option<Arc<gateway_core::auth::jwt::JwtManager>>,
+    /// Usage telemetry tracker (anonymized, aggregated)
+    pub usage_telemetry: Arc<gateway_core::usage_telemetry::UsageTelemetry>,
 }

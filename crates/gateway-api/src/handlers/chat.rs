@@ -41,7 +41,21 @@ async fn handle_non_streaming(
     state: Arc<AppState>,
     request: ChatRequest,
 ) -> Result<Response, (StatusCode, Json<Value>)> {
-    let response = state.router.route(request).await?;
+    let provider = request.provider.as_deref().unwrap_or("unknown").to_string();
+
+    let response = match state.router.route(request).await {
+        Ok(resp) => resp,
+        Err(err) => {
+            state.instruments.error_count.add(
+                1,
+                &[
+                    opentelemetry::KeyValue::new("provider", provider),
+                    opentelemetry::KeyValue::new("error_type", err.error_type()),
+                ],
+            );
+            return Err(err.into());
+        }
+    };
 
     let body = json!({
         "id": response.id,
@@ -71,9 +85,13 @@ async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<
     let stream = state.router.route_stream(request).await?;
 
     let cost_meter = state.cost_meter.clone();
+    let instruments = state.instruments.clone();
+    let usage_telemetry = state.usage_telemetry.clone();
     let sse_stream = stream
         .then(move |result| {
             let cost_meter = cost_meter.clone();
+            let instruments = instruments.clone();
+            let usage_telemetry = usage_telemetry.clone();
             async move {
                 match result {
                     Ok(chunk) => {
@@ -88,6 +106,35 @@ async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<
                             cost_meter.record_request("streaming", usage).await;
                             let cost = gateway_core::pricing::estimate_cost_micros(&chunk.model, usage);
                             cost_meter.record_estimated_cost(cost).await;
+
+                            // Record usage telemetry (anonymized, aggregated).
+                            usage_telemetry
+                                .record_request(
+                                    "streaming",
+                                    usage.prompt_tokens as u64,
+                                    usage.completion_tokens as u64,
+                                )
+                                .await;
+
+                            // Record OTel token and cost metrics for streaming.
+                            instruments.token_total.add(
+                                usage.prompt_tokens as u64,
+                                &[
+                                    opentelemetry::KeyValue::new("provider", "streaming"),
+                                    opentelemetry::KeyValue::new("token_type", "input"),
+                                ],
+                            );
+                            instruments.token_total.add(
+                                usage.completion_tokens as u64,
+                                &[
+                                    opentelemetry::KeyValue::new("provider", "streaming"),
+                                    opentelemetry::KeyValue::new("token_type", "output"),
+                                ],
+                            );
+                            instruments.cost_micros.add(
+                                cost,
+                                &[opentelemetry::KeyValue::new("provider", "streaming")],
+                            );
                         }
 
                         let mut data = json!({
@@ -116,6 +163,16 @@ async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<
                     }
                     Err(e) => {
                         tracing::error!("Stream error: {}", e);
+                        // Record error in usage telemetry.
+                        usage_telemetry.record_error("streaming").await;
+                        // Record error in OTel metrics.
+                        instruments.error_count.add(
+                            1,
+                            &[
+                                opentelemetry::KeyValue::new("provider", "streaming"),
+                                opentelemetry::KeyValue::new("error_type", e.error_type()),
+                            ],
+                        );
                         let data = json!({
                             "error": {
                                 "message": e.to_string(),
