@@ -5,5 +5,6 @@ pub mod middleware;
 pub mod pricing;
 pub mod providers;
 pub mod router;
+pub mod storage;
 pub mod telemetry;
 pub mod types;
