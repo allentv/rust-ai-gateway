@@ -6,21 +6,27 @@ This is the HTTP API layer crate for the Rust AI Gateway. It provides the axum-b
 
 ```
 gateway-api/
-├── Cargo.toml             # ✅ Exists — binary crate with [[bin]] name = "gateway-api"
+├── Cargo.toml             # Binary crate with [[bin]] name = "gateway-api"
 └── src/
-    ├── main.rs            # ❌ MISSING — needs to be created (binary entry point)
-    ├── lib.rs             # ❌ MISSING — needs to be created (lib root)
-    ├── handlers/          # ❌ MISSING — HTTP handler modules
+    ├── main.rs            # Minimal entry point (~75 lines): Cli, main(), shutdown_signal
+    ├── lib.rs             # Module root: AppState, pub mod handlers/middleware/router
+    ├── middleware.rs       # auth, rate_limit, cache middleware functions
+    ├── router.rs          # build_router — wires routes + middleware layers
+    ├── handlers/          # HTTP handler modules
     │   ├── mod.rs
     │   ├── chat.rs        # Chat completions endpoint
-    │   └── health.rs      # Health check endpoint
-    └── middleware/         # ❌ MISSING — HTTP middleware
-        └── mod.rs
+    │   ├── health.rs      # Health check endpoint
+    │   ├── models.rs      # Models list endpoint
+    │   ├── readiness.rs   # Readiness check endpoint
+    │   ├── cache.rs       # Cache management endpoints
+    │   └── tests/         # Handler tests
 ```
+
+**Convention:** `main.rs` is capped at 80 lines (CI enforced). Middleware functions live in `src/middleware.rs`, router wiring in `src/router.rs`. New logic goes in modules, not main.rs.
 
 ## Current Status
 
-**This crate has NO source files** — only a `Cargo.toml` exists. Everything in `src/` needs to be created.
+**Fully implemented.** All source files exist and 172 workspace tests pass.
 
 ## Dependencies
 

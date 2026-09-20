@@ -77,6 +77,13 @@ rust-ai-gateway/
   - `CamelCase` for types
   - `SCREAMING_SNAKE_CASE` for constants
 
+### main.rs Line Limit
+
+- **MAX 80 lines** per `crates/*/src/main.rs` — enforced by CI
+- `main.rs` is for orchestration only: parse CLI args, build state, wire the router, run the server
+- Middleware, handlers, router construction, and business logic belong in library modules (`src/middleware.rs`, `src/router.rs`, `src/handlers/`, etc.)
+- Add a header comment at the top of each main.rs explaining where logic lives
+
 ## Testing Requirements
 
 ### General Rules
