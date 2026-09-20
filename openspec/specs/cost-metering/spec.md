@@ -89,15 +89,15 @@ Track token usage and estimated cost per request, key, and provider so usage can
 - **THEN** the gateway returns pricing models per provider/model
 
 ### Requirement: Usage and cost response headers
-- The gateway MUST add response headers with token usage for non-streaming chat completions when metering is enabled: `x-llm-usage-input-tokens` (prompt tokens), `x-llm-usage-output-tokens` (completion tokens), and `x-llm-usage-total-tokens` (total tokens).
-- When the `CostEstimate` metric type is enabled, the gateway MUST also add `x-llm-cost-micros` with the estimated cost of the request in micro-dollars.
+- The gateway MUST add response headers with token usage for non-streaming chat completions when metering is enabled: `x-tributary-usage-input-tokens` (prompt tokens), `x-tributary-usage-output-tokens` (completion tokens), and `x-tributary-usage-total-tokens` (total tokens).
+- When the `CostEstimate` metric type is enabled, the gateway MUST also add `x-tributary-cost-micros` with the estimated cost of the request in micro-dollars.
 - Header emission MUST respect `MeteringConfig.enabled`; disabled metering MUST add no usage or cost headers.
 - Streaming responses MUST NOT carry final usage/cost headers (response headers are sent before the stream completes).
 - The API server MUST include these header names in CORS `Access-Control-Expose-Headers` so browser clients can read them.
 
 #### Scenario: Headers on non-streaming completion
 - **WHEN** a non-streaming chat completion succeeds with metering enabled and the `CostEstimate` metric enabled
-- **THEN** the response includes `x-llm-usage-input-tokens`, `x-llm-usage-output-tokens`, `x-llm-usage-total-tokens`, and `x-llm-cost-micros`
+- **THEN** the response includes `x-tributary-usage-input-tokens`, `x-tributary-usage-output-tokens`, `x-tributary-usage-total-tokens`, and `x-tributary-cost-micros`
 
 #### Scenario: Metering disabled emits no headers
 - **WHEN** metering is disabled in config

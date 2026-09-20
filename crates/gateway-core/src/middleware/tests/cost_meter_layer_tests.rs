@@ -252,15 +252,15 @@ async fn test_cost_meter_layer_usage_headers_present_when_enabled() {
 
     // Verify usage headers are present
     let headers = resp.headers();
-    assert!(headers.get("x-llm-usage-input-tokens").is_some());
-    assert!(headers.get("x-llm-usage-output-tokens").is_some());
-    assert!(headers.get("x-llm-usage-total-tokens").is_some());
-    assert!(headers.get("x-llm-cost-micros").is_some());
+    assert!(headers.get("x-tributary-usage-input-tokens").is_some());
+    assert!(headers.get("x-tributary-usage-output-tokens").is_some());
+    assert!(headers.get("x-tributary-usage-total-tokens").is_some());
+    assert!(headers.get("x-tributary-cost-micros").is_some());
 
     // Verify header values match test_response usage (10 prompt, 20 completion, 30 total)
     assert_eq!(
         headers
-            .get("x-llm-usage-input-tokens")
+            .get("x-tributary-usage-input-tokens")
             .unwrap()
             .to_str()
             .unwrap(),
@@ -268,7 +268,7 @@ async fn test_cost_meter_layer_usage_headers_present_when_enabled() {
     );
     assert_eq!(
         headers
-            .get("x-llm-usage-output-tokens")
+            .get("x-tributary-usage-output-tokens")
             .unwrap()
             .to_str()
             .unwrap(),
@@ -276,7 +276,7 @@ async fn test_cost_meter_layer_usage_headers_present_when_enabled() {
     );
     assert_eq!(
         headers
-            .get("x-llm-usage-total-tokens")
+            .get("x-tributary-usage-total-tokens")
             .unwrap()
             .to_str()
             .unwrap(),
@@ -315,10 +315,10 @@ async fn test_cost_meter_layer_headers_absent_when_disabled() {
 
     // Verify usage headers are absent when metering disabled
     let headers = resp.headers();
-    assert!(headers.get("x-llm-usage-input-tokens").is_none());
-    assert!(headers.get("x-llm-usage-output-tokens").is_none());
-    assert!(headers.get("x-llm-usage-total-tokens").is_none());
-    assert!(headers.get("x-llm-cost-micros").is_none());
+    assert!(headers.get("x-tributary-usage-input-tokens").is_none());
+    assert!(headers.get("x-tributary-usage-output-tokens").is_none());
+    assert!(headers.get("x-tributary-usage-total-tokens").is_none());
+    assert!(headers.get("x-tributary-cost-micros").is_none());
 }
 
 #[tokio::test]
@@ -348,6 +348,6 @@ async fn test_cost_meter_layer_cost_header_absent_without_cost_estimate_metric()
 
     // Usage headers present, but cost header absent (no CostEstimate metric)
     let headers = resp.headers();
-    assert!(headers.get("x-llm-usage-input-tokens").is_some());
-    assert!(headers.get("x-llm-cost-micros").is_none());
+    assert!(headers.get("x-tributary-usage-input-tokens").is_some());
+    assert!(headers.get("x-tributary-cost-micros").is_none());
 }

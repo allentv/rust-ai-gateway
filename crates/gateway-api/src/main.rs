@@ -122,7 +122,7 @@ async fn rate_limit(Extension(state): Extension<Arc<AppState>>, request: Request
     }
 }
 
-/// Cost meter middleware: record usage and set x-llm-* headers on non-streaming responses.
+/// Cost meter middleware: record usage and set x-tributary-* headers on non-streaming responses.
 /// Placed between cache and handler so fresh responses get headers but cached responses don't.
 async fn cost_meter(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
     use axum::body::to_bytes;
@@ -191,22 +191,22 @@ async fn cost_meter(Extension(state): Extension<Arc<AppState>>, request: Request
         state.cost_meter.record_estimated_cost(cost).await;
 
         resp_parts.headers.insert(
-            "x-llm-usage-input-tokens",
+            "x-tributary-usage-input-tokens",
             HeaderValue::from(chat_response.usage.prompt_tokens),
         );
         resp_parts.headers.insert(
-            "x-llm-usage-output-tokens",
+            "x-tributary-usage-output-tokens",
             HeaderValue::from(chat_response.usage.completion_tokens),
         );
         resp_parts.headers.insert(
-            "x-llm-usage-total-tokens",
+            "x-tributary-usage-total-tokens",
             HeaderValue::from(chat_response.usage.total_tokens),
         );
 
         if state.cost_meter.has_cost_estimate() {
             resp_parts
                 .headers
-                .insert("x-llm-cost-micros", HeaderValue::from(cost));
+                .insert("x-tributary-cost-micros", HeaderValue::from(cost));
         }
     }
 
@@ -287,10 +287,10 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         .allow_methods(Any)
         .allow_headers(Any)
         .expose_headers([
-            "x-llm-usage-input-tokens".parse().unwrap(),
-            "x-llm-usage-output-tokens".parse().unwrap(),
-            "x-llm-usage-total-tokens".parse().unwrap(),
-            "x-llm-cost-micros".parse().unwrap(),
+            "x-tributary-usage-input-tokens".parse().unwrap(),
+            "x-tributary-usage-output-tokens".parse().unwrap(),
+            "x-tributary-usage-total-tokens".parse().unwrap(),
+            "x-tributary-cost-micros".parse().unwrap(),
         ]);
 
     axum::Router::new()

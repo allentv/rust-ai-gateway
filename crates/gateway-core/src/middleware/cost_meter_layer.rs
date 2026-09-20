@@ -120,15 +120,15 @@ where
 
                         // Set usage headers on non-streaming responses
                         resp_parts.headers.insert(
-                            "x-llm-usage-input-tokens",
+                            "x-tributary-usage-input-tokens",
                             HeaderValue::from(chat_response.usage.prompt_tokens),
                         );
                         resp_parts.headers.insert(
-                            "x-llm-usage-output-tokens",
+                            "x-tributary-usage-output-tokens",
                             HeaderValue::from(chat_response.usage.completion_tokens),
                         );
                         resp_parts.headers.insert(
-                            "x-llm-usage-total-tokens",
+                            "x-tributary-usage-total-tokens",
                             HeaderValue::from(chat_response.usage.total_tokens),
                         );
 
@@ -136,7 +136,7 @@ where
                         if meter.has_cost_estimate() {
                             resp_parts
                                 .headers
-                                .insert("x-llm-cost-micros", HeaderValue::from(cost));
+                                .insert("x-tributary-cost-micros", HeaderValue::from(cost));
                         }
                     }
                 }

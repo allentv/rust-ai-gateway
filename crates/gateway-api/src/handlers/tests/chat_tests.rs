@@ -300,10 +300,10 @@ async fn test_cors_expose_headers_contain_x_llm() {
         .allow_methods(Any)
         .allow_headers(Any)
         .expose_headers([
-            "x-llm-usage-input-tokens".parse().unwrap(),
-            "x-llm-usage-output-tokens".parse().unwrap(),
-            "x-llm-usage-total-tokens".parse().unwrap(),
-            "x-llm-cost-micros".parse().unwrap(),
+            "x-tributary-usage-input-tokens".parse().unwrap(),
+            "x-tributary-usage-output-tokens".parse().unwrap(),
+            "x-tributary-usage-total-tokens".parse().unwrap(),
+            "x-tributary-cost-micros".parse().unwrap(),
         ]);
 
     let app = Router::new()
@@ -332,23 +332,23 @@ async fn test_cors_expose_headers_contain_x_llm() {
         .unwrap_or("");
 
     assert!(
-        expose.contains("x-llm-usage-input-tokens"),
-        "Missing x-llm-usage-input-tokens in: {}",
+        expose.contains("x-tributary-usage-input-tokens"),
+        "Missing x-tributary-usage-input-tokens in: {}",
         expose
     );
     assert!(
-        expose.contains("x-llm-usage-output-tokens"),
-        "Missing x-llm-usage-output-tokens in: {}",
+        expose.contains("x-tributary-usage-output-tokens"),
+        "Missing x-tributary-usage-output-tokens in: {}",
         expose
     );
     assert!(
-        expose.contains("x-llm-usage-total-tokens"),
-        "Missing x-llm-usage-total-tokens in: {}",
+        expose.contains("x-tributary-usage-total-tokens"),
+        "Missing x-tributary-usage-total-tokens in: {}",
         expose
     );
     assert!(
-        expose.contains("x-llm-cost-micros"),
-        "Missing x-llm-cost-micros in: {}",
+        expose.contains("x-tributary-cost-micros"),
+        "Missing x-tributary-cost-micros in: {}",
         expose
     );
 }

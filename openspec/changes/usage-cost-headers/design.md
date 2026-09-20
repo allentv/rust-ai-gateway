@@ -18,7 +18,7 @@
 
 ## Decisions
 
-1. **Header namespace `x-llm-*`.** Follows the `x-ratelimit-*` precedent for gateway-enriched request metadata; usage is body-only across OpenAI/Anthropic/Google today, so there's no collision with provider headers. Names: `x-llm-usage-input-tokens`, `x-llm-usage-output-tokens`, `x-llm-usage-total-tokens`, `x-llm-cost-micros` (µUSD).
+1. **Header namespace `x-tributary-*`.** Follows the `x-ratelimit-*` precedent for gateway-enriched request metadata; usage is body-only across OpenAI/Anthropic/Google today, so there's no collision with provider headers. Names: `x-tributary-usage-input-tokens`, `x-tributary-usage-output-tokens`, `x-tributary-usage-total-tokens`, `x-tributary-cost-micros` (µUSD).
 
 2. **Headers set in `CostMeterLayer`, not the chat handler.** The layer already buffers and parses the non-streaming body to extract usage; recording and header emission share that one parse. It has the `Response` in hand before returning, so setting headers is a map insertion. No new middleware.
 

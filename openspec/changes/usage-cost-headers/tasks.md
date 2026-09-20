@@ -12,12 +12,12 @@
 
 ## 3. Response headers
 
-- [ ] 3.1 Set `x-llm-usage-input-tokens`, `x-llm-usage-output-tokens`, `x-llm-usage-total-tokens`, and (with `CostEstimate` metric) `x-llm-cost-micros` on non-streaming responses in `cost_meter_layer.rs`; verify unit tests cover: headers present when enabled, absent when metering disabled, and fallback estimate for unknown models
+- [ ] 3.1 Set `x-tributary-usage-input-tokens`, `x-tributary-usage-output-tokens`, `x-tributary-usage-total-tokens`, and (with `CostEstimate` metric) `x-tributary-cost-micros` on non-streaming responses in `cost_meter_layer.rs`; verify unit tests cover: headers present when enabled, absent when metering disabled, and fallback estimate for unknown models
 - [ ] 3.2 Verify middleware ordering with the cache layer: cached and fresh non-streaming responses both carry the usage headers where the cost layer applies
 
 ## 4. CORS exposure
 
-- [ ] 4.1 Add the four `x-llm-*` header names to `Access-Control-Expose-Headers` in gateway-api's CORS layer; verify a test asserts the expose list contains them
+- [ ] 4.1 Add the four `x-tributary-*` header names to `Access-Control-Expose-Headers` in gateway-api's CORS layer; verify a test asserts the expose list contains them
 
 ## 5. Spec sync and integration verification
 
