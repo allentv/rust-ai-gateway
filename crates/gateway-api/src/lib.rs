@@ -6,6 +6,8 @@ use gateway_core::storage::StorageBackend;
 
 pub mod handlers;
 pub mod middleware;
+pub mod router;
+pub mod startup;
 
 /// Shared application state for the gateway API
 pub struct AppState {

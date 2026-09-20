@@ -58,3 +58,24 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Check formatting
         run: cargo fmt --check
+
+  conventions:
+    name: Conventions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check main.rs line limits
+        run: |
+          MAX_LINES=80
+          for f in crates/*/src/main.rs; do
+            # Exclude test fixtures (mock-provider)
+            case "$f" in
+              */mock-provider/*) continue ;;
+            esac
+            lines=$(wc -l < "$f")
+            if [ "$lines" -gt "$MAX_LINES" ]; then
+              echo "::error file=$f::$f exceeds $MAX_LINES lines ($lines). Move logic to library modules."
+              exit 1
+            fi
+          done
+          echo "All main.rs files within $MAX_LINES line limit."

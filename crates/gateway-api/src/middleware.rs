@@ -1,0 +1,172 @@
+use axum::body::Body;
+use axum::extract::{Extension, Request};
+use axum::http::{self, header::AUTHORIZATION, StatusCode};
+use axum::middleware::Next;
+use axum::response::IntoResponse;
+use axum::response::Response;
+use axum::Json;
+use std::sync::Arc;
+
+use gateway_core::middleware::ValidatedApiKey;
+use gateway_core::types::ChatRequest;
+
+use crate::AppState;
+
+/// Require a valid API key for all routes except liveness/readiness probes.
+pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    // Liveness/readiness probes must not require API keys.
+    if path == "/health" || path == "/ready" {
+        return next.run(request).await;
+    }
+    let key = request
+        .headers()
+        .get(AUTHORIZATION)
+        .and_then(|h| h.to_str().ok());
+    match state.auth.validate_api_key(key) {
+        Ok(validated_key) => {
+            let mut request = request;
+            if let Some(k) = validated_key {
+                request.extensions_mut().insert(ValidatedApiKey(k));
+            }
+            next.run(request).await
+        }
+        Err(err) => {
+            tracing::warn!("{}", err.log_message());
+            let body = Json(serde_json::json!({
+                "error": { "type": err.error_type(), "message": err.to_string() }
+            }));
+            (err.status_code(), body).into_response()
+        }
+    }
+}
+
+/// Resolve the serving provider for this request and attach it to extensions,
+/// then enforce per-key and per-provider rate limits (429 + Retry-After).
+pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
+    // Per-key rate limit check (before body read; key is in extensions from auth).
+    if let Some(key) = request.extensions().get::<ValidatedApiKey>() {
+        if let Err(err) = state.key_rate_limiter.check_rate_limit(&key.0).await {
+            tracing::warn!("Per-key rate limit exceeded for key '{}': {}", key.0, err);
+            let body = Body::from(
+                serde_json::json!({ "error": { "type": "rate_limit_exceeded", "message": err.to_string() } })
+                    .to_string(),
+            );
+            return Response::builder()
+                .status(StatusCode::TOO_MANY_REQUESTS)
+                .header("Retry-After", "60")
+                .body(body)
+                .unwrap();
+        }
+    }
+
+    // Opportunistically resolve the provider from the body; on failure fall
+    // back to the default provider.
+    let (parts, body) = request.into_parts();
+    let bytes = match axum::body::to_bytes(body, 2 * 1024 * 1024).await {
+        Ok(b) => b,
+        Err(_) => {
+            return Response::builder()
+                .status(StatusCode::BAD_REQUEST)
+                .body(Body::from("Failed to read request body"))
+                .unwrap();
+        }
+    };
+    let provider = serde_json::from_slice::<ChatRequest>(&bytes)
+        .ok()
+        .and_then(|chat| {
+            state
+                .router
+                .resolve_provider(&chat)
+                .ok()
+                .map(|s| s.to_string())
+        })
+        .unwrap_or_else(|| state.router.default_provider_name().to_string());
+
+    let request = Request::from_parts(parts, Body::from(bytes));
+
+    let response = next.run(request).await;
+    match state.rate_limiter.check_rate_limit(&provider).await {
+        Ok(()) => response,
+        Err(err) => {
+            tracing::warn!("Rate limit exceeded for provider '{}': {}", provider, err);
+            let body = Body::from(
+                serde_json::json!({ "error": { "type": "rate_limit_exceeded", "message": err.to_string() } })
+                    .to_string(),
+            );
+            Response::builder()
+                .status(StatusCode::TOO_MANY_REQUESTS)
+                .header("Retry-After", "60")
+                .body(body)
+                .unwrap()
+        }
+    }
+}
+
+/// Cache middleware: serve cached chat responses and populate cache for non-streaming requests.
+pub(crate) async fn cache(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
+    // Only intercept POST requests with JSON content type.
+    if request.method() != http::Method::POST
+        || !request
+            .headers()
+            .get(http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|ct| ct.starts_with("application/json"))
+            .unwrap_or(false)
+    {
+        return next.run(request).await;
+    }
+
+    let (parts, body) = request.into_parts();
+    let body_bytes = match axum::body::to_bytes(body, 2 * 1024 * 1024).await {
+        Ok(b) => b,
+        Err(_) => {
+            return Response::builder()
+                .status(StatusCode::BAD_REQUEST)
+                .body(Body::from("Failed to read request body"))
+                .unwrap();
+        }
+    };
+
+    let chat_request: ChatRequest = match serde_json::from_slice(&body_bytes) {
+        Ok(req) => req,
+        Err(_) => {
+            // Not a valid chat request; pass through.
+            let request = Request::from_parts(parts, Body::from(body_bytes));
+            return next.run(request).await;
+        }
+    };
+
+    // Streaming responses are never cached.
+    let store_in_cache = !chat_request.stream;
+
+    // Check cache for hit.
+    if let Some(cached) = state.cache.get(&chat_request).await {
+        tracing::debug!("Cache hit for model={}", chat_request.model);
+        return Response::builder()
+            .status(StatusCode::OK)
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .body(Body::from(cached))
+            .unwrap();
+    }
+
+    // Cache miss — forward to handler.
+    let request = Request::from_parts(parts, Body::from(body_bytes));
+    let response = next.run(request).await;
+
+    // Store non-streaming OK responses in cache.
+    if store_in_cache && response.status() == StatusCode::OK {
+        let (resp_parts, resp_body) = response.into_parts();
+        if let Ok(resp_bytes) = axum::body::to_bytes(resp_body, usize::MAX).await {
+            if !resp_bytes.is_empty() {
+                if let Ok(chat_response) = serde_json::from_slice::<gateway_core::types::ChatResponse>(&resp_bytes) {
+                    state.cache.put(&chat_request, &chat_response).await;
+                }
+                return Response::from_parts(resp_parts, Body::from(resp_bytes));
+            }
+        }
+        return Response::from_parts(resp_parts, Body::empty());
+    }
+
+    response
+}
