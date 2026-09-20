@@ -32,7 +32,7 @@ func resourceTelemetry() *schema.Resource {
 	}
 }
 
-func resourceTelemetryRead(d *schema.ResourceData, meta interface{}) error {
+func resourceTelemetryRead(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	telemetry := client.GetTelemetry()
 
@@ -42,7 +42,7 @@ func resourceTelemetryRead(d *schema.ResourceData, meta interface{}) error {
 	return nil
 }
 
-func resourceTelemetryUpdate(d *schema.ResourceData, meta interface{}) error {
+func resourceTelemetryUpdate(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 
 	telemetry := TelemetryConfig{
@@ -59,7 +59,7 @@ func resourceTelemetryUpdate(d *schema.ResourceData, meta interface{}) error {
 	return resourceTelemetryRead(d, meta)
 }
 
-func resourceTelemetryDelete(d *schema.ResourceData, meta interface{}) error {
+func resourceTelemetryDelete(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 
 	telemetry := TelemetryConfig{

@@ -49,7 +49,7 @@ func dataSourceConfig() *schema.Resource {
 	}
 }
 
-func dataSourceConfigRead(d *schema.ResourceData, meta interface{}) error {
+func dataSourceConfigRead(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	server := client.GetServer()
 	routing := client.GetRouting()

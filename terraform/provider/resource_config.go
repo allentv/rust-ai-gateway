@@ -38,7 +38,7 @@ func resourceGatewayConfig() *schema.Resource {
 	}
 }
 
-func resourceGatewayConfigRead(d *schema.ResourceData, meta interface{}) error {
+func resourceGatewayConfigRead(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	server := client.GetServer()
 
@@ -49,7 +49,7 @@ func resourceGatewayConfigRead(d *schema.ResourceData, meta interface{}) error {
 	return nil
 }
 
-func resourceGatewayConfigUpdate(d *schema.ResourceData, meta interface{}) error {
+func resourceGatewayConfigUpdate(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 
 	server := ServerConfig{
@@ -67,7 +67,7 @@ func resourceGatewayConfigUpdate(d *schema.ResourceData, meta interface{}) error
 	return resourceGatewayConfigRead(d, meta)
 }
 
-func resourceGatewayConfigDelete(d *schema.ResourceData, meta interface{}) error {
+func resourceGatewayConfigDelete(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 
 	server := ServerConfig{

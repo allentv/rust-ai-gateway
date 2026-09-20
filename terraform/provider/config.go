@@ -20,12 +20,14 @@ type GatewayConfig struct {
 	Storage   StorageConfig             `yaml:"storage"`
 }
 
+// ServerConfig is the gateway bind address and worker pool.
 type ServerConfig struct {
 	Host    string `yaml:"host"`
 	Port    int    `yaml:"port"`
 	Workers int    `yaml:"workers"`
 }
 
+// ProviderConfig is an upstream AI provider connection (API key, base URL, models).
 type ProviderConfig struct {
 	APIKey    string           `yaml:"api_key"`
 	BaseURL   string           `yaml:"base_url"`
@@ -33,16 +35,19 @@ type ProviderConfig struct {
 	RateLimit *RateLimitConfig `yaml:"rate_limit,omitempty"`
 }
 
+// RateLimitConfig caps requests and tokens per minute for a provider.
 type RateLimitConfig struct {
 	RequestsPerMinute int `yaml:"requests_per_minute"`
 	TokensPerMinute   int `yaml:"tokens_per_minute"`
 }
 
+// RoutingConfig selects the default provider and ordered fallbacks.
 type RoutingConfig struct {
 	DefaultProvider string   `yaml:"default_provider"`
 	Fallbacks       []string `yaml:"fallback_providers"`
 }
 
+// CacheConfig controls response caching (memory or Redis backend).
 type CacheConfig struct {
 	Enabled  bool   `yaml:"enabled"`
 	Backend  string `yaml:"backend"`
@@ -52,20 +57,24 @@ type CacheConfig struct {
 	RedisURL string `yaml:"redis_url,omitempty"`
 }
 
+// TelemetryConfig enables OpenTelemetry export.
 type TelemetryConfig struct {
 	Enabled     bool   `yaml:"enabled"`
 	ServiceName string `yaml:"service_name"`
 }
 
+// MeteringConfig enables token usage metering.
 type MeteringConfig struct {
 	Enabled bool `yaml:"enabled"`
 }
 
+// AuthConfig controls API key validation for incoming requests.
 type AuthConfig struct {
 	APIKeys  []string `yaml:"api_keys"`
 	Required bool     `yaml:"required"`
 }
 
+// StorageConfig selects the persistence backend (SQLite, Postgres, MySQL).
 type StorageConfig struct {
 	Backend        string `yaml:"backend"`
 	DatabaseURL    string `yaml:"database_url,omitempty"`

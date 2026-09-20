@@ -26,7 +26,7 @@ func Provider() *schema.Provider {
 		DataSourcesMap: map[string]*schema.Resource{
 			"rust-ai-gateway_config": dataSourceConfig(),
 		},
-		ConfigureFunc: func(d *schema.ResourceData) (interface{}, error) {
+		ConfigureFunc: func(d *schema.ResourceData) (any, error) {
 			configPath := d.Get("config_path").(string)
 			return NewGatewayConfig(configPath)
 		},

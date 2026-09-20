@@ -55,7 +55,7 @@ func resourceCache() *schema.Resource {
 	}
 }
 
-func resourceCacheRead(d *schema.ResourceData, meta interface{}) error {
+func resourceCacheRead(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	cache := client.GetCache()
 
@@ -69,7 +69,7 @@ func resourceCacheRead(d *schema.ResourceData, meta interface{}) error {
 	return nil
 }
 
-func resourceCacheUpdate(d *schema.ResourceData, meta interface{}) error {
+func resourceCacheUpdate(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 
 	cache := CacheConfig{
@@ -90,7 +90,7 @@ func resourceCacheUpdate(d *schema.ResourceData, meta interface{}) error {
 	return resourceCacheRead(d, meta)
 }
 
-func resourceCacheDelete(d *schema.ResourceData, meta interface{}) error {
+func resourceCacheDelete(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 
 	cache := CacheConfig{

@@ -36,7 +36,7 @@ func resourceRateLimit() *schema.Resource {
 	}
 }
 
-func resourceRateLimitRead(d *schema.ResourceData, meta interface{}) error {
+func resourceRateLimitRead(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	providerName := d.Get("provider_name").(string)
 
@@ -53,7 +53,7 @@ func resourceRateLimitRead(d *schema.ResourceData, meta interface{}) error {
 	return nil
 }
 
-func resourceRateLimitUpdate(d *schema.ResourceData, meta interface{}) error {
+func resourceRateLimitUpdate(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	providerName := d.Get("provider_name").(string)
 
@@ -74,7 +74,7 @@ func resourceRateLimitUpdate(d *schema.ResourceData, meta interface{}) error {
 	return resourceRateLimitRead(d, meta)
 }
 
-func resourceRateLimitDelete(d *schema.ResourceData, meta interface{}) error {
+func resourceRateLimitDelete(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	providerName := d.Get("provider_name").(string)
 

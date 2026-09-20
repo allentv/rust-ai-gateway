@@ -43,7 +43,7 @@ func resourceProvider() *schema.Resource {
 	}
 }
 
-func resourceProviderRead(d *schema.ResourceData, meta interface{}) error {
+func resourceProviderRead(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	name := d.Get("name").(string)
 
@@ -61,12 +61,12 @@ func resourceProviderRead(d *schema.ResourceData, meta interface{}) error {
 	return nil
 }
 
-func resourceProviderUpdate(d *schema.ResourceData, meta interface{}) error {
+func resourceProviderUpdate(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	name := d.Get("name").(string)
 
-	models := make([]string, 0, len(d.Get("models").([]interface{})))
-	for _, m := range d.Get("models").([]interface{}) {
+	models := make([]string, 0, len(d.Get("models").([]any)))
+	for _, m := range d.Get("models").([]any) {
 		models = append(models, m.(string))
 	}
 
@@ -85,7 +85,7 @@ func resourceProviderUpdate(d *schema.ResourceData, meta interface{}) error {
 	return resourceProviderRead(d, meta)
 }
 
-func resourceProviderDelete(d *schema.ResourceData, meta interface{}) error {
+func resourceProviderDelete(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	name := d.Get("name").(string)
 

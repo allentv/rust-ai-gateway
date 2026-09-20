@@ -31,7 +31,7 @@ func resourceRouting() *schema.Resource {
 	}
 }
 
-func resourceRoutingRead(d *schema.ResourceData, meta interface{}) error {
+func resourceRoutingRead(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 	routing := client.GetRouting()
 
@@ -41,11 +41,11 @@ func resourceRoutingRead(d *schema.ResourceData, meta interface{}) error {
 	return nil
 }
 
-func resourceRoutingUpdate(d *schema.ResourceData, meta interface{}) error {
+func resourceRoutingUpdate(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 
-	fallbacks := make([]string, 0, len(d.Get("fallback_providers").([]interface{})))
-	for _, f := range d.Get("fallback_providers").([]interface{}) {
+	fallbacks := make([]string, 0, len(d.Get("fallback_providers").([]any)))
+	for _, f := range d.Get("fallback_providers").([]any) {
 		fallbacks = append(fallbacks, f.(string))
 	}
 
@@ -63,7 +63,7 @@ func resourceRoutingUpdate(d *schema.ResourceData, meta interface{}) error {
 	return resourceRoutingRead(d, meta)
 }
 
-func resourceRoutingDelete(d *schema.ResourceData, meta interface{}) error {
+func resourceRoutingDelete(d *schema.ResourceData, meta any) error {
 	client := meta.(*ConfigManager)
 
 	routing := RoutingConfig{
