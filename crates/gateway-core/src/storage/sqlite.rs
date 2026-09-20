@@ -38,21 +38,73 @@ impl SqliteBackend {
 #[async_trait::async_trait]
 impl StorageBackend for SqliteBackend {
     async fn run_migrations(&self) -> Result<(), StorageError> {
-        // Run embedded migrations. For now, we run the basic schema.
-        // In a full implementation, this would discover and apply pending migrations
-        // from the migrations directory.
+        let pool = self.pool.sqlite();
+
+        // Migration tracking table
         sqlx::query(
-            r#"
-            CREATE TABLE IF NOT EXISTS schema_migrations (
+            "CREATE TABLE IF NOT EXISTS schema_migrations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
                 applied_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
-            "#,
+            );",
         )
-        .execute(self.pool.sqlite())
+        .execute(pool)
         .await
         .map_err(|e| StorageError::MigrationError(e.to_string()))?;
+
+        // Check which migrations have been applied
+        let applied: Vec<String> = sqlx::query_scalar("SELECT name FROM schema_migrations ORDER BY id")
+            .fetch_all(pool)
+            .await
+            .map_err(|e| StorageError::MigrationError(e.to_string()))?;
+
+        // Define migrations in order
+        let migrations: Vec<(&str, &str)> = vec![
+            (
+                "20240101000001_create_users",
+                "CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY,
+                    username TEXT UNIQUE NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'member',
+                    created_at TEXT NOT NULL,
+                    last_login_at TEXT
+                );",
+            ),
+            (
+                "20240101000002_create_api_keys",
+                "CREATE TABLE IF NOT EXISTS api_keys (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT,
+                    name TEXT NOT NULL,
+                    key_hash TEXT NOT NULL,
+                    prefix TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    last_used_at TEXT,
+                    request_count INTEGER DEFAULT 0,
+                    token_count INTEGER DEFAULT 0,
+                    revoked INTEGER DEFAULT 0,
+                    FOREIGN KEY (user_id) REFERENCES users(id)
+                );",
+            ),
+        ];
+
+        for (name, sql) in migrations {
+            if applied.contains(&name.to_string()) {
+                continue;
+            }
+            sqlx::query(sql)
+                .execute(pool)
+                .await
+                .map_err(|e| StorageError::MigrationError(format!("Migration {name} failed: {e}")))?;
+            sqlx::query("INSERT INTO schema_migrations (name) VALUES (?1)")
+                .bind(name)
+                .execute(pool)
+                .await
+                .map_err(|e| StorageError::MigrationError(format!("Failed to record migration {name}: {e}")))?;
+            tracing::info!("Applied migration: {}", name);
+        }
 
         tracing::info!("SQLite migrations completed successfully");
         Ok(())
@@ -98,11 +150,11 @@ mod tests {
         let backend = SqliteBackend::new(&config).await.unwrap();
         backend.run_migrations().await.unwrap();
 
-        // Verify migrations table was created
+        // Verify migrations table was created and migrations were applied
         let result = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM schema_migrations")
             .fetch_one(backend.pool.sqlite())
             .await
             .unwrap();
-        assert_eq!(result, 0);
+        assert_eq!(result, 2); // users + api_keys migrations
     }
 }

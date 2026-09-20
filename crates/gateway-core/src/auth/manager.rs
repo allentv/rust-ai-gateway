@@ -1,8 +1,7 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use sha2::{Digest, Sha256};
-use tokio::sync::RwLock;
 use tracing::{info, warn};
 
 use crate::error::GatewayError;
@@ -80,7 +79,7 @@ impl AuthManager {
                 .await
                 .map_err(|e| crate::storage::StorageError::QueryError(e.to_string()))?;
 
-        let mut keys = self.dynamic_keys.write().await;
+        let mut keys = self.dynamic_keys.write().unwrap();
         let mut new_keys = HashMap::new();
 
         for (id, user_id, name, key_hash, prefix) in rows {
@@ -157,7 +156,7 @@ impl AuthManager {
 
         // Check dynamic keys from the database.
         {
-            let keys = self.dynamic_keys.blocking_read();
+            let keys = self.dynamic_keys.read().unwrap();
             if let Some(entry) = keys.get(&hash) {
                 return Ok(Some(ValidatedKeyInfo {
                     source: KeySource::Dynamic,
