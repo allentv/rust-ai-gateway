@@ -73,7 +73,7 @@ async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<
     let sse_stream = stream
         .map(|result| match result {
             Ok(chunk) => {
-                let data = json!({
+                let mut data = json!({
                     "id": chunk.id,
                     "object": "chat.completion.chunk",
                     "created": chrono::Utc::now().timestamp(),
@@ -87,6 +87,14 @@ async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<
                         "finish_reason": chunk.finish_reason,
                     }],
                 });
+                // Forward provider usage on the terminal chunk
+                if let Some(usage) = &chunk.usage {
+                    data["usage"] = json!({
+                        "prompt_tokens": usage.prompt_tokens,
+                        "completion_tokens": usage.completion_tokens,
+                        "total_tokens": usage.total_tokens,
+                    });
+                }
                 Ok::<_, Infallible>(Event::default().data(data.to_string()))
             }
             Err(e) => {
@@ -104,4 +112,96 @@ async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<
         }));
 
     Ok(Sse::new(sse_stream).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gateway_core::types::{ChatChunk, Delta, TokenUsage};
+
+    #[test]
+    fn test_stream_chunk_json_includes_usage_when_present() {
+        let chunk = ChatChunk {
+            id: "chatcmpl-123".to_string(),
+            model: "gpt-4o".to_string(),
+            delta: Delta {
+                role: None,
+                content: None,
+            },
+            finish_reason: Some("stop".to_string()),
+            usage: Some(TokenUsage {
+                prompt_tokens: 10,
+                completion_tokens: 20,
+                total_tokens: 30,
+            }),
+        };
+
+        let mut data = json!({
+            "id": chunk.id,
+            "object": "chat.completion.chunk",
+            "created": chrono::Utc::now().timestamp(),
+            "model": chunk.model,
+            "choices": [{
+                "index": 0,
+                "delta": {
+                    "role": chunk.delta.role,
+                    "content": chunk.delta.content,
+                },
+                "finish_reason": chunk.finish_reason,
+            }],
+        });
+        if let Some(usage) = &chunk.usage {
+            data["usage"] = json!({
+                "prompt_tokens": usage.prompt_tokens,
+                "completion_tokens": usage.completion_tokens,
+                "total_tokens": usage.total_tokens,
+            });
+        }
+
+        let parsed: Value = serde_json::from_str(&data.to_string()).unwrap();
+        assert!(parsed.get("usage").is_some());
+        let usage = parsed.get("usage").unwrap();
+        assert_eq!(usage.get("prompt_tokens").unwrap(), 10);
+        assert_eq!(usage.get("completion_tokens").unwrap(), 20);
+        assert_eq!(usage.get("total_tokens").unwrap(), 30);
+    }
+
+    #[test]
+    fn test_stream_chunk_json_omits_usage_when_none() {
+        let chunk = ChatChunk {
+            id: "chatcmpl-123".to_string(),
+            model: "gpt-4o".to_string(),
+            delta: Delta {
+                role: Some("assistant".to_string()),
+                content: Some("Hello".to_string()),
+            },
+            finish_reason: None,
+            usage: None,
+        };
+
+        let mut data = json!({
+            "id": chunk.id,
+            "object": "chat.completion.chunk",
+            "created": chrono::Utc::now().timestamp(),
+            "model": chunk.model,
+            "choices": [{
+                "index": 0,
+                "delta": {
+                    "role": chunk.delta.role,
+                    "content": chunk.delta.content,
+                },
+                "finish_reason": chunk.finish_reason,
+            }],
+        });
+        if let Some(usage) = &chunk.usage {
+            data["usage"] = json!({
+                "prompt_tokens": usage.prompt_tokens,
+                "completion_tokens": usage.completion_tokens,
+                "total_tokens": usage.total_tokens,
+            });
+        }
+
+        let parsed: Value = serde_json::from_str(&data.to_string()).unwrap();
+        assert!(parsed.get("usage").is_none());
+    }
 }
