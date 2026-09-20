@@ -6,7 +6,10 @@ use clap::Parser;
 use std::net::SocketAddr;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-use gateway_api::{router::build_router, startup::init_state};
+use gateway_api::{
+    router::build_router,
+    startup::{init_state, shutdown_signal},
+};
 
 #[derive(Parser)]
 #[command(name = "gateway-api", about = "Rust AI Gateway API Server")]
@@ -61,30 +64,4 @@ async fn main() -> Result<()> {
 
     tracing::info!("Server shut down gracefully");
     Ok(())
-}
-
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        tokio::signal::ctrl_c()
-            .await
-            .expect("Failed to install Ctrl+C handler");
-    };
-
-    #[cfg(unix)]
-    let terminate = async {
-        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("Failed to install signal handler")
-            .recv()
-            .await;
-    };
-
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
-    tokio::select! {
-        _ = ctrl_c => {},
-        _ = terminate => {},
-    }
-
-    tracing::info!("Shutdown signal received, starting graceful shutdown");
 }
