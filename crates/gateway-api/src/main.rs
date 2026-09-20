@@ -14,7 +14,7 @@ use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, ProviderRateLimiter};
+use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_core::types::ChatRequest;
 
 use gateway_api::handlers;
@@ -40,7 +40,14 @@ async fn auth(Extension(state): Extension<Arc<AppState>>, request: Request, next
         .get(AUTHORIZATION)
         .and_then(|h| h.to_str().ok());
     match state.auth.validate_api_key(key) {
-        Ok(()) => next.run(request).await,
+        Ok(validated_key) => {
+            let mut request = request;
+            if let Some(k) = validated_key {
+                use gateway_core::middleware::ValidatedApiKey;
+                request.extensions_mut().insert(ValidatedApiKey(k));
+            }
+            next.run(request).await
+        }
         Err(err) => {
             tracing::warn!("{}", err.log_message());
             let body = Json(serde_json::json!({
@@ -52,8 +59,26 @@ async fn auth(Extension(state): Extension<Arc<AppState>>, request: Request, next
 }
 
 /// Resolve the serving provider for this request and attach it to extensions,
-/// then enforce the per-provider rate limit (429 + Retry-After).
+/// then enforce per-key and per-provider rate limits (429 + Retry-After).
 async fn rate_limit(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
+    use gateway_core::middleware::ValidatedApiKey;
+
+    // Per-key rate limit check (before body read; key is in extensions from auth).
+    if let Some(key) = request.extensions().get::<ValidatedApiKey>() {
+        if let Err(err) = state.key_rate_limiter.check_rate_limit(&key.0).await {
+            tracing::warn!("Per-key rate limit exceeded for key '{}': {}", key.0, err);
+            let body = Body::from(
+                serde_json::json!({ "error": { "type": "rate_limit_exceeded", "message": err.to_string() } })
+                    .to_string(),
+            );
+            return Response::builder()
+                .status(StatusCode::TOO_MANY_REQUESTS)
+                .header("Retry-After", "60")
+                .body(body)
+                .unwrap();
+        }
+    }
+
     // Opportunistically resolve the provider from the body; on failure fall
     // back to the default provider.
     let (parts, body) = request.into_parts();
@@ -233,6 +258,7 @@ async fn main() -> Result<()> {
     let state = Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Arc::new(KeyRateLimiter::from_config(config.auth.rate_limit.as_ref())),
         cache: Arc::new(
             ChatCache::new(&config.cache)
                 .await

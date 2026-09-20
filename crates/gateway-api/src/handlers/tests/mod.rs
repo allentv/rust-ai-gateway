@@ -45,6 +45,9 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
     Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+            config.auth.rate_limit.as_ref(),
+        )),
         cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
         auth: Arc::new(AuthValidator::new(
             config.auth.api_keys.clone(),
@@ -65,6 +68,9 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
     Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+            config.auth.rate_limit.as_ref(),
+        )),
         cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
         auth: Arc::new(AuthValidator::new(
             config.auth.api_keys.clone(),
@@ -81,6 +87,9 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
     Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+            config.auth.rate_limit.as_ref(),
+        )),
         cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
         auth: Arc::new(AuthValidator::new(
             config.auth.api_keys.clone(),

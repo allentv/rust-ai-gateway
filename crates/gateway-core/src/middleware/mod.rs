@@ -20,6 +20,11 @@ use crate::types::{ChatRequest, ChatResponse, TokenUsage};
 #[derive(Debug, Clone)]
 pub struct ProviderName(pub String);
 
+/// Validated API key attached to request extensions by the auth middleware
+/// and consumed by the per-key rate limiter.
+#[derive(Debug, Clone)]
+pub struct ValidatedApiKey(pub String);
+
 // ===== Tower Layers =====
 
 pub mod auth_layer;
@@ -83,6 +88,53 @@ impl ProviderRateLimiter {
             }
         } else {
             Ok(()) // No rate limiter configured for this provider
+        }
+    }
+}
+
+/// Per-key rate limiter using the governor crate.  A single quota is shared
+/// across all API keys — identical semantics to the per-provider limiter.
+pub struct KeyRateLimiter {
+    limiter: Option<governor::DefaultDirectRateLimiter>,
+}
+
+impl KeyRateLimiter {
+    /// Build from the auth-level `RateLimitConfig`.  `None` when no per-key
+    /// limit is configured (every key passes).
+    pub fn from_config(config: Option<&gateway_config::schema::RateLimitConfig>) -> Self {
+        let limiter = config.and_then(|rl| {
+            rl.requests_per_minute.and_then(|rpm| {
+                NonZeroU32::new(rpm).map(|nz| {
+                    let quota = Quota::per_minute(nz);
+                    let limiter = RateLimiter::direct(quota);
+                    info!("Per-key rate limiter initialized: {} req/min", rpm);
+                    limiter
+                })
+            })
+        });
+        Self { limiter }
+    }
+
+    /// Check whether the given API key is within its rate limit.
+    pub async fn check_rate_limit(&self, key: &str) -> Result<(), GatewayError> {
+        if let Some(limiter) = &self.limiter {
+            match limiter.check() {
+                Ok(()) => {
+                    debug!("Per-key rate limit check passed for key '{}'", key);
+                    Ok(())
+                }
+                Err(not_until) => {
+                    warn!("Per-key rate limit exceeded for key '{}'", key);
+                    let clock = governor::clock::QuantaClock::default();
+                    Err(GatewayError::RateLimitExceeded(format!(
+                        "Rate limit exceeded for key '{}'. Retry after {:?}",
+                        key,
+                        not_until.wait_time_from(clock.now())
+                    )))
+                }
+            }
+        } else {
+            Ok(()) // No per-key rate limiter configured
         }
     }
 }
@@ -200,13 +252,14 @@ impl AuthValidator {
         Self { api_keys, required }
     }
 
-    /// Validate an API key
-    pub fn validate_api_key(&self, key: Option<&str>) -> Result<(), GatewayError> {
+    /// Validate an API key. Returns the validated key string on success so
+    /// downstream middleware (rate limiter) can key on it.
+    pub fn validate_api_key(&self, key: Option<&str>) -> Result<Option<String>, GatewayError> {
         match key {
             Some(key) => {
                 if self.api_keys.is_empty() || self.api_keys.contains(&key.to_string()) {
                     debug!("API key validated successfully");
-                    Ok(())
+                    Ok(Some(key.to_string()))
                 } else {
                     warn!("Invalid API key provided");
                     Err(GatewayError::Authentication("Invalid API key".to_string()))
@@ -217,7 +270,7 @@ impl AuthValidator {
                     warn!("API key required but not provided");
                     Err(GatewayError::Authentication("API key required".to_string()))
                 } else {
-                    Ok(())
+                    Ok(None)
                 }
             }
         }

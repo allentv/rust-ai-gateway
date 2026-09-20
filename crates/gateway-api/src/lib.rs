@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, ProviderRateLimiter};
+use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_core::router::Router;
 
 pub mod handlers;
@@ -12,6 +12,8 @@ pub struct AppState {
     pub router: Arc<Router>,
     /// Per-provider rate limiter
     pub rate_limiter: Arc<ProviderRateLimiter>,
+    /// Per-key rate limiter
+    pub key_rate_limiter: Arc<KeyRateLimiter>,
     /// Response cache
     pub cache: Arc<ChatCache>,
     /// API key auth validator

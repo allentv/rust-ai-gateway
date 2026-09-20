@@ -10,7 +10,7 @@ use std::task::{Context, Poll};
 use tower::{Layer, Service};
 use tracing::warn;
 
-use super::AuthValidator;
+use super::{AuthValidator, ValidatedApiKey};
 
 /// Tower layer that validates API keys on every request.
 pub struct AuthLayer {
@@ -71,7 +71,11 @@ where
             .and_then(|h| h.to_str().ok());
 
         match self.inner.validate_api_key(auth_header) {
-            Ok(()) => {
+            Ok(validated_key) => {
+                let mut request = request;
+                if let Some(key) = validated_key {
+                    request.extensions_mut().insert(ValidatedApiKey(key));
+                }
                 let future = self.service.call(request);
                 Box::pin(async move { future.await.map_err(axum::Error::new) })
             }
