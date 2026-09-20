@@ -8,6 +8,7 @@ k3d = "latest"
 helm = "latest"
 kubectl = "latest"
 k6 = "latest"
+tokei = "15.0.0"
 
 [tasks.build]
 description = "Build the workspace (development)"
@@ -134,3 +135,7 @@ run = "./scripts/replay-scenario.sh {{arg(name='dir', i=1, required=true)}}"
 [tasks.replay-dry]
 description = "Dry-run replay: validate dump files without ingesting"
 run = "./scripts/replay-scenario.sh {{arg(name='dir', i=1, required=true)}} --dry-run"
+
+[tasks.loc]
+description = "Show lines of code summary by language (tokei)"
+run = "tokei -s code"
