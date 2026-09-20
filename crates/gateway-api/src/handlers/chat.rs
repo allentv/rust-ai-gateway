@@ -70,41 +70,60 @@ async fn handle_non_streaming(
 async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<Response, (StatusCode, Json<Value>)> {
     let stream = state.router.route_stream(request).await?;
 
+    let cost_meter = state.cost_meter.clone();
     let sse_stream = stream
-        .map(|result| match result {
-            Ok(chunk) => {
-                let mut data = json!({
-                    "id": chunk.id,
-                    "object": "chat.completion.chunk",
-                    "created": chrono::Utc::now().timestamp(),
-                    "model": chunk.model,
-                    "choices": [{
-                        "index": 0,
-                        "delta": {
-                            "role": chunk.delta.role,
-                            "content": chunk.delta.content,
-                        },
-                        "finish_reason": chunk.finish_reason,
-                    }],
-                });
-                // Forward provider usage on the terminal chunk
-                if let Some(usage) = &chunk.usage {
-                    data["usage"] = json!({
-                        "prompt_tokens": usage.prompt_tokens,
-                        "completion_tokens": usage.completion_tokens,
-                        "total_tokens": usage.total_tokens,
-                    });
-                }
-                Ok::<_, Infallible>(Event::default().data(data.to_string()))
-            }
-            Err(e) => {
-                tracing::error!("Stream error: {}", e);
-                let data = json!({
-                    "error": {
-                        "message": e.to_string(),
+        .then(move |result| {
+            let cost_meter = cost_meter.clone();
+            async move {
+                match result {
+                    Ok(chunk) => {
+                        // Record streamed usage in cost meter when terminal chunk carries usage
+                        if let Some(usage) = &chunk.usage {
+                            if cost_meter.is_enabled() {
+                                // Use model name as provider heuristic; the cost meter
+                                // aggregates per-provider but streaming doesn't carry the
+                                // provider name in the chunk. The non-streaming path uses
+                                // the request extension; here we record under "streaming".
+                                cost_meter.record_request("streaming", usage).await;
+                                let cost = gateway_core::pricing::estimate_cost_micros(&chunk.model, usage);
+                                cost_meter.record_estimated_cost(cost).await;
+                            }
+                        }
+
+                        let mut data = json!({
+                            "id": chunk.id,
+                            "object": "chat.completion.chunk",
+                            "created": chrono::Utc::now().timestamp(),
+                            "model": chunk.model,
+                            "choices": [{
+                                "index": 0,
+                                "delta": {
+                                    "role": chunk.delta.role,
+                                    "content": chunk.delta.content,
+                                },
+                                "finish_reason": chunk.finish_reason,
+                            }],
+                        });
+                        // Forward provider usage on the terminal chunk
+                        if let Some(usage) = &chunk.usage {
+                            data["usage"] = json!({
+                                "prompt_tokens": usage.prompt_tokens,
+                                "completion_tokens": usage.completion_tokens,
+                                "total_tokens": usage.total_tokens,
+                            });
+                        }
+                        Ok::<_, Infallible>(Event::default().data(data.to_string()))
                     }
-                });
-                Ok::<_, Infallible>(Event::default().data(data.to_string()))
+                    Err(e) => {
+                        tracing::error!("Stream error: {}", e);
+                        let data = json!({
+                            "error": {
+                                "message": e.to_string(),
+                            }
+                        });
+                        Ok::<_, Infallible>(Event::default().data(data.to_string()))
+                    }
+                }
             }
         })
         .chain(futures::stream::once(async {
