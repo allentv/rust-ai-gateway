@@ -1,7 +1,7 @@
+use axum::Json;
 use axum::extract::Extension;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::Json;
 use std::sync::Arc;
 
 use crate::AppState;

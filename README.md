@@ -27,7 +27,7 @@ A Cargo workspace with four crates, each with a clear responsibility:
 
 ### Prerequisites
 
-- [Rust](https://www.rust-lang.org/tools/install) 1.96+ (edition 2021), including Cargo
+- [Rust](https://www.rust-lang.org/tools/install) 1.96+ (edition 2024), including Cargo
 
 ### Build & Test
 

@@ -1,8 +1,8 @@
 use axum::{
+    Json,
     extract::Request,
     http::header::AUTHORIZATION,
     response::{IntoResponse, Response},
-    Json,
 };
 use std::pin::Pin;
 use std::sync::Arc;

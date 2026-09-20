@@ -1,16 +1,16 @@
-use super::auth_layer::AuthLayer;
 use super::AuthValidator;
+use super::auth_layer::AuthLayer;
 use axum::{
     body::Body,
     extract::Request,
-    http::{header, StatusCode},
+    http::{StatusCode, header},
     response::Response,
 };
 use std::convert::Infallible;
 use std::sync::Arc;
-use tower::service_fn;
 use tower::Layer;
 use tower::ServiceExt;
+use tower::service_fn;
 
 #[tokio::test]
 async fn test_auth_layer_wrong_key_rejects() {
@@ -151,8 +151,10 @@ async fn test_auth_layer_response_body_contains_error_type() {
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert!(json["error"]["message"]
-        .as_str()
-        .unwrap()
-        .contains("Invalid API key"));
+    assert!(
+        json["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Invalid API key")
+    );
 }

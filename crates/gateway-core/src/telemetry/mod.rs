@@ -8,13 +8,13 @@
 //! [`TelemetryConfig`]: gateway_config::schema::TelemetryConfig
 
 use gateway_config::schema::TelemetryConfig;
+use opentelemetry::KeyValue;
 use opentelemetry::metrics::MeterProvider as _;
 use opentelemetry::trace::TracerProvider as _;
-use opentelemetry::KeyValue;
 use opentelemetry_otlp::WithExportConfig;
 use opentelemetry_sdk::runtime;
 use opentelemetry_sdk::trace::TracerProvider;
-use opentelemetry_sdk::{metrics::SdkMeterProvider, Resource};
+use opentelemetry_sdk::{Resource, metrics::SdkMeterProvider};
 use opentelemetry_semantic_conventions::resource::SERVICE_NAME;
 
 /// Instrumentation library name attached to every span and metric.

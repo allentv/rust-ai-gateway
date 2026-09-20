@@ -1,12 +1,12 @@
+use axum::Json;
 use axum::extract::Extension;
 use axum::http::StatusCode;
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use futures::StreamExt;
 use gateway_core::error::GatewayError;
 use gateway_core::types::ChatRequest;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -78,16 +78,16 @@ async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<
                 match result {
                     Ok(chunk) => {
                         // Record streamed usage in cost meter when terminal chunk carries usage
-                        if let Some(usage) = &chunk.usage {
-                            if cost_meter.is_enabled() {
-                                // Use model name as provider heuristic; the cost meter
-                                // aggregates per-provider but streaming doesn't carry the
-                                // provider name in the chunk. The non-streaming path uses
-                                // the request extension; here we record under "streaming".
-                                cost_meter.record_request("streaming", usage).await;
-                                let cost = gateway_core::pricing::estimate_cost_micros(&chunk.model, usage);
-                                cost_meter.record_estimated_cost(cost).await;
-                            }
+                        if let Some(usage) = &chunk.usage
+                            && cost_meter.is_enabled()
+                        {
+                            // Use model name as provider heuristic; the cost meter
+                            // aggregates per-provider but streaming doesn't carry the
+                            // provider name in the chunk. The non-streaming path uses
+                            // the request extension; here we record under "streaming".
+                            cost_meter.record_request("streaming", usage).await;
+                            let cost = gateway_core::pricing::estimate_cost_micros(&chunk.model, usage);
+                            cost_meter.record_estimated_cost(cost).await;
                         }
 
                         let mut data = json!({

@@ -4,15 +4,15 @@ use crate::types::{ChatRequest, ChatResponse};
 use axum::{
     body::Body,
     extract::Request,
-    http::{header::CONTENT_TYPE, StatusCode},
+    http::{StatusCode, header::CONTENT_TYPE},
     response::Response,
 };
 use gateway_config::schema::{MeteringConfig, MetricType};
 use std::convert::Infallible;
 use std::sync::Arc;
-use tower::service_fn;
 use tower::Layer;
 use tower::ServiceExt;
+use tower::service_fn;
 
 fn test_request(model: &str) -> ChatRequest {
     ChatRequest {

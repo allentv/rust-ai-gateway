@@ -2,8 +2,8 @@
 
 use bytes::Bytes;
 use moka::future::Cache as MokaCache;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tracing::info;
 
@@ -191,7 +191,8 @@ mod tests {
         assert!(s.enabled);
         // moka's entry_count is eventually consistent (deferred internal
         // tasks); assert structure rather than exact post-insert counts.
-        assert!(s.entry_count >= 0);
-        assert!(s.weighted_size >= 0);
+        // entry_count and weighted_size are u64 — always >= 0; just verify they exist
+        let _ = s.entry_count;
+        let _ = s.weighted_size;
     }
 }

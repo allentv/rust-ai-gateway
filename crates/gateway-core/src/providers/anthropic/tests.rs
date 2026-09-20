@@ -95,7 +95,7 @@ fn test_stream_chat_unsupported_model() {
             assert_eq!(model, "unsupported-model");
             assert_eq!(p, "anthropic");
         }
-        other => panic!("Expected ModelNotSupported, got stream result"),
+        _other => panic!("Expected ModelNotSupported, got stream result"),
     }
 }
 

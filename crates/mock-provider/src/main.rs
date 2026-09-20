@@ -1,10 +1,10 @@
 use axum::{
+    Json, Router,
     extract::State,
     http::StatusCode,
-    response::sse::{Event, Sse},
     response::IntoResponse,
+    response::sse::{Event, Sse},
     routing::post,
-    Json, Router,
 };
 use futures::stream::BoxStream;
 use serde::{Deserialize, Serialize};

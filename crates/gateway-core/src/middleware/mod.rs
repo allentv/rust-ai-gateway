@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::num::NonZeroU32;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use bytes::Bytes;
 use governor::clock::Clock;
@@ -50,18 +50,17 @@ impl ProviderRateLimiter {
         let mut limiters = HashMap::new();
 
         for (name, config) in providers {
-            if let Some(rate_limit) = &config.rate_limit {
-                if let Some(rpm) = rate_limit.requests_per_minute {
-                    if let Some(non_zero) = NonZeroU32::new(rpm) {
-                        let quota = Quota::per_minute(non_zero);
-                        let limiter = RateLimiter::direct(quota);
-                        limiters.insert(name.clone(), limiter);
-                        info!(
-                            "Rate limiter initialized for provider '{}': {} req/min",
-                            name, rpm
-                        );
-                    }
-                }
+            if let Some(rate_limit) = &config.rate_limit
+                && let Some(rpm) = rate_limit.requests_per_minute
+                && let Some(non_zero) = NonZeroU32::new(rpm)
+            {
+                let quota = Quota::per_minute(non_zero);
+                let limiter = RateLimiter::direct(quota);
+                limiters.insert(name.clone(), limiter);
+                info!(
+                    "Rate limiter initialized for provider '{}': {} req/min",
+                    name, rpm
+                );
             }
         }
 

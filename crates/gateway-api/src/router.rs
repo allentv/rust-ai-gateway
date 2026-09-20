@@ -4,9 +4,9 @@ use axum::routing::{get, post};
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 
+use crate::AppState;
 use crate::handlers;
 use crate::middleware::{auth, cache, cost_meter, rate_limit};
-use crate::AppState;
 
 /// Build the axum Router with all routes and middleware layers.
 pub fn build_router(state: Arc<AppState>) -> axum::Router {

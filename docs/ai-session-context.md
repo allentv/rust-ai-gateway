@@ -10,7 +10,7 @@ This file provides a snapshot of the project's current state for AI sessions. Re
 
 **Rust AI Gateway** — A high-throughput, low-latency proxy service that routes requests across multiple AI providers (OpenAI, Anthropic, Google, custom) with unified APIs, rate limiting, caching, and observability.
 
-- **Language**: Rust (edition 2021)
+- **Language**: Rust (edition 2024)
 - **Async runtime**: Tokio
 - **HTTP framework**: Axum 0.7
 - **Workspace**: 4 crates (`gateway-core`, `gateway-api`, `gateway-cli`, `gateway-config`)

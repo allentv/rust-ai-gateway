@@ -117,12 +117,14 @@ fn test_error_to_http_provider() {
     // Verify the JSON body structure
     let error_obj = body.get("error").unwrap();
     assert_eq!(error_obj.get("type").unwrap(), "provider_error");
-    assert!(error_obj
-        .get("message")
-        .unwrap()
-        .as_str()
-        .unwrap()
-        .contains("openai"));
+    assert!(
+        error_obj
+            .get("message")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .contains("openai")
+    );
 }
 
 #[test]

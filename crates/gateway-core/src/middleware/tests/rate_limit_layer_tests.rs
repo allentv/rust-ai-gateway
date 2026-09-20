@@ -5,9 +5,9 @@ use gateway_config::schema::{ProviderConfig, RateLimitConfig};
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
-use tower::service_fn;
 use tower::Layer;
 use tower::ServiceExt;
+use tower::service_fn;
 
 #[tokio::test]
 async fn test_rate_limit_no_provider_extension_uses_unknown() {

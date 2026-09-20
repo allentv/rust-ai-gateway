@@ -1,10 +1,10 @@
+use axum::Json;
 use axum::body::Body;
 use axum::extract::{Extension, Request};
-use axum::http::{self, header::AUTHORIZATION, StatusCode};
+use axum::http::{self, StatusCode, header::AUTHORIZATION};
 use axum::middleware::Next;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::Json;
 use std::sync::Arc;
 
 use gateway_core::middleware::ValidatedApiKey;
@@ -45,19 +45,18 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
 /// then enforce per-key and per-provider rate limits (429 + Retry-After).
 pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
     // Per-key rate limit check (before body read; key is in extensions from auth).
-    if let Some(key) = request.extensions().get::<ValidatedApiKey>() {
-        if let Err(err) = state.key_rate_limiter.check_rate_limit(&key.0).await {
-            tracing::warn!("Per-key rate limit exceeded for key '{}': {}", key.0, err);
-            let body = Body::from(
-                serde_json::json!({ "error": { "type": "rate_limit_exceeded", "message": err.to_string() } })
-                    .to_string(),
-            );
-            return Response::builder()
-                .status(StatusCode::TOO_MANY_REQUESTS)
-                .header("Retry-After", "60")
-                .body(body)
-                .unwrap();
-        }
+    if let Some(key) = request.extensions().get::<ValidatedApiKey>()
+        && let Err(err) = state.key_rate_limiter.check_rate_limit(&key.0).await
+    {
+        tracing::warn!("Per-key rate limit exceeded for key '{}': {}", key.0, err);
+        let body = Body::from(
+            serde_json::json!({ "error": { "type": "rate_limit_exceeded", "message": err.to_string() } }).to_string(),
+        );
+        return Response::builder()
+            .status(StatusCode::TOO_MANY_REQUESTS)
+            .header("Retry-After", "60")
+            .body(body)
+            .unwrap();
     }
 
     // Opportunistically resolve the provider from the body; on failure fall
@@ -157,13 +156,13 @@ pub(crate) async fn cache(Extension(state): Extension<Arc<AppState>>, request: R
     // Store non-streaming OK responses in cache.
     if store_in_cache && response.status() == StatusCode::OK {
         let (resp_parts, resp_body) = response.into_parts();
-        if let Ok(resp_bytes) = axum::body::to_bytes(resp_body, usize::MAX).await {
-            if !resp_bytes.is_empty() {
-                if let Ok(chat_response) = serde_json::from_slice::<gateway_core::types::ChatResponse>(&resp_bytes) {
-                    state.cache.put(&chat_request, &chat_response).await;
-                }
-                return Response::from_parts(resp_parts, Body::from(resp_bytes));
+        if let Ok(resp_bytes) = axum::body::to_bytes(resp_body, usize::MAX).await
+            && !resp_bytes.is_empty()
+        {
+            if let Ok(chat_response) = serde_json::from_slice::<gateway_core::types::ChatResponse>(&resp_bytes) {
+                state.cache.put(&chat_request, &chat_response).await;
             }
+            return Response::from_parts(resp_parts, Body::from(resp_bytes));
         }
         return Response::from_parts(resp_parts, Body::empty());
     }
@@ -229,7 +228,7 @@ pub(crate) async fn cost_meter(Extension(state): Extension<Arc<AppState>>, reque
             return Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
                 .body(Body::empty())
-                .unwrap()
+                .unwrap();
         }
     };
 

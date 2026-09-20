@@ -1,7 +1,7 @@
 use axum::{
-    body::{to_bytes, Body},
+    body::{Body, to_bytes},
     extract::Request,
-    http::{header::CONTENT_TYPE, HeaderValue, Method},
+    http::{HeaderValue, Method, header::CONTENT_TYPE},
     response::Response,
 };
 use std::pin::Pin;

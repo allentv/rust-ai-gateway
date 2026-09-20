@@ -1,7 +1,7 @@
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Extension;
 use axum::http::Request;
-use axum::Router;
 use tower::ServiceExt;
 
 use super::{body_json, empty_router_state, state_with_readiness_targets};

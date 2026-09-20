@@ -6,16 +6,16 @@ use super::*;
 use axum::{
     body::Body,
     extract::Request,
-    http::{header, StatusCode},
+    http::{StatusCode, header},
     response::Response,
 };
 use gateway_config::schema::{CacheConfig, MeteringConfig, MetricType, ProviderConfig, RateLimitConfig};
 use std::convert::Infallible;
-use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
-use tower::service_fn;
+use std::sync::atomic::AtomicUsize;
 use tower::Layer;
 use tower::ServiceExt;
+use tower::service_fn;
 
 #[tokio::test]
 async fn test_rate_limiter_creation() {

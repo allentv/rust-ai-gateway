@@ -132,14 +132,14 @@ impl Router {
 
         // Try fallback providers
         for fallback_name in &self.fallback_providers {
-            if let Some(provider) = self.providers.get(fallback_name) {
-                if provider.supports_model(&request.model) {
-                    info!(
-                        "Routing to fallback provider '{}' for model '{}'",
-                        fallback_name, request.model
-                    );
-                    return Ok(fallback_name);
-                }
+            if let Some(provider) = self.providers.get(fallback_name)
+                && provider.supports_model(&request.model)
+            {
+                info!(
+                    "Routing to fallback provider '{}' for model '{}'",
+                    fallback_name, request.model
+                );
+                return Ok(fallback_name);
             }
         }
 
