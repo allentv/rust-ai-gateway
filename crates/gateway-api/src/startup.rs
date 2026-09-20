@@ -8,10 +8,24 @@ use crate::AppState;
 /// Initialize all gateway state from config: router, rate limiters, cache, storage.
 pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>> {
     // Initialize telemetry (no-op when disabled; never fail startup)
-    match gateway_core::telemetry::init(&config.telemetry) {
-        Ok(_) => tracing::info!("Telemetry initialized"),
-        Err(e) => tracing::warn!("Telemetry initialization failed: {}", e),
-    }
+    let instruments = match gateway_core::telemetry::init(&config.telemetry) {
+        Ok((_tracer, _meter, instruments)) => {
+            tracing::info!("Telemetry initialized");
+            Arc::new(instruments)
+        }
+        Err(e) => {
+            tracing::warn!("Telemetry initialization failed: {}", e);
+            // Build no-op instruments so recording calls are safe.
+            // We need a meter to create them — use a disabled config to get one.
+            let (_, _, noop_instruments) = gateway_core::telemetry::init(&gateway_config::schema::TelemetryConfig {
+                enabled: false,
+                endpoint: None,
+                service_name: config.telemetry.service_name.clone(),
+            })
+            .expect("disabled telemetry init must not fail");
+            Arc::new(noop_instruments)
+        }
+    };
 
     let router = gateway_core::router::Router::new(config).expect("Failed to create router");
     let readiness_targets: Vec<(String, String, String)> = config
@@ -94,6 +108,7 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
             config.auth.required,
         )),
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
+        instruments,
         readiness_targets,
         storage,
         auth_manager: Some(auth_manager),

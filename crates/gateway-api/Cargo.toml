@@ -29,6 +29,7 @@ rust-embed.workspace = true
 sha2.workspace = true
 hex.workspace = true
 mime_guess.workspace = true
+opentelemetry.workspace = true
 
 gateway-core = { path = "../gateway-core" }
 gateway-config = { path = "../gateway-config" }
