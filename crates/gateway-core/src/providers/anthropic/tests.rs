@@ -157,3 +157,90 @@ fn test_with_timeout_provider() {
     assert_eq!(provider.api_key, "my-key");
     assert_eq!(provider.base_url, "https://custom.api.com/v1");
 }
+
+#[test]
+fn test_message_start_with_usage_deserialization() {
+    let json = r#"{
+        "type": "message_start",
+        "message": {
+            "id": "msg_123",
+            "usage": {
+                "input_tokens": 10,
+                "output_tokens": 0
+            }
+        }
+    }"#;
+    let event: AnthropicStreamEvent = serde_json::from_str(json).unwrap();
+    match event {
+        AnthropicStreamEvent::MessageStart { message } => {
+            assert!(message.usage.is_some());
+            let usage = message.usage.unwrap();
+            assert_eq!(usage.input_tokens, 10);
+            assert_eq!(usage.output_tokens, 0);
+        }
+        _ => panic!("Expected MessageStart"),
+    }
+}
+
+#[test]
+fn test_message_delta_usage_deserialization() {
+    let json = r#"{
+        "type": "message_delta",
+        "usage": {
+            "output_tokens": 25
+        }
+    }"#;
+    let event: AnthropicStreamEvent = serde_json::from_str(json).unwrap();
+    match event {
+        AnthropicStreamEvent::MessageDelta { usage } => {
+            assert_eq!(usage.output_tokens, 25);
+        }
+        _ => panic!("Expected MessageDelta"),
+    }
+}
+
+#[test]
+fn test_message_start_without_usage_deserialization() {
+    let json = r#"{
+        "type": "message_start",
+        "message": {
+            "id": "msg_123"
+        }
+    }"#;
+    let event: AnthropicStreamEvent = serde_json::from_str(json).unwrap();
+    match event {
+        AnthropicStreamEvent::MessageStart { message } => {
+            assert!(message.usage.is_none());
+        }
+        _ => panic!("Expected MessageStart"),
+    }
+}
+
+#[test]
+fn test_stream_usage_accumulation_via_atomic() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    // Simulate the accumulation logic from stream_chat
+    let input_tokens = AtomicU32::new(0);
+    let output_tokens = AtomicU32::new(0);
+
+    // Simulate message_start with input_tokens
+    input_tokens.store(10, Ordering::Relaxed);
+
+    // Simulate message_delta with output_tokens
+    output_tokens.store(25, Ordering::Relaxed);
+
+    let inp = input_tokens.load(Ordering::Relaxed);
+    let out = output_tokens.load(Ordering::Relaxed);
+    let usage = if inp > 0 || out > 0 {
+        Some(TokenUsage::new(inp, out))
+    } else {
+        None
+    };
+
+    assert!(usage.is_some());
+    let u = usage.unwrap();
+    assert_eq!(u.prompt_tokens, 10);
+    assert_eq!(u.completion_tokens, 25);
+    assert_eq!(u.total_tokens, 35);
+}

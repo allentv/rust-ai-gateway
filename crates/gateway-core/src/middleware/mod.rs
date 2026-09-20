@@ -288,6 +288,7 @@ pub struct CostMeter {
     provider_requests: RwLock<HashMap<String, u64>>,
     provider_tokens: RwLock<HashMap<String, u64>>,
     enabled: bool,
+    has_cost_estimate: bool,
 }
 
 /// Cost metering statistics
@@ -305,6 +306,8 @@ pub struct MeteringStats {
 impl CostMeter {
     /// Create a new cost meter from configuration
     pub fn new(config: &gateway_config::schema::MeteringConfig) -> Self {
+        use gateway_config::schema::MetricType;
+        let has_cost_estimate = config.metrics.contains(&MetricType::CostEstimate);
         info!(
             "Cost meter initialized: enabled={}, metrics={:?}",
             config.enabled, config.metrics
@@ -317,6 +320,7 @@ impl CostMeter {
             provider_requests: RwLock::new(HashMap::new()),
             provider_tokens: RwLock::new(HashMap::new()),
             enabled: config.enabled,
+            has_cost_estimate,
         }
     }
 
@@ -375,6 +379,11 @@ impl CostMeter {
     /// Check if metering is enabled
     pub fn is_enabled(&self) -> bool {
         self.enabled
+    }
+
+    /// Check if CostEstimate metric is enabled
+    pub fn has_cost_estimate(&self) -> bool {
+        self.has_cost_estimate
     }
 }
 

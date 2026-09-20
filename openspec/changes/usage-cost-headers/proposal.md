@@ -4,7 +4,7 @@ Self-hosted customers operate the gateway on their own infrastructure and pay pr
 
 ## What Changes
 
-- **Usage and cost response headers** on non-streaming chat completions: `x-llm-usage-input-tokens`, `x-llm-usage-output-tokens`, `x-llm-usage-total-tokens`, and `x-llm-cost-micros` (µUSD from `estimate_cost_micros`).
+- **Usage and cost response headers** on non-streaming chat completions: `x-tributary-usage-input-tokens`, `x-tributary-usage-output-tokens`, `x-tributary-usage-total-tokens`, and `x-tributary-cost-micros` (µUSD from `estimate_cost_micros`).
 - Headers gated on `metering.enabled`; the cost header additionally on the `CostEstimate` metric type. Disabled metering → no headers.
 - CORS `Access-Control-Expose-Headers` includes the new header names so browser clients can read them.
 - **Streaming usage passthrough**: preserve the provider's terminal `usage` chunk (OpenAI `stream_options.include_usage`, Anthropic equivalent) instead of dropping it, and record that usage in the cost meter. Streaming responses still carry no usage/cost headers — headers commit before the body streams; the in-body usage chunk is the streaming mechanism.

@@ -170,3 +170,92 @@ pub(crate) async fn cache(Extension(state): Extension<Arc<AppState>>, request: R
 
     response
 }
+
+/// Cost meter middleware: record usage and set x-tributary-* headers on non-streaming responses.
+/// Placed between cache and handler so fresh responses get headers but cached responses don't.
+pub(crate) async fn cost_meter(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
+    use axum::http::header::HeaderValue;
+
+    // Only intercept POST requests with JSON content type.
+    if request.method() != http::Method::POST
+        || !request
+            .headers()
+            .get(http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|ct| ct.starts_with("application/json"))
+            .unwrap_or(false)
+    {
+        return next.run(request).await;
+    }
+
+    let (parts, body) = request.into_parts();
+    let body_bytes = match axum::body::to_bytes(body, usize::MAX).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return Response::builder()
+                .status(StatusCode::BAD_REQUEST)
+                .body(Body::from("Failed to read request body"))
+                .unwrap();
+        }
+    };
+
+    // Gate on the body being a valid chat request; non-chat requests pass through.
+    let chat_request: ChatRequest = match serde_json::from_slice(&body_bytes) {
+        Ok(req) => req,
+        Err(_) => {
+            let request = Request::from_parts(parts, Body::from(body_bytes));
+            return next.run(request).await;
+        }
+    };
+
+    // Streaming responses don't get headers (headers commit before body streams).
+    if chat_request.stream {
+        let request = Request::from_parts(parts, Body::from(body_bytes));
+        return next.run(request).await;
+    }
+
+    let request = Request::from_parts(parts, Body::from(body_bytes));
+    let response = next.run(request).await;
+
+    // Only add headers to successful non-streaming responses when metering enabled.
+    if !state.cost_meter.is_enabled() || response.status() != StatusCode::OK {
+        return response;
+    }
+
+    let (mut resp_parts, resp_body) = response.into_parts();
+    let resp_bytes = match axum::body::to_bytes(resp_body, usize::MAX).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return Response::builder()
+                .status(StatusCode::INTERNAL_SERVER_ERROR)
+                .body(Body::empty())
+                .unwrap()
+        }
+    };
+
+    if let Ok(chat_response) = serde_json::from_slice::<gateway_core::types::ChatResponse>(&resp_bytes) {
+        let cost = gateway_core::pricing::estimate_cost_micros(&chat_response.model, &chat_response.usage);
+        state.cost_meter.record_estimated_cost(cost).await;
+
+        resp_parts.headers.insert(
+            "x-tributary-usage-input-tokens",
+            HeaderValue::from(chat_response.usage.prompt_tokens),
+        );
+        resp_parts.headers.insert(
+            "x-tributary-usage-output-tokens",
+            HeaderValue::from(chat_response.usage.completion_tokens),
+        );
+        resp_parts.headers.insert(
+            "x-tributary-usage-total-tokens",
+            HeaderValue::from(chat_response.usage.total_tokens),
+        );
+
+        if state.cost_meter.has_cost_estimate() {
+            resp_parts
+                .headers
+                .insert("x-tributary-cost-micros", HeaderValue::from(cost));
+        }
+    }
+
+    Response::from_parts(resp_parts, Body::from(resp_bytes))
+}

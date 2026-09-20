@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -68,6 +69,8 @@ enum AnthropicStreamEvent {
     MessageStop,
     #[serde(rename = "message_start")]
     MessageStart { message: AnthropicStreamMessage },
+    #[serde(rename = "message_delta")]
+    MessageDelta { usage: AnthropicStreamUsage },
     #[serde(rename = "content_block_start")]
     ContentBlockStart { index: usize },
 }
@@ -81,6 +84,13 @@ struct AnthropicDelta {
 #[allow(dead_code)]
 struct AnthropicStreamMessage {
     id: String,
+    #[serde(default)]
+    usage: Option<AnthropicUsage>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AnthropicStreamUsage {
+    output_tokens: u32,
 }
 
 /// Default request timeout for Anthropic API calls (30 seconds)
@@ -271,59 +281,89 @@ impl Provider for AnthropicProvider {
         let message_id = String::new();
         let model = request.model.clone();
 
+        // Accumulate usage across stream events:
+        // input_tokens from message_start, output_tokens from message_delta
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let input_tokens = Arc::new(AtomicU32::new(0));
+        let output_tokens = Arc::new(AtomicU32::new(0));
+
         let stream = response
             .bytes_stream()
-            .flat_map(move |result| {
-                let id = message_id.clone();
-                let model = model.clone();
-                match result {
-                    Ok(bytes) => {
-                        let text = String::from_utf8_lossy(&bytes);
-                        let mut chunks = Vec::new();
-                        for line in text.lines() {
-                            let line = line.trim();
-                            if line.is_empty() || !line.starts_with("data: ") {
-                                continue;
-                            }
-                            let data = &line[6..];
-                            match serde_json::from_str::<AnthropicStreamEvent>(data) {
-                                Ok(event) => match event {
-                                    AnthropicStreamEvent::ContentBlockDelta { delta } => {
-                                        if let Some(text) = delta.text {
+            .flat_map({
+                let input_tokens = input_tokens.clone();
+                let output_tokens = output_tokens.clone();
+                move |result| {
+                    let id = message_id.clone();
+                    let model = model.clone();
+                    match result {
+                        Ok(bytes) => {
+                            let text = String::from_utf8_lossy(&bytes);
+                            let mut chunks = Vec::new();
+                            for line in text.lines() {
+                                let line = line.trim();
+                                if line.is_empty() || !line.starts_with("data: ") {
+                                    continue;
+                                }
+                                let data = &line[6..];
+                                match serde_json::from_str::<AnthropicStreamEvent>(data) {
+                                    Ok(event) => match event {
+                                        AnthropicStreamEvent::ContentBlockDelta { delta } => {
+                                            if let Some(text) = delta.text {
+                                                chunks.push(Ok(ChatChunk {
+                                                    id: id.clone(),
+                                                    model: model.clone(),
+                                                    delta: Delta {
+                                                        role: None,
+                                                        content: Some(text),
+                                                    },
+                                                    finish_reason: None,
+                                                    usage: None,
+                                                }));
+                                            }
+                                        }
+                                        AnthropicStreamEvent::MessageStart { message } => {
+                                            // Capture input_tokens from message_start
+                                            if let Some(usage) = message.usage {
+                                                input_tokens.store(usage.input_tokens, Ordering::Relaxed);
+                                            }
+                                        }
+                                        AnthropicStreamEvent::MessageDelta { usage } => {
+                                            // Capture output_tokens from message_delta
+                                            output_tokens.store(usage.output_tokens, Ordering::Relaxed);
+                                        }
+                                        AnthropicStreamEvent::MessageStop => {
+                                            // Emit terminal chunk with accumulated usage
+                                            let inp = input_tokens.load(Ordering::Relaxed);
+                                            let out = output_tokens.load(Ordering::Relaxed);
+                                            let usage = if inp > 0 || out > 0 {
+                                                Some(TokenUsage::new(inp, out))
+                                            } else {
+                                                None
+                                            };
                                             chunks.push(Ok(ChatChunk {
                                                 id: id.clone(),
                                                 model: model.clone(),
                                                 delta: Delta {
                                                     role: None,
-                                                    content: Some(text),
+                                                    content: None,
                                                 },
-                                                finish_reason: None,
-                                                usage: None,
+                                                finish_reason: Some("stop".to_string()),
+                                                usage,
                                             }));
                                         }
-                                    }
-                                    AnthropicStreamEvent::MessageStop => {
-                                        chunks.push(Ok(ChatChunk {
-                                            id: id.clone(),
-                                            model: model.clone(),
-                                            delta: Delta {
-                                                role: None,
-                                                content: None,
-                                            },
-                                            finish_reason: Some("stop".to_string()),
-                                            usage: None,
-                                        }));
-                                    }
-                                    _ => {}
-                                },
-                                Err(_) => continue,
+                                        _ => {}
+                                    },
+                                    Err(_) => continue,
+                                }
                             }
+                            futures::stream::iter(chunks).boxed()
                         }
-                        futures::stream::iter(chunks).boxed()
-                    }
-                    Err(e) => {
-                        futures::stream::once(async move { Err(GatewayError::provider("anthropic", e.to_string())) })
+                        Err(e) => {
+                            futures::stream::once(
+                                async move { Err(GatewayError::provider("anthropic", e.to_string())) },
+                            )
                             .boxed()
+                        }
                     }
                 }
             })

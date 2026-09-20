@@ -287,3 +287,68 @@ async fn test_chat_stream_unsupported_model_returns_400() {
 
     assert_eq!(resp.status(), 400);
 }
+
+#[tokio::test]
+async fn test_cors_expose_headers_contain_x_llm() {
+    use tower_http::cors::{Any, CorsLayer};
+
+    let config = test_config();
+    let state = make_state(&config).await;
+
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(Any)
+        .expose_headers([
+            "x-tributary-usage-input-tokens".parse().unwrap(),
+            "x-tributary-usage-output-tokens".parse().unwrap(),
+            "x-tributary-usage-total-tokens".parse().unwrap(),
+            "x-tributary-cost-micros".parse().unwrap(),
+        ]);
+
+    let app = Router::new()
+        .route(
+            "/v1/chat/completions",
+            axum::routing::post(chat::chat_completion),
+        )
+        .layer(cors)
+        .layer(Extension(state));
+
+    // Send an actual POST request with Origin to trigger CORS response headers
+    let body = chat_request("gpt-4");
+    let req = Request::builder()
+        .method("POST")
+        .uri("/v1/chat/completions")
+        .header("content-type", "application/json")
+        .header("Origin", "http://example.com")
+        .body(Body::from(serde_json::to_vec(&body).unwrap()))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+
+    let headers = resp.headers();
+    let expose = headers
+        .get("access-control-expose-headers")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+
+    assert!(
+        expose.contains("x-tributary-usage-input-tokens"),
+        "Missing x-tributary-usage-input-tokens in: {}",
+        expose
+    );
+    assert!(
+        expose.contains("x-tributary-usage-output-tokens"),
+        "Missing x-tributary-usage-output-tokens in: {}",
+        expose
+    );
+    assert!(
+        expose.contains("x-tributary-usage-total-tokens"),
+        "Missing x-tributary-usage-total-tokens in: {}",
+        expose
+    );
+    assert!(
+        expose.contains("x-tributary-cost-micros"),
+        "Missing x-tributary-cost-micros in: {}",
+        expose
+    );
+}

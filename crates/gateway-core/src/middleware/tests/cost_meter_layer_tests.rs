@@ -220,3 +220,134 @@ async fn test_cost_meter_layer_disabled_no_recording() {
     assert_eq!(stats.total_tokens, 0);
     assert_eq!(stats.estimated_cost, 0);
 }
+
+#[tokio::test]
+async fn test_cost_meter_layer_usage_headers_present_when_enabled() {
+    let meter = Arc::new(CostMeter::new(&MeteringConfig {
+        enabled: true,
+        metrics: vec![
+            MetricType::RequestCount,
+            MetricType::TokenUsage,
+            MetricType::CostEstimate,
+        ],
+    }));
+    let response = test_response();
+    let inner = service_fn(move |_req: Request| {
+        let bytes = serde_json::to_vec(&response).unwrap();
+        async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+    });
+
+    let layer = CostMeterLayer::new(meter.clone());
+    let svc = layer.layer(inner);
+
+    let request = test_request("gpt-4");
+    let req = Request::builder()
+        .method("POST")
+        .uri("/chat")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&request).unwrap()))
+        .unwrap();
+    let resp = svc.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // Verify usage headers are present
+    let headers = resp.headers();
+    assert!(headers.get("x-tributary-usage-input-tokens").is_some());
+    assert!(headers.get("x-tributary-usage-output-tokens").is_some());
+    assert!(headers.get("x-tributary-usage-total-tokens").is_some());
+    assert!(headers.get("x-tributary-cost-micros").is_some());
+
+    // Verify header values match test_response usage (10 prompt, 20 completion, 30 total)
+    assert_eq!(
+        headers
+            .get("x-tributary-usage-input-tokens")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "10"
+    );
+    assert_eq!(
+        headers
+            .get("x-tributary-usage-output-tokens")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "20"
+    );
+    assert_eq!(
+        headers
+            .get("x-tributary-usage-total-tokens")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "30"
+    );
+}
+
+#[tokio::test]
+async fn test_cost_meter_layer_headers_absent_when_disabled() {
+    let meter = Arc::new(CostMeter::new(&MeteringConfig {
+        enabled: false,
+        metrics: vec![
+            MetricType::RequestCount,
+            MetricType::TokenUsage,
+            MetricType::CostEstimate,
+        ],
+    }));
+    let response = test_response();
+    let inner = service_fn(move |_req: Request| {
+        let bytes = serde_json::to_vec(&response).unwrap();
+        async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+    });
+
+    let layer = CostMeterLayer::new(meter.clone());
+    let svc = layer.layer(inner);
+
+    let request = test_request("gpt-4");
+    let req = Request::builder()
+        .method("POST")
+        .uri("/chat")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&request).unwrap()))
+        .unwrap();
+    let resp = svc.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // Verify usage headers are absent when metering disabled
+    let headers = resp.headers();
+    assert!(headers.get("x-tributary-usage-input-tokens").is_none());
+    assert!(headers.get("x-tributary-usage-output-tokens").is_none());
+    assert!(headers.get("x-tributary-usage-total-tokens").is_none());
+    assert!(headers.get("x-tributary-cost-micros").is_none());
+}
+
+#[tokio::test]
+async fn test_cost_meter_layer_cost_header_absent_without_cost_estimate_metric() {
+    let meter = Arc::new(CostMeter::new(&MeteringConfig {
+        enabled: true,
+        metrics: vec![MetricType::RequestCount, MetricType::TokenUsage],
+    }));
+    let response = test_response();
+    let inner = service_fn(move |_req: Request| {
+        let bytes = serde_json::to_vec(&response).unwrap();
+        async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+    });
+
+    let layer = CostMeterLayer::new(meter.clone());
+    let svc = layer.layer(inner);
+
+    let request = test_request("gpt-4");
+    let req = Request::builder()
+        .method("POST")
+        .uri("/chat")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(&request).unwrap()))
+        .unwrap();
+    let resp = svc.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // Usage headers present, but cost header absent (no CostEstimate metric)
+    let headers = resp.headers();
+    assert!(headers.get("x-tributary-usage-input-tokens").is_some());
+    assert!(headers.get("x-tributary-cost-micros").is_none());
+}
