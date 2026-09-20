@@ -1,4 +1,4 @@
-# Terraform Provider for Rust AI Gateway
+# Terraform Provider for Tributary
 
 A Terraform provider for managing [Tributary](https://github.com/tributary-gateway/tributary) AI Gateway configuration.
 
@@ -16,7 +16,7 @@ A Terraform provider for managing [Tributary](https://github.com/tributary-gatew
 ### From Source
 
 ```bash
-go build -o terraform-provider-rust_ai_gateway
+go build -o terraform-provider-tributary
 ```
 
 ### Using Terraform Registry
@@ -24,8 +24,8 @@ go build -o terraform-provider-rust_ai_gateway
 ```hcl
 terraform {
   required_providers {
-    rust_ai_gateway = {
-      source  = "tributary-gateway/rust-ai-gateway"
+    tributary = {
+      source  = "tributary-gateway/tributary"
       version = "~> 0.1"
     }
   }
@@ -37,7 +37,7 @@ terraform {
 ### Provider Configuration
 
 ```hcl
-provider "rust_ai_gateway" {
+provider "tributary" {
   config_path = "gateway.yaml"
 }
 ```
@@ -46,14 +46,14 @@ provider "rust_ai_gateway" {
 
 ```hcl
 # Server configuration
-resource "rust_ai_gateway_config" "main" {
+resource "tributary_config" "main" {
   host    = "0.0.0.0"
   port    = 8080
   workers = 4
 }
 
 # Add OpenAI provider
-resource "rust_ai_gateway_provider" "openai" {
+resource "tributary_provider" "openai" {
   name     = "openai"
   api_key  = var.openai_api_key
   base_url = "https://api.openai.com/v1"
@@ -66,37 +66,37 @@ resource "rust_ai_gateway_provider" "openai" {
 }
 
 # Configure routing
-resource "rust_ai_gateway_routing" "main" {
-  default_provider = "openai"
+resource "tributary_routing" "main" {
+  default_provider   = "openai"
   fallback_providers = ["anthropic"]
 }
 
 # Enable cache
-resource "rust_ai_gateway_cache" "main" {
-  enabled    = true
-  backend    = "memory"
+resource "tributary_cache" "main" {
+  enabled     = true
+  backend     = "memory"
   ttl_seconds = 3600
-  max_size   = 10000
+  max_size    = 10000
 }
 
 # Rate limit for OpenAI
-resource "rust_ai_gateway_rate_limit" "openai" {
+resource "tributary_rate_limit" "openai" {
   provider_name       = "openai"
   requests_per_minute = 60
   tokens_per_minute   = 100000
 }
 
 # Telemetry
-resource "rust_ai_gateway_telemetry" "main" {
+resource "tributary_telemetry" "main" {
   enabled      = false
   service_name = "ai-gateway"
 }
 
 # Read current config
-data "rust_ai_gateway_config" "current" {}
+data "tributary_config" "current" {}
 
 output "gateway_endpoint" {
-  value = "http://${rust_ai_gateway_config.main.host}:${rust_ai_gateway_config.main.port}"
+  value = "http://${tributary_config.main.host}:${tributary_config.main.port}"
 }
 ```
 
@@ -104,18 +104,18 @@ output "gateway_endpoint" {
 
 | Resource | Description |
 |----------|-------------|
-| `rust_ai_gateway_config` | Core server configuration (host, port, workers) |
-| `rust_ai_gateway_provider` | AI provider settings (API keys, models) |
-| `rust_ai_gateway_routing` | Routing rules (default/fallback providers) |
-| `rust_ai_gateway_cache` | Cache configuration (memory/Redis) |
-| `rust_ai_gateway_rate_limit` | Per-provider rate limits |
-| `rust_ai_gateway_telemetry` | Telemetry/observability settings |
+| `tributary_config` | Core server configuration (host, port, workers) |
+| `tributary_provider` | AI provider settings (API keys, models) |
+| `tributary_routing` | Routing rules (default/fallback providers) |
+| `tributary_cache` | Cache configuration (memory/Redis) |
+| `tributary_rate_limit` | Per-provider rate limits |
+| `tributary_telemetry` | Telemetry/observability settings |
 
 ## Data Sources
 
 | Data Source | Description |
 |-------------|-------------|
-| `rust_ai_gateway_config` | Read current gateway configuration |
+| `tributary_config` | Read current gateway configuration |
 
 ## Development
 
@@ -127,7 +127,7 @@ output "gateway_endpoint" {
 ### Building
 
 ```bash
-go build -o terraform-provider-rust_ai_gateway
+go build -o terraform-provider-tributary
 ```
 
 ### Testing
@@ -140,14 +140,14 @@ go test -v ./...
 
 1. Build the provider:
    ```bash
-   go build -o terraform-provider-rust_ai_gateway
+   go build -o terraform-provider-tributary
    ```
 
 2. Create a `dev.tfrc` file:
    ```hcl
    provider_installation {
      dev_overrides {
-       "tributary-gateway/rust-ai-gateway" = "/path/to/binary"
+       "tributary-gateway/tributary" = "/path/to/binary"
      }
    }
    ```
