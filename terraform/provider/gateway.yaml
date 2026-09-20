@@ -1,0 +1,23 @@
+server:
+    host: 0.0.0.0
+    port: 8080
+    workers: 4
+providers: {}
+routing:
+    default_provider: openai
+    fallback_providers: []
+cache:
+    enabled: false
+    backend: memory
+    ttl_seconds: 3600
+    max_size: 10000
+telemetry:
+    enabled: false
+    service_name: ai-gateway
+metering:
+    enabled: false
+auth:
+    api_keys: []
+    required: false
+storage:
+    backend: ""
