@@ -1,3 +1,8 @@
+## Prerequisites
+
+- [ ] `k8s-helm-chart` change must be implemented first (provides Helm chart for gateway deployment in k3d)
+- [ ] `telemetry-export` change must be implemented first (provides OTLP export pipeline to collectors)
+
 ## 1. OTel Collector Configuration
 
 - [ ] 1.1 Create `config/observability/otel-collector-config.yaml` with OTLP receiver (gRPC + HTTP), Prometheus exporter, Loki exporter, and Tempo exporter; verify with `otelcol validate --config config/observability/otel-collector-config.yaml`

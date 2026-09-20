@@ -1,5 +1,10 @@
 # Enterprise Gateway — Tasks
 
+## Prerequisites
+
+- [ ] `user-management` change should be implemented first (provides user store, SSO login, RBAC roles — enterprise-gateway extends with virtual keys, audit logging, provider management, web UI, MCP, A2A, kagent)
+- [ ] `api-key-management` change should be implemented first (provides `KeyStore` — enterprise-gateway adds virtual key layer on top)
+
 ## Phase 1: Enterprise Features
 
 ### SSO/OIDC/SAML Integration
