@@ -1,19 +1,20 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 func resourceTelemetry() *schema.Resource {
 	return &schema.Resource{
-		Description: "Manages the gateway telemetry configuration.",
-
-		Create: resourceTelemetryUpdate,
-		Read:   resourceTelemetryRead,
-		Update: resourceTelemetryUpdate,
-		Delete: resourceTelemetryDelete,
+		Description:   "Manages the gateway telemetry configuration.",
+		CreateContext: resourceTelemetryUpdate,
+		ReadContext:   resourceTelemetryRead,
+		UpdateContext: resourceTelemetryUpdate,
+		DeleteContext: resourceTelemetryDelete,
 
 		Schema: map[string]*schema.Schema{
 			"enabled": {
@@ -32,17 +33,21 @@ func resourceTelemetry() *schema.Resource {
 	}
 }
 
-func resourceTelemetryRead(d *schema.ResourceData, meta any) error {
+func resourceTelemetryRead(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 	telemetry := client.GetTelemetry()
 
 	d.SetId("telemetry")
-	d.Set("enabled", telemetry.Enabled)
-	d.Set("service_name", telemetry.ServiceName)
+	if err := d.Set("enabled", telemetry.Enabled); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("service_name", telemetry.ServiceName); err != nil {
+		return diag.FromErr(err)
+	}
 	return nil
 }
 
-func resourceTelemetryUpdate(d *schema.ResourceData, meta any) error {
+func resourceTelemetryUpdate(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 
 	telemetry := TelemetryConfig{
@@ -52,14 +57,14 @@ func resourceTelemetryUpdate(d *schema.ResourceData, meta any) error {
 
 	client.SetTelemetry(telemetry)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId("telemetry")
-	return resourceTelemetryRead(d, meta)
+	return resourceTelemetryRead(context.Background(), d, meta)
 }
 
-func resourceTelemetryDelete(d *schema.ResourceData, meta any) error {
+func resourceTelemetryDelete(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 
 	telemetry := TelemetryConfig{
@@ -69,7 +74,7 @@ func resourceTelemetryDelete(d *schema.ResourceData, meta any) error {
 
 	client.SetTelemetry(telemetry)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId("")

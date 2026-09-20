@@ -1,19 +1,20 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 func resourceProvider() *schema.Resource {
 	return &schema.Resource{
-		Description: "Manages an AI provider configuration (e.g., OpenAI, Anthropic).",
-
-		Create: resourceProviderUpdate,
-		Read:   resourceProviderRead,
-		Update: resourceProviderUpdate,
-		Delete: resourceProviderDelete,
+		Description:   "Manages an AI provider configuration (e.g., OpenAI, Anthropic).",
+		CreateContext: resourceProviderUpdate,
+		ReadContext:   resourceProviderRead,
+		UpdateContext: resourceProviderUpdate,
+		DeleteContext: resourceProviderDelete,
 
 		Schema: map[string]*schema.Schema{
 			"name": {
@@ -43,7 +44,7 @@ func resourceProvider() *schema.Resource {
 	}
 }
 
-func resourceProviderRead(d *schema.ResourceData, meta any) error {
+func resourceProviderRead(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 	name := d.Get("name").(string)
 
@@ -54,14 +55,22 @@ func resourceProviderRead(d *schema.ResourceData, meta any) error {
 	}
 
 	d.SetId(name)
-	d.Set("name", name)
-	d.Set("api_key", provider.APIKey)
-	d.Set("base_url", provider.BaseURL)
-	d.Set("models", provider.Models)
+	if err := d.Set("name", name); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("api_key", provider.APIKey); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("base_url", provider.BaseURL); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("models", provider.Models); err != nil {
+		return diag.FromErr(err)
+	}
 	return nil
 }
 
-func resourceProviderUpdate(d *schema.ResourceData, meta any) error {
+func resourceProviderUpdate(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 	name := d.Get("name").(string)
 
@@ -78,20 +87,20 @@ func resourceProviderUpdate(d *schema.ResourceData, meta any) error {
 
 	client.SetProvider(name, provider)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId(name)
-	return resourceProviderRead(d, meta)
+	return resourceProviderRead(context.Background(), d, meta)
 }
 
-func resourceProviderDelete(d *schema.ResourceData, meta any) error {
+func resourceProviderDelete(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 	name := d.Get("name").(string)
 
 	client.DeleteProvider(name)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId("")

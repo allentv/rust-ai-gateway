@@ -1,19 +1,20 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 func resourceCache() *schema.Resource {
 	return &schema.Resource{
-		Description: "Manages the gateway response cache configuration.",
-
-		Create: resourceCacheUpdate,
-		Read:   resourceCacheRead,
-		Update: resourceCacheUpdate,
-		Delete: resourceCacheDelete,
+		Description:   "Manages the gateway response cache configuration.",
+		CreateContext: resourceCacheUpdate,
+		ReadContext:   resourceCacheRead,
+		UpdateContext: resourceCacheUpdate,
+		DeleteContext: resourceCacheDelete,
 
 		Schema: map[string]*schema.Schema{
 			"enabled": {
@@ -55,21 +56,33 @@ func resourceCache() *schema.Resource {
 	}
 }
 
-func resourceCacheRead(d *schema.ResourceData, meta any) error {
+func resourceCacheRead(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 	cache := client.GetCache()
 
 	d.SetId("cache")
-	d.Set("enabled", cache.Enabled)
-	d.Set("backend", cache.Backend)
-	d.Set("ttl_seconds", cache.TTL)
-	d.Set("max_size", cache.MaxSize)
-	d.Set("pool_size", cache.PoolSize)
-	d.Set("redis_url", cache.RedisURL)
+	if err := d.Set("enabled", cache.Enabled); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("backend", cache.Backend); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("ttl_seconds", cache.TTL); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("max_size", cache.MaxSize); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("pool_size", cache.PoolSize); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("redis_url", cache.RedisURL); err != nil {
+		return diag.FromErr(err)
+	}
 	return nil
 }
 
-func resourceCacheUpdate(d *schema.ResourceData, meta any) error {
+func resourceCacheUpdate(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 
 	cache := CacheConfig{
@@ -83,14 +96,14 @@ func resourceCacheUpdate(d *schema.ResourceData, meta any) error {
 
 	client.SetCache(cache)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId("cache")
-	return resourceCacheRead(d, meta)
+	return resourceCacheRead(context.Background(), d, meta)
 }
 
-func resourceCacheDelete(d *schema.ResourceData, meta any) error {
+func resourceCacheDelete(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 
 	cache := CacheConfig{
@@ -102,7 +115,7 @@ func resourceCacheDelete(d *schema.ResourceData, meta any) error {
 
 	client.SetCache(cache)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId("")

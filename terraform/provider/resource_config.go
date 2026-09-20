@@ -1,19 +1,20 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 func resourceGatewayConfig() *schema.Resource {
 	return &schema.Resource{
-		Description: "Manages the core gateway server configuration.",
-
-		Create: resourceGatewayConfigUpdate,
-		Read:   resourceGatewayConfigRead,
-		Update: resourceGatewayConfigUpdate,
-		Delete: resourceGatewayConfigDelete,
+		Description:   "Manages the core gateway server configuration.",
+		CreateContext: resourceGatewayConfigUpdate,
+		ReadContext:   resourceGatewayConfigRead,
+		UpdateContext: resourceGatewayConfigUpdate,
+		DeleteContext: resourceGatewayConfigDelete,
 
 		Schema: map[string]*schema.Schema{
 			"host": {
@@ -38,18 +39,24 @@ func resourceGatewayConfig() *schema.Resource {
 	}
 }
 
-func resourceGatewayConfigRead(d *schema.ResourceData, meta any) error {
+func resourceGatewayConfigRead(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 	server := client.GetServer()
 
 	d.SetId("gateway-config")
-	d.Set("host", server.Host)
-	d.Set("port", server.Port)
-	d.Set("workers", server.Workers)
+	if err := d.Set("host", server.Host); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("port", server.Port); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("workers", server.Workers); err != nil {
+		return diag.FromErr(err)
+	}
 	return nil
 }
 
-func resourceGatewayConfigUpdate(d *schema.ResourceData, meta any) error {
+func resourceGatewayConfigUpdate(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 
 	server := ServerConfig{
@@ -60,14 +67,14 @@ func resourceGatewayConfigUpdate(d *schema.ResourceData, meta any) error {
 
 	client.SetServer(server)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId("gateway-config")
-	return resourceGatewayConfigRead(d, meta)
+	return resourceGatewayConfigRead(context.Background(), d, meta)
 }
 
-func resourceGatewayConfigDelete(d *schema.ResourceData, meta any) error {
+func resourceGatewayConfigDelete(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 
 	server := ServerConfig{
@@ -78,7 +85,7 @@ func resourceGatewayConfigDelete(d *schema.ResourceData, meta any) error {
 
 	client.SetServer(server)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId("")

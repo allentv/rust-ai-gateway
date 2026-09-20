@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
@@ -26,9 +29,13 @@ func Provider() *schema.Provider {
 		DataSourcesMap: map[string]*schema.Resource{
 			"tributary_config": dataSourceConfig(),
 		},
-		ConfigureFunc: func(d *schema.ResourceData) (any, error) {
+		ConfigureContextFunc: func(_ context.Context, d *schema.ResourceData) (any, diag.Diagnostics) {
 			configPath := d.Get("config_path").(string)
-			return NewGatewayConfig(configPath)
+			mgr, err := NewGatewayConfig(configPath)
+			if err != nil {
+				return nil, diag.Diagnostics{{Severity: diag.Error, Summary: err.Error()}}
+			}
+			return mgr, nil
 		},
 	}
 }

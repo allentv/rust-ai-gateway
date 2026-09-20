@@ -1,19 +1,20 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 func resourceRouting() *schema.Resource {
 	return &schema.Resource{
-		Description: "Manages the gateway routing configuration.",
-
-		Create: resourceRoutingUpdate,
-		Read:   resourceRoutingRead,
-		Update: resourceRoutingUpdate,
-		Delete: resourceRoutingDelete,
+		Description:   "Manages the gateway routing configuration.",
+		CreateContext: resourceRoutingUpdate,
+		ReadContext:   resourceRoutingRead,
+		UpdateContext: resourceRoutingUpdate,
+		DeleteContext: resourceRoutingDelete,
 
 		Schema: map[string]*schema.Schema{
 			"default_provider": {
@@ -31,17 +32,21 @@ func resourceRouting() *schema.Resource {
 	}
 }
 
-func resourceRoutingRead(d *schema.ResourceData, meta any) error {
+func resourceRoutingRead(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 	routing := client.GetRouting()
 
 	d.SetId("routing")
-	d.Set("default_provider", routing.DefaultProvider)
-	d.Set("fallback_providers", routing.Fallbacks)
+	if err := d.Set("default_provider", routing.DefaultProvider); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("fallback_providers", routing.Fallbacks); err != nil {
+		return diag.FromErr(err)
+	}
 	return nil
 }
 
-func resourceRoutingUpdate(d *schema.ResourceData, meta any) error {
+func resourceRoutingUpdate(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 
 	fallbacks := make([]string, 0, len(d.Get("fallback_providers").([]any)))
@@ -56,14 +61,14 @@ func resourceRoutingUpdate(d *schema.ResourceData, meta any) error {
 
 	client.SetRouting(routing)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId("routing")
-	return resourceRoutingRead(d, meta)
+	return resourceRoutingRead(context.Background(), d, meta)
 }
 
-func resourceRoutingDelete(d *schema.ResourceData, meta any) error {
+func resourceRoutingDelete(_ context.Context, d *schema.ResourceData, meta any) diag.Diagnostics {
 	client := meta.(*ConfigManager)
 
 	routing := RoutingConfig{
@@ -73,7 +78,7 @@ func resourceRoutingDelete(d *schema.ResourceData, meta any) error {
 
 	client.SetRouting(routing)
 	if err := client.Save(); err != nil {
-		return fmt.Errorf("failed to save config: %w", err)
+		return diag.FromErr(fmt.Errorf("failed to save config: %w", err))
 	}
 
 	d.SetId("")
