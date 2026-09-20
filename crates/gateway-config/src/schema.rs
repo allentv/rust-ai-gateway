@@ -15,6 +15,8 @@ pub struct GatewayConfig {
     pub metering: MeteringConfig,
     #[serde(default)]
     pub auth: AuthConfig,
+    #[serde(default)]
+    pub storage: StorageConfig,
 }
 
 /// Server configuration
@@ -218,4 +220,50 @@ pub enum MetricType {
     RequestCount,
     TokenUsage,
     CostEstimate,
+}
+
+/// Storage/persistence configuration
+///
+/// Supports pluggable backends: `sqlite` (default, embedded), `postgres`, or `mysql`.
+/// The `backend` field selects the implementation; the remaining fields are
+/// backend-specific options applied to whichever backend is chosen.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageConfig {
+    /// Backend type: `"sqlite"` (default), `"postgres"`, or `"mysql"`.
+    #[serde(default = "default_storage_backend")]
+    pub backend: String,
+
+    /// Connection URL for postgres/mysql backends. Supports `${ENV_VAR}` substitution.
+    pub database_url: Option<String>,
+
+    /// File path for SQLite database (default `"gateway.db"`).
+    #[serde(default = "default_database_path")]
+    pub database_path: String,
+
+    /// Maximum number of connections in the pool (default 5).
+    #[serde(default = "default_storage_max_connections")]
+    pub max_connections: u32,
+}
+
+impl Default for StorageConfig {
+    fn default() -> Self {
+        Self {
+            backend: default_storage_backend(),
+            database_url: None,
+            database_path: default_database_path(),
+            max_connections: default_storage_max_connections(),
+        }
+    }
+}
+
+fn default_storage_backend() -> String {
+    "sqlite".to_string()
+}
+
+fn default_database_path() -> String {
+    "gateway.db".to_string()
+}
+
+fn default_storage_max_connections() -> u32 {
+    5
 }
