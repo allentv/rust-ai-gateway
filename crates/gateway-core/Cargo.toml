@@ -29,7 +29,10 @@ opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true
 opentelemetry-semantic-conventions.workspace = true
+sqlx = { workspace = true, features = ["sqlite", "any", "runtime-tokio"] }
 
 [features]
 default = ["redis"]
 redis = ["fred"]
+storage-postgres = ["sqlx/postgres"]
+storage-mysql = ["sqlx/mysql"]

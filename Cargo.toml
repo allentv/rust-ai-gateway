@@ -36,3 +36,4 @@ opentelemetry = { version = "0.26", features = ["trace", "metrics"] }
 opentelemetry_sdk = { version = "0.26", features = ["rt-tokio", "trace", "metrics"] }
 opentelemetry-otlp = { version = "0.26", features = ["trace", "metrics", "grpc-tonic"] }
 opentelemetry-semantic-conventions = "0.26"
+sqlx = { version = "0.8", features = ["runtime-tokio", "any"] }
