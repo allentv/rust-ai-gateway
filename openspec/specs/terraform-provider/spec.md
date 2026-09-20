@@ -3,42 +3,68 @@
 ## Purpose
 Build a Go-based Terraform provider for infrastructure-as-code management of gateway configuration, enabling teams to declaratively define and version control their gateway setup across cloud providers.
 
+## Implementation Status
+
+> **Last reconciled: 2026-09-20** with code in `terraform/provider/`.
+>
+> The provider uses a **file-based** model: it reads/writes the gateway YAML config file (`gateway.yaml`). It does NOT connect to a live API endpoint.
+
+### Implemented (6 resources, 1 data source)
+
+| Terraform Name | Code File | Status |
+|---|---|---|
+| `tributary_config` | `resource_config.go` | ✅ Implemented |
+| `tributary_provider` | `resource_provider.go` | ✅ Implemented |
+| `tributary_routing` | `resource_routing.go` | ✅ Implemented |
+| `tributary_cache` | `resource_cache.go` | ✅ Implemented |
+| `tributary_rate_limit` | `resource_rate_limit.go` | ✅ Implemented |
+| `tributary_telemetry` | `resource_telemetry.go` | ✅ Implemented |
+| `data.tributary_config` | `data_source_config.go` | ✅ Implemented |
+
+### Not Implemented
+
+- Governance policy, routing rule, PII detection, and data retention resources (see [Deferred](#deferred) section below)
+- Cloud deployment modules (AWS, Azure, GCP)
+- CLI integration (`terraform export` / `terraform import`)
+
+---
+
 ## Requirements
 
 ### Requirement: Provider schema
-- The Terraform provider MUST expose a schema with `endpoint` (required) and `api_key` (required, sensitive) fields.
-- The provider MUST authenticate to the gateway API using the api_key.
+- The Terraform provider MUST expose a schema with a `config_path` field (required, defaults to env `TRIBUTARY_CONFIG` or `gateway.yaml`).
+- The provider MUST load the gateway YAML configuration from `config_path` on initialization.
 
 #### Scenario: Provider initialization
-- **WHEN** Terraform initializes the provider with endpoint and api_key
-- **THEN** the provider connects to the gateway API
+- **WHEN** Terraform initializes the provider with config_path
+- **THEN** the provider loads the gateway YAML config from disk
 
-#### Scenario: Missing required fields
-- **WHEN** endpoint or api_key is missing
+#### Scenario: Missing config file
+- **WHEN** the file at config_path does not exist or is invalid YAML
 - **THEN** Terraform returns a validation error
 
 ### Requirement: Gateway config resource
-- The provider MUST expose `rust_ai_gateway_config` resource with: `host`, `port`, `workers`.
+- The provider MUST expose `tributary_config` resource with: `host`, `port`, `workers`.
 - The resource MUST support create, read, update, and delete operations.
 
 #### Scenario: Create gateway config
-- **WHEN** `rust_ai_gateway_config` is applied with valid values
+- **WHEN** `tributary_config` is applied with valid values
 - **THEN** the gateway configuration is updated
 
 #### Scenario: Update gateway config
-- **WHEN** `rust_ai_gateway_config` is modified
+- **WHEN** `tributary_config` is modified
 - **THEN** the gateway configuration is updated
 
 #### Scenario: Delete gateway config
-- **WHEN** `rust_ai_gateway_config` is removed from Terraform
+- **WHEN** `tributary_config` is removed from Terraform
 - **THEN** the gateway configuration is reset to defaults
 
 ### Requirement: Provider resource
-- The provider MUST expose `rust_ai_gateway_provider` resource with: `name`, `api_key` (sensitive), `base_url`, `models`.
+- The provider MUST expose `tributary_provider` resource with: `name`, `api_key` (sensitive), `base_url`, `models`.
 - The resource MUST support CRUD operations.
 
 #### Scenario: Add provider via Terraform
-- **WHEN** `rust_ai_gateway_provider` is applied with valid configuration
+- **WHEN** `tributary_provider` is applied with valid configuration
 - **THEN** the provider is added to the gateway
 
 #### Scenario: Update provider models
@@ -46,238 +72,95 @@ Build a Go-based Terraform provider for infrastructure-as-code management of gat
 - **THEN** the provider's model list is updated
 
 ### Requirement: Routing resource
-- The provider MUST expose `rust_ai_gateway_routing` resource with: `default_provider`, `fallback` (list).
-- The resource MUST validate that referenced providers exist.
+- The provider MUST expose `tributary_routing` resource with: `default_provider` (required), `fallback_providers` (optional list).
+- The resource MUST support create, read, update, and delete operations.
 
 #### Scenario: Configure routing
-- **WHEN** `rust_ai_gateway_routing` is applied with valid providers
+- **WHEN** `tributary_routing` is applied with valid providers
 - **THEN** routing rules are updated
 
-#### Scenario: Invalid provider reference
-- **WHEN** routing references a non-existent provider
-- **THEN** Terraform returns a validation error
+#### Scenario: Delete routing
+- **WHEN** `tributary_routing` is removed from Terraform
+- **THEN** routing is reset to defaults (default_provider: "openai", no fallbacks)
 
 ### Requirement: Rate limit resource
-- The provider MUST expose `rust_ai_gateway_rate_limit` resource with: `provider_name`, `requests_per_minute`, `tokens_per_minute`.
+- The provider MUST expose `tributary_rate_limit` resource with: `provider_name` (required, force-new), `requests_per_minute`, `tokens_per_minute`.
+- The resource MUST support create, read, update, and delete operations.
 
 #### Scenario: Configure rate limit
-- **WHEN** `rust_ai_gateway_rate_limit` is applied
+- **WHEN** `tributary_rate_limit` is applied
 - **THEN** rate limiting is configured for the specified provider
 
 ### Requirement: Cache resource
-- The provider MUST expose `rust_ai_gateway_cache` resource with: `enabled`, `backend`, `memory`/`redis` options.
+- The provider MUST expose `tributary_cache` resource with: `enabled`, `backend` (memory/redis), `ttl_seconds`, `max_size`, `pool_size`, `redis_url`.
+- The resource MUST support create, read, update, and delete operations.
 
 #### Scenario: Configure cache
-- **WHEN** `rust_ai_gateway_cache` is applied with backend "redis"
+- **WHEN** `tributary_cache` is applied with backend "redis"
 - **THEN** caching is configured with Redis backend
 
 ### Requirement: Telemetry resource
-- The provider MUST expose `rust_ai_gateway_telemetry` resource with: `enabled`, `otlp_endpoint`, `storage_enabled`, `storage_provider`, `storage_bucket`.
+- The provider MUST expose `tributary_telemetry` resource with: `enabled`, `service_name`.
+- The resource MUST support create, read, update, and delete operations.
 
 #### Scenario: Configure telemetry
-- **WHEN** `rust_ai_gateway_telemetry` is applied
-- **THEN** telemetry is configured with OTLP and storage settings
+- **WHEN** `tributary_telemetry` is applied
+- **THEN** telemetry is configured with the specified service name
 
 ### Requirement: Data sources
-- The provider MUST expose `rust_ai_gateway_config` data source to read current configuration.
+- The provider MUST expose `tributary_config` data source to read current configuration.
+- The data source MUST return: `host`, `port`, `workers`, `default_provider`, `fallback_providers`, `cache_enabled`, `cache_backend`, `providers` (map).
 
 #### Scenario: Read current config
-- **WHEN** `data "rust_ai_gateway_config" "current"` is referenced
+- **WHEN** `data "tributary_config" "current"` is referenced
 - **THEN** it returns the current gateway configuration
 
-### Requirement: AWS deployment module
-- The provider MUST include an AWS module in `terraform/modules/aws/`.
-- The module MUST deploy the gateway on EC2/ECS with VPC, subnets, security group, and load balancer.
-- The module MUST output `endpoint` for use with resources.
+---
 
-#### Scenario: Deploy to AWS
-- **WHEN** the AWS module is applied with vpc_id and subnet_ids
-- **THEN** the gateway is deployed and accessible via the output endpoint
+## Deferred
 
-### Requirement: Azure deployment module
-- The provider MUST include an Azure module in `terraform/modules/azure/`.
-- The module MUST deploy the gateway on Azure Container Instances or AKS.
+The following requirements are **not implemented** in the current provider. They represent future work or features that depend on gateway capabilities not yet built.
 
-#### Scenario: Deploy to Azure
-- **WHEN** the Azure module is applied
-- **THEN** the gateway is deployed on Azure
+### Governance policy resource
+- **Terraform name:** `tributary_governance_policy`
+- **Schema:** `name`, `enabled`, `priority`, `description`, `rules` (list of rule objects), `action` (allow/deny/log/transform), `response`.
+- **Depends on:** Governance engine in the core gateway.
+- **Status:** Not implemented.
 
-### Requirement: GCP deployment module
-- The provider MUST include a GCP module in `terraform/modules/gcp/`.
-- The module MUST deploy the gateway on GCE or GKE.
+### Routing rule resource
+- **Terraform name:** `tributary_routing_rule`
+- **Schema:** `name`, `priority`, `enabled`, `match` (team, key_metadata, request_body_contains, etc.), `action` (allocate, cost_aware, compliance_route, etc.).
+- **Depends on:** Advanced routing engine in the core gateway.
+- **Status:** Not implemented.
 
-#### Scenario: Deploy to GCP
-- **WHEN** the GCP module is applied
-- **THEN** the gateway is deployed on GCP
+### PII detection resource
+- **Terraform name:** `tributary_pii_detection`
+- **Schema:** `enabled`, `categories` (list), `default_action`, `scope`, `exclusions`.
+- **Depends on:** PII detection subsystem in the core gateway.
+- **Status:** Not implemented.
 
-### Requirement: Governance policy resource
-- The provider MUST expose `rust_ai_gateway_governance_policy` resource with: `name`, `enabled`, `priority`, `description`, `rules` (list of rule objects), `action`, `response`.
-- The resource MUST support CRUD operations.
-- The `rules` field MUST accept the full rule schema (type-specific fields).
-- The `action` field MUST accept: `allow`, `deny`, `log`, `transform`.
+### Data retention resource
+- **Terraform name:** `tributary_data_retention`
+- **Schema:** `request_content_retention_days`, `audit_logs_retention_days`, `governance_logs_retention_days`, `pii_events_retention_days`, `telemetry_retention_days`, `usage_data_retention_days`.
+- **Depends on:** Data retention subsystem in the core gateway.
+- **Status:** Not implemented.
 
-#### Scenario: Create governance policy via Terraform
-- **WHEN** `rust_ai_gateway_governance_policy` is applied with valid configuration
-- **THEN** the governance policy is created and active immediately
+### AWS deployment module
+- **Path:** `terraform/modules/aws/`
+- **Scope:** Deploy the gateway on EC2/ECS with VPC, subnets, security group, and load balancer.
+- **Status:** Not implemented. No `terraform/modules/` directory exists.
 
-#### Scenario: Update governance policy
-- **WHEN** the `rules` or `action` field is modified
-- **THEN** the policy is updated and takes effect immediately
+### Azure deployment module
+- **Path:** `terraform/modules/azure/`
+- **Scope:** Deploy the gateway on Azure Container Instances or AKS.
+- **Status:** Not implemented.
 
-#### Scenario: Delete governance policy
-- **WHEN** `rust_ai_gateway_governance_policy` is removed from Terraform
-- **THEN** the policy is deleted from the gateway
+### GCP deployment module
+- **Path:** `terraform/modules/gcp/`
+- **Scope:** Deploy the gateway on GCE or GKE.
+- **Status:** Not implemented.
 
-### Requirement: Routing rule resource
-- The provider MUST expose `rust_ai_gateway_routing_rule` resource with: `name`, `priority`, `enabled`, `match` (match conditions block), `action` (action block with type-specific fields).
-- The resource MUST support CRUD operations.
-- The `match` block MUST accept: `team`, `key_metadata`, `request_body_contains`, `system_prompt_contains`, `provider`, `model`, `time_of_day`, `cost_budget_remaining`, `pii_detected`, `request_size_tokens`, `latency_sla`, `region`.
-- The `action.type` field MUST accept: `allocate`, `cost_aware`, `compliance_route`, `pii_route`, `latency_route`, `canary`, `ab_split`, `enrich`, `enforce_budget`, `output_guard`, `deprecate`.
-- The resource MUST validate that the action type and its fields are consistent.
-
-```hcl
-resource "rust_ai_gateway_routing_rule" "coding_engineering" {
-  name     = "coding-engineering"
-  priority = 10
-  enabled  = true
-
-  match {
-    team = ["engineering", "backend", "frontend"]
-
-    or {
-      key_metadata = {
-        use_case = "coding"
-      }
-    }
-
-    or {
-      request_body_contains = ["```", "function ", "def "]
-    }
-  }
-
-  action {
-    type      = "allocate"
-    model     = "claude-3-opus"
-    provider  = "anthropic"
-    max_tokens = 8192
-  }
-}
-
-resource "rust_ai_gateway_routing_rule" "budget_downgrade" {
-  name     = "budget-downgrade"
-  priority = 15
-  enabled  = true
-
-  match {
-    cost_budget_remaining {
-      lt = 20
-    }
-  }
-
-  action {
-    type             = "cost_aware"
-    fallback_model   = "gpt-3.5-turbo"
-    fallback_provider = "openai"
-    notify           = true
-  }
-}
-
-resource "rust_ai_gateway_routing_rule" "hipaa_routing" {
-  name     = "hipaa-routing"
-  priority = 5
-  enabled  = true
-
-  match {
-    key_metadata = {
-      data_classification = "healthcare"
-    }
-
-    or {
-      pii_detected = ["ssn", "medical_id"]
-    }
-
-    or {
-      request_body_contains = ["patient", "diagnosis", "prescription"]
-    }
-  }
-
-  action {
-    type                         = "compliance_route"
-    provider                     = "azure-openai"
-    model                        = "gpt-4"
-    compliance_certifications    = ["hipaa", "soc2"]
-    data_residency               = "us"
-  }
-}
-```
-
-#### Scenario: Create routing rule via Terraform
-- **WHEN** `rust_ai_gateway_routing_rule` is applied with valid configuration
-- **THEN** the routing rule is created and active immediately
-
-#### Scenario: Reorder routing rules
-- **WHEN** multiple `rust_ai_gateway_routing_rule` resources are applied with different priorities
-- **THEN** the gateway evaluates them in priority order
-
-#### Scenario: Invalid routing rule
-- **WHEN** `rust_ai_gateway_routing_rule` references a non-existent provider
-- **THEN** Terraform returns a validation error
-
-#### Scenario: Delete routing rule
-- **WHEN** `rust_ai_gateway_routing_rule` is removed from Terraform
-- **THEN** the routing rule is deleted from the gateway
-
-### Requirement: PII detection resource
-- The provider MUST expose `rust_ai_gateway_pii_detection` resource with: `enabled`, `categories` (list), `default_action`, `scope`, `exclusions`.
-- The resource MUST support create, read, update, and delete operations.
-
-```hcl
-resource "rust_ai_gateway_pii_detection" "default" {
-  enabled = true
-  categories = ["email", "phone", "ssn", "credit_card", "ip_address"]
-  default_action = "redact"
-  scope          = "request_and_response"
-
-  exclusions {
-    type = "uuid"
-  }
-  exclusions {
-    type = "api_key"
-  }
-}
-```
-
-#### Scenario: Configure PII detection via Terraform
-- **WHEN** `rust_ai_gateway_pii_detection` is applied
-- **THEN** PII detection is configured with the specified categories and actions
-
-### Requirement: Data retention resource
-- The provider MUST expose `rust_ai_gateway_data_retention` resource with: `request_content_retention_days`, `audit_logs_retention_days`, `governance_logs_retention_days`, `pii_events_retention_days`, `telemetry_retention_days`, `usage_data_retention_days`.
-- The resource MUST support create, read, update, and delete operations.
-
-```hcl
-resource "rust_ai_gateway_data_retention" "default" {
-  request_content_retention_days = 90
-  audit_logs_retention_days      = 365
-  governance_logs_retention_days = 365
-  pii_events_retention_days      = 30
-  telemetry_retention_days       = 90
-  usage_data_retention_days      = 365
-}
-```
-
-#### Scenario: Configure data retention via Terraform
-- **WHEN** `rust_ai_gateway_data_retention` is applied
-- **THEN** data retention policies are configured for all data categories
-
-### Requirement: CLI integration
-- The gateway CLI MUST provide `terraform export` command to export current config as Terraform HCL.
-- The gateway CLI MUST provide `terraform import` command to import existing Terraform state.
-
-#### Scenario: Export config to HCL
-- **WHEN** `gateway-cli terraform export` is run
-- **THEN** valid Terraform HCL is printed to stdout
-
-#### Scenario: Import Terraform state
-- **WHEN** `gateway-cli terraform import <state-file>` is run
-- **THEN** the gateway config is updated from the Terraform state
+### CLI integration
+- **Scope:** `gateway-cli terraform export` to export current config as Terraform HCL; `gateway-cli terraform import` to import existing Terraform state.
+- **Depends on:** CLI tool with terraform subcommands.
+- **Status:** Not implemented.
