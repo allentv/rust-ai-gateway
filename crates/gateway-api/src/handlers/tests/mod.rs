@@ -3,7 +3,7 @@
 use crate::AppState;
 use axum::response::Response;
 use gateway_config::schema::{
-    AuthConfig, CacheConfig, GatewayConfig, MeteringConfig, ProviderConfig, RoutingConfig, ServerConfig,
+    AuthConfig, CacheConfig, GatewayConfig, MeteringConfig, ProviderConfig, RoutingConfig, ServerConfig, StorageConfig,
 };
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, ProviderRateLimiter};
 use gateway_core::router::Router as CoreRouter;
@@ -37,6 +37,7 @@ pub(crate) fn test_config() -> GatewayConfig {
         telemetry: Default::default(),
         metering: MeteringConfig::default(),
         auth: AuthConfig::default(),
+        storage: StorageConfig::default(),
     }
 }
 
@@ -59,6 +60,7 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
             .iter()
             .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
             .collect(),
+        storage: None,
     })
 }
 
@@ -78,6 +80,7 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
         )),
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
         readiness_targets: vec![],
+        storage: None,
     })
 }
 
@@ -97,6 +100,7 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
         )),
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
         readiness_targets: targets,
+        storage: None,
     })
 }
 

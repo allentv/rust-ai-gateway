@@ -255,6 +255,22 @@ async fn main() -> Result<()> {
         .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
         .collect();
 
+    // Initialize storage backend (fail-fast on startup)
+    let storage = match gateway_core::storage::StorageFactory::create(&config.storage).await {
+        Ok(backend) => {
+            if let Err(e) = backend.run_migrations().await {
+                tracing::error!("Storage migrations failed: {}", e);
+                return Err(anyhow::anyhow!("Storage migration failed: {}", e));
+            }
+            tracing::info!("Storage backend initialized: {}", config.storage.backend);
+            Some(backend)
+        }
+        Err(e) => {
+            tracing::error!("Storage initialization failed: {}", e);
+            return Err(anyhow::anyhow!("Storage initialization failed: {}", e));
+        }
+    };
+
     let state = Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -270,6 +286,7 @@ async fn main() -> Result<()> {
         )),
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
         readiness_targets,
+        storage,
     });
 
     let app = build_router(state);

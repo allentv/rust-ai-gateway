@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_core::router::Router;
+use gateway_core::storage::StorageBackend;
 
 pub mod handlers;
 pub mod middleware;
@@ -22,4 +23,6 @@ pub struct AppState {
     pub cost_meter: Arc<CostMeter>,
     /// Provider readiness targets: (name, base_url, api_key)
     pub readiness_targets: Vec<(String, String, String)>,
+    /// Storage/persistence backend
+    pub storage: Option<Arc<dyn StorageBackend>>,
 }

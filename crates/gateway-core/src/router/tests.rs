@@ -37,6 +37,7 @@ fn test_config() -> GatewayConfig {
         telemetry: Default::default(),
         metering: Default::default(),
         auth: Default::default(),
+        storage: Default::default(),
     }
 }
 
