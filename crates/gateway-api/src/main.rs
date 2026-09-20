@@ -285,7 +285,13 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_headers(Any)
+        .expose_headers([
+            "x-llm-usage-input-tokens".parse().unwrap(),
+            "x-llm-usage-output-tokens".parse().unwrap(),
+            "x-llm-usage-total-tokens".parse().unwrap(),
+            "x-llm-cost-micros".parse().unwrap(),
+        ]);
 
     axum::Router::new()
         .route("/health", get(handlers::health::health_check))

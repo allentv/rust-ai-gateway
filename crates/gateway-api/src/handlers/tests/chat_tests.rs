@@ -287,3 +287,68 @@ async fn test_chat_stream_unsupported_model_returns_400() {
 
     assert_eq!(resp.status(), 400);
 }
+
+#[tokio::test]
+async fn test_cors_expose_headers_contain_x_llm() {
+    use tower_http::cors::{Any, CorsLayer};
+
+    let config = test_config();
+    let state = make_state(&config).await;
+
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(Any)
+        .expose_headers([
+            "x-llm-usage-input-tokens".parse().unwrap(),
+            "x-llm-usage-output-tokens".parse().unwrap(),
+            "x-llm-usage-total-tokens".parse().unwrap(),
+            "x-llm-cost-micros".parse().unwrap(),
+        ]);
+
+    let app = Router::new()
+        .route(
+            "/v1/chat/completions",
+            axum::routing::post(chat::chat_completion),
+        )
+        .layer(cors)
+        .layer(Extension(state));
+
+    // Send an actual POST request with Origin to trigger CORS response headers
+    let body = chat_request("gpt-4");
+    let req = Request::builder()
+        .method("POST")
+        .uri("/v1/chat/completions")
+        .header("content-type", "application/json")
+        .header("Origin", "http://example.com")
+        .body(Body::from(serde_json::to_vec(&body).unwrap()))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+
+    let headers = resp.headers();
+    let expose = headers
+        .get("access-control-expose-headers")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+
+    assert!(
+        expose.contains("x-llm-usage-input-tokens"),
+        "Missing x-llm-usage-input-tokens in: {}",
+        expose
+    );
+    assert!(
+        expose.contains("x-llm-usage-output-tokens"),
+        "Missing x-llm-usage-output-tokens in: {}",
+        expose
+    );
+    assert!(
+        expose.contains("x-llm-usage-total-tokens"),
+        "Missing x-llm-usage-total-tokens in: {}",
+        expose
+    );
+    assert!(
+        expose.contains("x-llm-cost-micros"),
+        "Missing x-llm-cost-micros in: {}",
+        expose
+    );
+}
