@@ -5,7 +5,7 @@ use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 
 use crate::handlers;
-use crate::middleware::{auth, cache, rate_limit};
+use crate::middleware::{auth, cache, cost_meter, rate_limit};
 use crate::AppState;
 
 /// Build the axum Router with all routes and middleware layers.
@@ -13,7 +13,13 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_headers(Any)
+        .expose_headers([
+            "x-tributary-usage-input-tokens".parse().unwrap(),
+            "x-tributary-usage-output-tokens".parse().unwrap(),
+            "x-tributary-usage-total-tokens".parse().unwrap(),
+            "x-tributary-cost-micros".parse().unwrap(),
+        ]);
 
     axum::Router::new()
         .route("/health", get(handlers::health::health_check))
@@ -31,6 +37,10 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .layer(axum::middleware::from_fn_with_state(state.clone(), cache))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            cost_meter,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             rate_limit,
