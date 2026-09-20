@@ -1,0 +1,8 @@
+apiVersion: v2
+name: gateway
+description: AI Gateway Helm chart
+type: application
+version: 0.1.0
+appVersion: "latest"
+maintainers:
+  - name: Tributary Contributors

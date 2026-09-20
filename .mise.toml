@@ -4,6 +4,10 @@ node = "24"
 pnpm = "12.4"
 "cargo:cargo-nextest" = "0.9"
 "cargo:cargo-llvm-cov" = "0.9"
+k3d = "latest"
+helm = "latest"
+kubectl = "latest"
+k6 = "latest"
 
 [tasks.build]
 description = "Build the workspace (development)"
@@ -84,3 +88,49 @@ run = "graft map"
 [tasks.graft-ask]
 description = "Query Graft graph (usage: mise run graft-ask -- 'how does auth work?')"
 run = "graft ask {{arg(name='query', i=1, required=true)}}"
+
+# --- Observability stack tasks ---
+
+[tasks.obs-up]
+description = "Start local observability stack (OTel, Prometheus, Grafana, Loki, Tempo)"
+run = "docker compose -f docker-compose.observability.yml up -d otel-collector prometheus grafana loki tempo"
+
+[tasks.obs-down]
+description = "Stop local observability stack and remove volumes"
+run = "docker compose -f docker-compose.observability.yml down -v"
+
+[tasks.obs-status]
+description = "Show observability stack service status"
+run = "docker compose -f docker-compose.observability.yml ps"
+
+[tasks.obs-logs]
+description = "Follow observability stack logs"
+run = "docker compose -f docker-compose.observability.yml logs -f"
+
+[tasks.k3d-up]
+description = "Create k3d cluster with gateway + observability stack"
+run = "./scripts/k3d-up.sh"
+
+[tasks.k3d-down]
+description = "Delete k3d cluster"
+run = "./scripts/k3d-down.sh"
+
+[tasks.load-test]
+description = "Run k6 load test (usage: mise run load-test -- constant-rate http://localhost:8080)"
+run = "./scripts/load-test.sh {{arg(name='scenario', i=1, required=true)}} {{arg(name='target', i=2, default='http://localhost:8080')}}"
+
+[tasks.e2e]
+description = "Run E2E tests against the observability stack"
+run = "./tests/e2e/run.sh"
+
+[tasks.e2e-ci]
+description = "Run E2E tests in CI mode (exit 0/1, teardown on failure)"
+run = "./tests/e2e/run.sh --ci"
+
+[tasks.replay]
+description = "Replay customer trace/log dumps (usage: mise run replay -- /path/to/dumps)"
+run = "./scripts/replay-scenario.sh {{arg(name='dir', i=1, required=true)}}"
+
+[tasks.replay-dry]
+description = "Dry-run replay: validate dump files without ingesting"
+run = "./scripts/replay-scenario.sh {{arg(name='dir', i=1, required=true)}} --dry-run"

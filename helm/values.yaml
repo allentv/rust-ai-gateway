@@ -1,0 +1,64 @@
+# Default values for the AI Gateway Helm chart
+
+gateway:
+  image:
+    repository: ghcr.io/tributary-gateway/gateway
+    tag: "latest"
+    pullPolicy: IfNotPresent
+
+  replicas: 2
+
+  # Provider API keys — set via values or existingSecret
+  secrets:
+    providerApiKeys: {}
+    # Example:
+    #   OPENAI_API_KEY: "sk-..."
+    #   ANTHROPIC_API_KEY: "sk-ant-..."
+
+  # Name of an existing Secret containing provider API keys
+  existingSecret: ""
+
+  config:
+    # Inline gateway config (YAML string). If empty, uses the built-in default.
+    raw: ""
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  ports:
+    http: 8080
+
+  probes:
+    liveness:
+      path: /health
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+    readiness:
+      path: /ready
+      initialDelaySeconds: 5
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 3
+
+  # Extra environment variables
+  env: []
+
+hpa:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+ingress:
+  enabled: false
+  gatewayClassControllerName: ""
+  hostname: ""
+  port: 80

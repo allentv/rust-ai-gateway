@@ -1,0 +1,11 @@
+{{- if .Values.gateway.config.raw }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gateway.fullname" . }}-config
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+data:
+  custom.yaml: |
+    {{- .Values.gateway.config.raw | nindent 4 }}
+{{- end }}

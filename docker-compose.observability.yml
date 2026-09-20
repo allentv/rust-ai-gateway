@@ -1,0 +1,156 @@
+# Local observability stack
+# Usage: docker compose -f docker-compose.observability.yml up -d
+#        docker compose -f docker-compose.observability.yml down
+#
+# Stack: OTel Collector, Prometheus, Grafana, Loki, Tempo
+# Gateway runs on host or in compose; OTLP points at otel-collector:4317
+#
+# With load testing profile:
+#   docker compose -f docker-compose.observability.yml --profile load up -d
+
+services:
+  # --- Observability backends ---
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.112.0
+    container_name: otel-collector
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./config/observability/otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+      - "8889:8889"   # Prometheus exporter
+      - "13133:13133" # Health check extension
+    # No health check — distroless image has no shell/wget/curl
+    # Health check extension available at :13133 for manual verification
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--web.enable-remote-write-receiver"
+    volumes:
+      - ./config/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9091:9090"
+    depends_on:
+      - otel-collector
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.2
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+    volumes:
+      - ./config/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards/gateway.json:/var/lib/grafana/dashboards/gateway.json:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.2.0
+    container_name: loki
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    volumes:
+      - ./config/observability/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "3100:3100"
+    # No health check — Loki 3.x distroless image
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: tempo
+    command: ["-config.file=/etc/tempo/tempo-config.yaml"]
+    volumes:
+      - ./config/observability/tempo-config.yaml:/etc/tempo/tempo-config.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "3200:3200"   # HTTP API
+      - "4320:4317"   # OTLP gRPC (gateway/collector forwards traces here)
+    # No health check — distroless image has no shell/wget/curl
+    restart: unless-stopped
+
+  # --- Application services ---
+
+  mock-provider:
+    build:
+      context: .
+      dockerfile: crates/mock-provider/Dockerfile
+    container_name: mock-provider
+    environment:
+      - MOCK_TOKEN_DELAY_US=${MOCK_TOKEN_DELAY_US:-50}
+      - MOCK_FAILURE_RATE=${MOCK_FAILURE_RATE:-0.0}
+      - MOCK_PORT=8081
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  gateway:
+    build: .
+    container_name: gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - RUST_LOG=info,gateway_api=debug,gateway_core=debug
+    volumes:
+      - ./config/observability/gateway-observability.yaml:/app/config/gateway-observability.yaml:ro
+    command: ["--config", "/app/config/gateway-observability.yaml"]
+    depends_on:
+      - mock-provider
+      - otel-collector
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # --- Load testing (opt-in profile) ---
+
+  k6:
+    image: grafana/k6:0.54.0
+    container_name: k6
+    profiles: ["load"]
+    volumes:
+      - ./tests/load:/scripts
+    entrypoint: ["k6"]
+    depends_on:
+      - gateway
+      - prometheus
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  tempo-data:

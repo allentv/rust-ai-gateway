@@ -1,0 +1,28 @@
+# Prometheus configuration for local observability stack
+# Scrapes the OTel Collector's Prometheus exporter endpoint
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # OTel Collector Prometheus exporter (metrics from gateway)
+  - job_name: "otel-collector"
+    static_configs:
+      - targets: ["otel-collector:8889"]
+        labels:
+          source: "otel-collector"
+
+  # Gateway /metrics endpoint (if exposed directly)
+  - job_name: "gateway"
+    static_configs:
+      - targets: ["gateway:8080"]
+        labels:
+          source: "gateway"
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  # Prometheus self-monitoring
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

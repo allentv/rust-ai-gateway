@@ -1,0 +1,42 @@
+# Gateway config for the observability stack
+# Routes to mock-provider, exports OTLP to the OTel Collector
+
+server:
+  host: "0.0.0.0"
+  port: 8080
+  workers: 4
+
+providers:
+  mock-openai:
+    api_key: "bench-key"
+    base_url: "http://mock-provider:8081"
+    models:
+      - gpt-4
+      - gpt-4o
+      - gpt-4o-mini
+      - gpt-3.5-turbo
+    rate_limit:
+      requests_per_minute: 100000
+      tokens_per_minute: 10000000
+
+routing:
+  default_provider: "mock-openai"
+  fallback_providers: []
+
+cache:
+  enabled: false
+
+telemetry:
+  enabled: true
+  service_name: "ai-gateway"
+  otlp_endpoint: "http://otel-collector:4317"
+
+metering:
+  enabled: false
+
+auth:
+  api_keys: []
+  required: false
+
+storage:
+  backend: "sqlite"
