@@ -8,6 +8,7 @@ pub mod handlers;
 pub mod middleware;
 pub mod router;
 pub mod startup;
+pub mod ui;
 
 /// Shared application state for the gateway API
 pub struct AppState {
@@ -27,4 +28,8 @@ pub struct AppState {
     pub readiness_targets: Vec<(String, String, String)>,
     /// Storage/persistence backend
     pub storage: Option<Arc<dyn StorageBackend>>,
+    /// Dynamic auth manager (config + SQLite keys)
+    pub auth_manager: Option<Arc<gateway_core::auth::AuthManager>>,
+    /// JWT session token manager
+    pub jwt: Option<Arc<gateway_core::auth::jwt::JwtManager>>,
 }

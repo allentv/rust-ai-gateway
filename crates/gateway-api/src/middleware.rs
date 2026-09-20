@@ -12,31 +12,56 @@ use gateway_core::types::ChatRequest;
 
 use crate::AppState;
 
-/// Require a valid API key for all routes except liveness/readiness probes.
+/// Require a valid API key for all routes except liveness/readiness probes,
+/// login endpoint, and static UI files.
 pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
-    // Liveness/readiness probes must not require API keys.
-    if path == "/health" || path == "/ready" {
+    // Public routes: liveness/readiness, login, UI static files
+    if path == "/health" || path == "/ready" || path == "/v1/auth/login" || path == "/ui" || path.starts_with("/ui/") {
         return next.run(request).await;
     }
-    let key = request
+    let auth_header = request
         .headers()
         .get(AUTHORIZATION)
         .and_then(|h| h.to_str().ok());
-    match state.auth.validate_api_key(key) {
-        Ok(validated_key) => {
-            let mut request = request;
-            if let Some(k) = validated_key {
-                request.extensions_mut().insert(ValidatedApiKey(k));
+
+    // Use AuthManager if available (supports both config and dynamic keys)
+    if let Some(ref am) = state.auth_manager {
+        match am.validate_api_key(auth_header) {
+            Ok(validated) => {
+                let mut request = request;
+                if let Some(info) = validated {
+                    request
+                        .extensions_mut()
+                        .insert(ValidatedApiKey(info.prefix));
+                }
+                next.run(request).await
             }
-            next.run(request).await
+            Err(err) => {
+                tracing::warn!("Auth failed: {}", err);
+                let body = Json(serde_json::json!({
+                    "error": { "type": "authentication_error", "message": err.to_string() }
+                }));
+                (err.status_code(), body).into_response()
+            }
         }
-        Err(err) => {
-            tracing::warn!("{}", err.log_message());
-            let body = Json(serde_json::json!({
-                "error": { "type": err.error_type(), "message": err.to_string() }
-            }));
-            (err.status_code(), body).into_response()
+    } else {
+        // Fallback to legacy AuthValidator
+        match state.auth.validate_api_key(auth_header) {
+            Ok(validated_key) => {
+                let mut request = request;
+                if let Some(k) = validated_key {
+                    request.extensions_mut().insert(ValidatedApiKey(k));
+                }
+                next.run(request).await
+            }
+            Err(err) => {
+                tracing::warn!("{}", err.log_message());
+                let body = Json(serde_json::json!({
+                    "error": { "type": err.error_type(), "message": err.to_string() }
+                }));
+                (err.status_code(), body).into_response()
+            }
         }
     }
 }

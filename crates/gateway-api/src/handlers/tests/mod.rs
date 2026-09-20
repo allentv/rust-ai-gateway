@@ -61,6 +61,8 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
             .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
             .collect(),
         storage: None,
+        auth_manager: None,
+        jwt: None,
     })
 }
 
@@ -81,6 +83,8 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
         readiness_targets: vec![],
         storage: None,
+        auth_manager: None,
+        jwt: None,
     })
 }
 
@@ -101,6 +105,8 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
         readiness_targets: targets,
         storage: None,
+        auth_manager: None,
+        jwt: None,
     })
 }
 

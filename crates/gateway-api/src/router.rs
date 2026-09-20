@@ -7,6 +7,7 @@ use tower_http::trace::TraceLayer;
 use crate::AppState;
 use crate::handlers;
 use crate::middleware::{auth, cache, cost_meter, rate_limit};
+use crate::ui;
 
 /// Build the axum Router with all routes and middleware layers.
 pub fn build_router(state: Arc<AppState>) -> axum::Router {
@@ -34,6 +35,25 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             "/v1/cache",
             axum::routing::delete(handlers::cache::cache_clear),
         )
+        // User management
+        .route(
+            "/v1/users",
+            get(handlers::users::list_users).post(handlers::users::create_user),
+        )
+        // Authentication
+        .route("/v1/auth/login", post(handlers::auth::login))
+        // API key management
+        .route(
+            "/v1/keys",
+            get(handlers::keys::list_keys).post(handlers::keys::create_key),
+        )
+        .route(
+            "/v1/keys/:id",
+            axum::routing::delete(handlers::keys::revoke_key),
+        )
+        // Playground UI
+        .route("/ui", get(ui::serve_ui))
+        .route("/ui/*path", get(ui::serve_ui_path))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .layer(axum::middleware::from_fn_with_state(state.clone(), cache))

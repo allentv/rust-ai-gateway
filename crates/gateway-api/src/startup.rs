@@ -35,6 +35,33 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         }
     };
 
+    // Create AuthManager for dual key loading (config + SQLite)
+    let auth_manager = Arc::new(gateway_core::auth::AuthManager::new(
+        config.auth.api_keys.clone(),
+        config.auth.required,
+    ));
+
+    // Create JWT manager
+    let jwt_secret =
+        std::env::var("GATEWAY_JWT_SECRET").unwrap_or_else(|_| "gateway-jwt-secret-change-in-production".to_string());
+    let jwt = Arc::new(gateway_core::auth::jwt::JwtManager::new(
+        jwt_secret.as_bytes(),
+        24,
+    ));
+
+    // Load dynamic keys from database and start refresh task
+    if let Some(backend) = &storage {
+        let pool = backend.pool().as_pool();
+        if let Err(e) = auth_manager.load_dynamic_keys(pool).await {
+            tracing::warn!("Failed to load dynamic API keys: {}", e);
+        }
+        let am = auth_manager.clone();
+        let pool = pool.clone();
+        tokio::spawn(async move {
+            am.start_refresh_task(pool).await;
+        });
+    }
+
     Ok(Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -51,5 +78,7 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         cost_meter: Arc::new(CostMeter::new(&config.metering)),
         readiness_targets,
         storage,
+        auth_manager: Some(auth_manager),
+        jwt: Some(jwt),
     }))
 }
