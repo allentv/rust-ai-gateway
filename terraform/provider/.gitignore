@@ -1,0 +1,14 @@
+# Terraform provider binary
+terraform-provider-rust_ai_gateway
+
+# Terraform state files
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
