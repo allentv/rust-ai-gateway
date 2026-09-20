@@ -1,18 +1,18 @@
 terraform {
   required_providers {
-    rust_ai_gateway = {
+    rust-ai-gateway = {
       source  = "tributary-gateway/rust-ai-gateway"
       version = "~> 0.1"
     }
   }
 }
 
-provider "rust_ai_gateway" {
+provider "rust-ai-gateway" {
   config_path = "gateway.yaml"
 }
 
 # Multiple AI providers with different use cases
-resource "rust_ai_gateway_provider" "openai" {
+resource "rust-ai-gateway_provider" "openai" {
   name     = "openai"
   api_key  = var.openai_api_key
   base_url = "https://api.openai.com/v1"
@@ -26,7 +26,7 @@ resource "rust_ai_gateway_provider" "openai" {
   ]
 }
 
-resource "rust_ai_gateway_provider" "anthropic" {
+resource "rust-ai-gateway_provider" "anthropic" {
   name     = "anthropic"
   api_key  = var.anthropic_api_key
   base_url = "https://api.anthropic.com"
@@ -38,7 +38,7 @@ resource "rust_ai_gateway_provider" "anthropic" {
   ]
 }
 
-resource "rust_ai_gateway_provider" "azure" {
+resource "rust-ai-gateway_provider" "azure" {
   name     = "azure-openai"
   api_key  = var.azure_api_key
   base_url = var.azure_endpoint
@@ -50,26 +50,26 @@ resource "rust_ai_gateway_provider" "azure" {
 }
 
 # Routing with fallbacks
-resource "rust_ai_gateway_routing" "production" {
+resource "rust-ai-gateway_routing" "production" {
   default_provider   = "openai"
   fallback_providers = ["anthropic", "azure-openai"]
 }
 
 # Per-provider rate limits
-resource "rust_ai_gateway_rate_limit" "openai" {
+resource "rust-ai-gateway_rate-limit" "openai" {
   provider_name       = "openai"
   requests_per_minute = 60
   tokens_per_minute   = 100000
 }
 
-resource "rust_ai_gateway_rate_limit" "anthropic" {
+resource "rust-ai-gateway_rate-limit" "anthropic" {
   provider_name       = "anthropic"
   requests_per_minute = 40
   tokens_per_minute   = 80000
 }
 
 # Redis cache for production
-resource "rust_ai_gateway_cache" "production" {
+resource "rust-ai-gateway_cache" "production" {
   enabled     = true
   backend     = "redis"
   ttl_seconds = 7200
@@ -79,7 +79,7 @@ resource "rust_ai_gateway_cache" "production" {
 }
 
 # Telemetry with OTLP
-resource "rust_ai_gateway_telemetry" "production" {
+resource "rust-ai-gateway_telemetry" "production" {
   enabled      = true
   service_name = "ai-gateway-production"
 }

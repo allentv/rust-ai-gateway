@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -13,7 +14,7 @@ var testAccProviders map[string]*schema.Provider
 
 func init() {
 	testAccProviders = map[string]*schema.Provider{
-		"rust_ai_gateway": Provider(),
+		"rust-ai-gateway": Provider(),
 	}
 }
 
@@ -29,16 +30,16 @@ func TestAccGatewayConfig_basic(t *testing.T) {
 			{
 				Config: testAccGatewayConfigConfig(configPath, 8080, 4),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("rust_ai_gateway_config.main", "host", "0.0.0.0"),
-					resource.TestCheckResourceAttr("rust_ai_gateway_config.main", "port", "8080"),
-					resource.TestCheckResourceAttr("rust_ai_gateway_config.main", "workers", "4"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_config.main", "host", "0.0.0.0"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_config.main", "port", "8080"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_config.main", "workers", "4"),
 				),
 			},
 			{
 				Config: testAccGatewayConfigConfig(configPath, 9090, 8),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("rust_ai_gateway_config.main", "port", "9090"),
-					resource.TestCheckResourceAttr("rust_ai_gateway_config.main", "workers", "8"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_config.main", "port", "9090"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_config.main", "workers", "8"),
 				),
 			},
 		},
@@ -57,15 +58,15 @@ func TestAccProvider_basic(t *testing.T) {
 			{
 				Config: testAccProviderConfig(configPath, "test-key-123"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("rust_ai_gateway_provider.test", "name", "openai"),
-					resource.TestCheckResourceAttr("rust_ai_gateway_provider.test", "base_url", "https://api.openai.com/v1"),
-					resource.TestCheckResourceAttr("rust_ai_gateway_provider.test", "models.#", "2"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_provider.test", "name", "openai"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_provider.test", "base_url", "https://api.openai.com/v1"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_provider.test", "models.#", "2"),
 				),
 			},
 			{
 				Config: testAccProviderConfig(configPath, "new-key-456"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("rust_ai_gateway_provider.test", "api_key", "new-key-456"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_provider.test", "api_key", "new-key-456"),
 				),
 			},
 		},
@@ -84,8 +85,8 @@ func TestAccRouting_basic(t *testing.T) {
 			{
 				Config: testAccRoutingConfig(configPath, "openai"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("rust_ai_gateway_routing.main", "default_provider", "openai"),
-					resource.TestCheckResourceAttr("rust_ai_gateway_routing.main", "fallback_providers.#", "1"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_routing.main", "default_provider", "openai"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_routing.main", "fallback_providers.#", "1"),
 				),
 			},
 		},
@@ -104,15 +105,15 @@ func TestAccCache_basic(t *testing.T) {
 			{
 				Config: testAccCacheConfig(configPath, true, "memory"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("rust_ai_gateway_cache.main", "enabled", "true"),
-					resource.TestCheckResourceAttr("rust_ai_gateway_cache.main", "backend", "memory"),
-					resource.TestCheckResourceAttr("rust_ai_gateway_cache.main", "ttl_seconds", "3600"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_cache.main", "enabled", "true"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_cache.main", "backend", "memory"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_cache.main", "ttl_seconds", "3600"),
 				),
 			},
 			{
 				Config: testAccCacheConfig(configPath, false, "memory"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("rust_ai_gateway_cache.main", "enabled", "false"),
+					resource.TestCheckResourceAttr("rust-ai-gateway_cache.main", "enabled", "false"),
 				),
 			},
 		},
@@ -130,9 +131,9 @@ func TestAccDataSource_basic(t *testing.T) {
 			{
 				Config: testAccDataSourceConfig(configPath),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("data.rust_ai_gateway_config.current", "host", "0.0.0.0"),
-					resource.TestCheckResourceAttr("data.rust_ai_gateway_config.current", "port", "8080"),
-					resource.TestCheckResourceAttr("data.rust_ai_gateway_config.current", "cache_enabled", "true"),
+					resource.TestCheckResourceAttr("data.rust-ai-gateway_config.current", "host", "0.0.0.0"),
+					resource.TestCheckResourceAttr("data.rust-ai-gateway_config.current", "port", "8080"),
+					resource.TestCheckResourceAttr("data.rust-ai-gateway_config.current", "default_provider", "openai"),
 				),
 			},
 		},
@@ -183,11 +184,7 @@ func testAccCacheDestroy(configPath string) func(s *terraform.State) error {
 
 func testAccGatewayConfigConfig(configPath string, port, workers int) string {
 	return `
-provider "rust_ai_gateway" {
-  config_path = "` + configPath + `"
-}
-
-resource "rust_ai_gateway_config" "main" {
+resource "rust-ai-gateway_config" "main" {
   host    = "0.0.0.0"
   port    = ` + itoa(port) + `
   workers = ` + itoa(workers) + `
@@ -197,11 +194,7 @@ resource "rust_ai_gateway_config" "main" {
 
 func testAccProviderConfig(configPath, apiKey string) string {
 	return `
-provider "rust_ai_gateway" {
-  config_path = "` + configPath + `"
-}
-
-resource "rust_ai_gateway_provider" "test" {
+resource "rust-ai-gateway_provider" "test" {
   name     = "openai"
   api_key  = "` + apiKey + `"
   base_url = "https://api.openai.com/v1"
@@ -212,11 +205,7 @@ resource "rust_ai_gateway_provider" "test" {
 
 func testAccRoutingConfig(configPath, defaultProvider string) string {
 	return `
-provider "rust_ai_gateway" {
-  config_path = "` + configPath + `"
-}
-
-resource "rust_ai_gateway_routing" "main" {
+resource "rust-ai-gateway_routing" "main" {
   default_provider   = "` + defaultProvider + `"
   fallback_providers = ["anthropic"]
 }
@@ -229,11 +218,7 @@ func testAccCacheConfig(configPath string, enabled bool, backend string) string 
 		enabledStr = "true"
 	}
 	return `
-provider "rust_ai_gateway" {
-  config_path = "` + configPath + `"
-}
-
-resource "rust_ai_gateway_cache" "main" {
+resource "rust-ai-gateway_cache" "main" {
   enabled     = ` + enabledStr + `
   backend     = "` + backend + `"
   ttl_seconds = 3600
@@ -244,20 +229,30 @@ resource "rust_ai_gateway_cache" "main" {
 
 func testAccDataSourceConfig(configPath string) string {
 	return `
-provider "rust_ai_gateway" {
-  config_path = "` + configPath + `"
-}
-
-resource "rust_ai_gateway_config" "main" {
+resource "rust-ai-gateway_config" "main" {
   host    = "0.0.0.0"
   port    = 8080
   workers = 4
 }
 
-data "rust_ai_gateway_config" "current" {}
+resource "rust-ai-gateway_provider" "openai" {
+  name     = "openai"
+  api_key  = "test-key"
+  base_url = "https://api.openai.com/v1"
+  models   = ["gpt-4o"]
+}
+
+resource "rust-ai-gateway_cache" "main" {
+  enabled     = true
+  backend     = "memory"
+  ttl_seconds = 3600
+  max_size    = 10000
+}
+
+data "rust-ai-gateway_config" "current" {}
 `
 }
 
 func itoa(i int) string {
-	return string(rune('0' + i))
+	return strconv.Itoa(i)
 }

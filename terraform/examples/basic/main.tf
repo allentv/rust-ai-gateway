@@ -1,25 +1,25 @@
 terraform {
   required_providers {
-    rust_ai_gateway = {
+    rust-ai-gateway = {
       source  = "tributary-gateway/rust-ai-gateway"
       version = "~> 0.1"
     }
   }
 }
 
-provider "rust_ai_gateway" {
+provider "rust-ai-gateway" {
   config_path = "gateway.yaml"
 }
 
 # Core server configuration
-resource "rust_ai_gateway_config" "main" {
+resource "rust-ai-gateway_config" "main" {
   host    = "0.0.0.0"
   port    = 8080
   workers = 4
 }
 
 # Add OpenAI provider
-resource "rust_ai_gateway_provider" "openai" {
+resource "rust-ai-gateway_provider" "openai" {
   name     = "openai"
   api_key  = var.openai_api_key
   base_url = "https://api.openai.com/v1"
@@ -32,7 +32,7 @@ resource "rust_ai_gateway_provider" "openai" {
 }
 
 # Add Anthropic provider
-resource "rust_ai_gateway_provider" "anthropic" {
+resource "rust-ai-gateway_provider" "anthropic" {
   name     = "anthropic"
   api_key  = var.anthropic_api_key
   base_url = "https://api.anthropic.com"
@@ -45,13 +45,13 @@ resource "rust_ai_gateway_provider" "anthropic" {
 }
 
 # Configure routing
-resource "rust_ai_gateway_routing" "main" {
+resource "rust-ai-gateway_routing" "main" {
   default_provider   = "openai"
   fallback_providers = ["anthropic"]
 }
 
 # Enable cache
-resource "rust_ai_gateway_cache" "main" {
+resource "rust-ai-gateway_cache" "main" {
   enabled     = true
   backend     = "memory"
   ttl_seconds = 3600
@@ -59,25 +59,25 @@ resource "rust_ai_gateway_cache" "main" {
 }
 
 # Rate limit for OpenAI
-resource "rust_ai_gateway_rate_limit" "openai" {
+resource "rust-ai-gateway_rate-limit" "openai" {
   provider_name       = "openai"
   requests_per_minute = 60
   tokens_per_minute   = 100000
 }
 
 # Telemetry (disabled by default)
-resource "rust_ai_gateway_telemetry" "main" {
+resource "rust-ai-gateway_telemetry" "main" {
   enabled      = false
   service_name = "ai-gateway"
 }
 
 # Data source to read current config
-data "rust_ai_gateway_config" "current" {}
+data "rust-ai-gateway_config" "current" {}
 
 output "gateway_endpoint" {
-  value = "http://${rust_ai_gateway_config.main.host}:${rust_ai_gateway_config.main.port}"
+  value = "http://${rust-ai-gateway_config.main.host}:${rust-ai-gateway_config.main.port}"
 }
 
 output "current_config" {
-  value = data.rust_ai_gateway_config.current
+  value = data.rust-ai-gateway_config.current
 }
