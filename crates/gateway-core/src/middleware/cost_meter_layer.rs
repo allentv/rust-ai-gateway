@@ -1,7 +1,7 @@
 use axum::{
     body::{to_bytes, Body},
     extract::Request,
-    http::{header::CONTENT_TYPE, Method},
+    http::{header::CONTENT_TYPE, HeaderValue, Method},
     response::Response,
 };
 use std::pin::Pin;
@@ -105,7 +105,7 @@ where
                 let req = Request::from_parts(parts, Body::from(body_bytes));
                 let response = service.call(req).await.map_err(axum::Error::new)?;
 
-                let (resp_parts, resp_body) = response.into_parts();
+                let (mut resp_parts, resp_body) = response.into_parts();
                 let resp_bytes = match to_bytes(resp_body, usize::MAX).await {
                     Ok(bytes) => bytes,
                     Err(err) => return Err(err),
@@ -117,6 +117,27 @@ where
                     if meter.is_enabled() {
                         let cost = crate::pricing::estimate_cost_micros(&chat_response.model, &chat_response.usage);
                         meter.record_estimated_cost(cost).await;
+
+                        // Set usage headers on non-streaming responses
+                        resp_parts.headers.insert(
+                            "x-llm-usage-input-tokens",
+                            HeaderValue::from(chat_response.usage.prompt_tokens),
+                        );
+                        resp_parts.headers.insert(
+                            "x-llm-usage-output-tokens",
+                            HeaderValue::from(chat_response.usage.completion_tokens),
+                        );
+                        resp_parts.headers.insert(
+                            "x-llm-usage-total-tokens",
+                            HeaderValue::from(chat_response.usage.total_tokens),
+                        );
+
+                        // Set cost header if CostEstimate metric is enabled
+                        if meter.has_cost_estimate() {
+                            resp_parts
+                                .headers
+                                .insert("x-llm-cost-micros", HeaderValue::from(cost));
+                        }
                     }
                 }
 
