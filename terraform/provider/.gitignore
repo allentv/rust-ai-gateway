@@ -12,3 +12,4 @@ terraform-provider-rust_ai_gateway
 .vscode/
 *.swp
 *.swo
+terraform-provider-tributary
