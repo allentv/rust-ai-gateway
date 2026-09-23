@@ -1,186 +1,26 @@
 //! OpenTelemetry initialization for the gateway.
 //!
-//! This module builds an OTLP/gRPC trace pipeline and an OTLP/gRPC metrics
-//! pipeline from the gateway's [`TelemetryConfig`]. When telemetry is disabled
-//! it returns usable no-op SDK handles so callers never need to branch on the
-//! enabled flag themselves.
+//! Builds OTLP trace and metrics pipelines from [`TelemetryConfig`].
+//! The transport protocol (`grpc` or `http`) and extra headers (bearer tokens,
+//! Grafana Cloud instance auth) are configurable. When telemetry is disabled
+//! it returns usable no-op SDK handles so callers never need to branch on
+//! the enabled flag themselves.
 //!
 //! [`TelemetryConfig`]: gateway_config::schema::TelemetryConfig
 
-use gateway_config::schema::TelemetryConfig;
-use opentelemetry::KeyValue;
-use opentelemetry::metrics::MeterProvider as _;
-use opentelemetry::trace::TracerProvider as _;
-use opentelemetry_otlp::WithExportConfig;
-use opentelemetry_sdk::runtime;
-use opentelemetry_sdk::trace::TracerProvider;
-use opentelemetry_sdk::{Resource, metrics::SdkMeterProvider};
-use opentelemetry_semantic_conventions::resource::SERVICE_NAME;
+mod error;
+mod init;
+pub mod instruments;
 
-/// Instrumentation library name attached to every span and metric.
-///
-/// This is a constant identifier for the gateway's own instrumentation; the
-/// *service* name (from `TelemetryConfig.service_name`) is attached as the
-/// `service.name` resource attribute instead, which is what identifies the
-/// deployed service in a collector and dashboards.
-const INSTRUMENTATION_NAME: &str = "gateway-core";
+pub use error::TelemetryError;
+pub use init::init;
+pub use instruments::GatewayInstruments;
 
 /// The SDK tracer handle returned by [`init`].
 pub type Tracer = opentelemetry_sdk::trace::Tracer;
 
 /// The SDK meter handle returned by [`init`].
 pub type Meter = opentelemetry::metrics::Meter;
-
-// ── Metric names ───────────────────────────────────────────────────────
-
-/// Total requests handled, per provider and status.
-pub const REQUEST_COUNT: &str = "gateway.requests.total";
-/// Total tokens consumed, per provider and token type (input/output).
-pub const TOKEN_TOTAL: &str = "gateway.tokens.total";
-/// Estimated cost in micro-dollars, per provider.
-pub const COST_MICROS: &str = "gateway.cost.micros";
-/// Request duration in milliseconds, per provider.
-pub const REQUEST_DURATION: &str = "gateway.request.duration";
-/// Total errors, per provider and error type.
-pub const ERROR_COUNT: &str = "gateway.errors.total";
-
-// ── Instruments ────────────────────────────────────────────────────────
-
-/// Pre-built OTel instruments created once at startup.
-///
-/// Holding these avoids repeated `meter.u64_counter(…).build()` calls in
-/// hot paths.  When telemetry is disabled the underlying instruments are
-/// no-ops — zero allocation on `record()`.
-pub struct GatewayInstruments {
-    /// `gateway.requests.total` — increment after routing resolves the provider.
-    pub request_count: opentelemetry::metrics::Counter<u64>,
-    /// `gateway.tokens.total` — increment with prompt/completion token counts.
-    pub token_total: opentelemetry::metrics::Counter<u64>,
-    /// `gateway.cost.micros` — increment with estimated micro-dollar cost.
-    pub cost_micros: opentelemetry::metrics::Counter<u64>,
-    /// `gateway.request.duration` — record provider call latency in ms.
-    pub request_duration: opentelemetry::metrics::Histogram<f64>,
-    /// `gateway.errors.total` — increment on provider/auth errors.
-    pub error_count: opentelemetry::metrics::Counter<u64>,
-}
-
-impl GatewayInstruments {
-    /// Build all instruments from the given meter.
-    fn from_meter(meter: &Meter) -> Self {
-        Self {
-            request_count: meter
-                .u64_counter(REQUEST_COUNT)
-                .with_description("Total requests handled")
-                .init(),
-            token_total: meter
-                .u64_counter(TOKEN_TOTAL)
-                .with_description("Total tokens consumed")
-                .init(),
-            cost_micros: meter
-                .u64_counter(COST_MICROS)
-                .with_description("Estimated cost in micro-dollars")
-                .init(),
-            request_duration: meter
-                .f64_histogram(REQUEST_DURATION)
-                .with_description("Request duration in milliseconds")
-                .init(),
-            error_count: meter
-                .u64_counter(ERROR_COUNT)
-                .with_description("Total errors")
-                .init(),
-        }
-    }
-}
-
-/// Default OTLP endpoint used when `TelemetryConfig.endpoint` is `None`.
-const DEFAULT_OTLP_ENDPOINT: &str = "http://localhost:4317";
-
-/// Errors that can occur while initializing telemetry.
-#[derive(Debug, thiserror::Error)]
-pub enum TelemetryError {
-    /// Building the OTLP trace pipeline (exporter, provider) failed.
-    #[error("failed to initialize OTLP trace pipeline: {0}")]
-    Trace(#[from] opentelemetry::trace::TraceError),
-
-    /// Building the OTLP metrics pipeline (exporter, provider) failed.
-    #[error("failed to initialize OTLP metrics pipeline: {0}")]
-    Metrics(#[from] opentelemetry::metrics::MetricsError),
-}
-
-/// Initializes OpenTelemetry from the given configuration.
-///
-/// Returns a connected tracer, meter, and pre-built instruments:
-///
-/// * When `config.enabled` is `false` — the [default] — returns SDK no-op
-///   handles that accept spans/counters without erroring, and never fails.
-/// * When `config.enabled` is `true` — builds an OTLP/gRPC exporter against
-///   `config.endpoint` (falling back to [`DEFAULT_OTLP_ENDPOINT`]), tags all
-///   exported telemetry with `config.service_name` via the `service.name`
-///   resource attribute, installs both providers as the process-wide global
-///   providers, and returns live handles.
-///
-/// [default]: TelemetryConfig::enabled
-pub fn init(config: &TelemetryConfig) -> Result<(Tracer, Meter, GatewayInstruments), TelemetryError> {
-    if !config.enabled {
-        return Ok(noop_handles());
-    }
-
-    let endpoint = config.endpoint.as_deref().unwrap_or(DEFAULT_OTLP_ENDPOINT);
-
-    let resource = Resource::new(vec![KeyValue::new(
-        SERVICE_NAME,
-        config.service_name.clone(),
-    )]);
-
-    let tracer_provider = opentelemetry_otlp::new_pipeline()
-        .tracing()
-        .with_exporter(
-            opentelemetry_otlp::new_exporter()
-                .tonic()
-                .with_endpoint(endpoint),
-        )
-        .with_trace_config(opentelemetry_sdk::trace::Config::default().with_resource(resource.clone()))
-        .install_batch(runtime::Tokio)?;
-
-    let meter_provider = opentelemetry_otlp::new_pipeline()
-        .metrics(runtime::Tokio)
-        .with_exporter(
-            opentelemetry_otlp::new_exporter()
-                .tonic()
-                .with_endpoint(endpoint),
-        )
-        .with_resource(resource)
-        .build()?;
-
-    opentelemetry::global::set_tracer_provider(tracer_provider.clone());
-    opentelemetry::global::set_meter_provider(meter_provider.clone());
-
-    let meter = meter_provider.meter(INSTRUMENTATION_NAME);
-    let instruments = GatewayInstruments::from_meter(&meter);
-
-    Ok((
-        tracer_provider.tracer(INSTRUMENTATION_NAME),
-        meter,
-        instruments,
-    ))
-}
-
-/// Builds provider-free SDK handles for the disabled configuration.
-///
-/// A tracer from a `TracerProvider` with no span processors and a meter from
-/// an `SdkMeterProvider` with no readers accept and silently drop records, so
-/// callers can exercise their full code path regardless of the flag.
-fn noop_handles() -> (Tracer, Meter, GatewayInstruments) {
-    let tracer_provider = TracerProvider::builder().build();
-    let meter_provider = SdkMeterProvider::builder().build();
-    let meter = meter_provider.meter(INSTRUMENTATION_NAME);
-    let instruments = GatewayInstruments::from_meter(&meter);
-    (
-        tracer_provider.tracer(INSTRUMENTATION_NAME),
-        meter,
-        instruments,
-    )
-}
 
 #[cfg(test)]
 mod tests;

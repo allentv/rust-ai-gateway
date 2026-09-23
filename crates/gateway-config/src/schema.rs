@@ -190,6 +190,15 @@ pub struct TelemetryConfig {
     pub endpoint: Option<String>,
     #[serde(default = "default_service_name")]
     pub service_name: String,
+
+    /// OTLP transport protocol: `"grpc"` (default) or `"http"`.
+    #[serde(default = "default_protocol")]
+    pub protocol: String,
+
+    /// Extra headers sent with every OTLP export request.
+    /// Supports `${ENV_VAR}` substitution for sensitive values.
+    #[serde(default)]
+    pub headers: HashMap<String, String>,
 }
 
 impl Default for TelemetryConfig {
@@ -198,8 +207,14 @@ impl Default for TelemetryConfig {
             enabled: false,
             endpoint: None,
             service_name: default_service_name(),
+            protocol: default_protocol(),
+            headers: HashMap::new(),
         }
     }
+}
+
+fn default_protocol() -> String {
+    "grpc".to_string()
 }
 
 fn default_service_name() -> String {

@@ -29,11 +29,15 @@ opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true
 opentelemetry-semantic-conventions.workspace = true
+tonic.workspace = true
 sqlx = { workspace = true, features = ["sqlite", "any", "runtime-tokio"] }
 sha2.workspace = true
 hex.workspace = true
 jsonwebtoken.workspace = true
 utoipa = { workspace = true, optional = true }
+
+[dev-dependencies]
+tracing-subscriber.workspace = true
 
 [features]
 default = ["redis"]
