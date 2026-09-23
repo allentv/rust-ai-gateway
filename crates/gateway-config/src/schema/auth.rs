@@ -85,3 +85,98 @@ impl Default for AuthConfig {
 fn default_auth_required() -> bool {
     false
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── PasswordAuthConfig ─────────────────────────────────────────
+
+    #[test]
+    fn password_auth_config_defaults() {
+        let cfg = PasswordAuthConfig::default();
+        assert_eq!(cfg.session_expiry_hours, 24);
+        assert_eq!(cfg.bcrypt_cost, 12);
+        assert_eq!(cfg.invitation_expiry_days, 7);
+    }
+
+    #[test]
+    fn password_auth_config_serde_roundtrip() {
+        let cfg = PasswordAuthConfig {
+            session_expiry_hours: 48,
+            bcrypt_cost: 8,
+            invitation_expiry_days: 14,
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: PasswordAuthConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.session_expiry_hours, 48);
+        assert_eq!(decoded.bcrypt_cost, 8);
+        assert_eq!(decoded.invitation_expiry_days, 14);
+    }
+
+    // ── SsoConfig ──────────────────────────────────────────────────
+
+    #[test]
+    fn sso_config_defaults() {
+        let json = r#"{}"#;
+        let cfg: SsoConfig = serde_json::from_str(json).unwrap();
+        assert!(!cfg.enabled);
+        assert!(cfg.issuer_url.is_none());
+        assert!(cfg.client_id.is_none());
+    }
+
+    // ── AuthConfig ─────────────────────────────────────────────────
+
+    #[test]
+    fn auth_config_default_values() {
+        let cfg = AuthConfig::default();
+        assert!(cfg.api_keys.is_empty());
+        assert!(!cfg.required);
+        assert!(cfg.rate_limit.is_none());
+        assert!(cfg.password.is_some());
+        assert!(cfg.sso.is_none());
+    }
+
+    #[test]
+    fn auth_config_serde_roundtrip() {
+        let cfg = AuthConfig {
+            api_keys: vec!["sk-test".into()],
+            required: true,
+            rate_limit: Some(RateLimitConfig {
+                requests_per_minute: Some(60),
+                tokens_per_minute: Some(1000),
+            }),
+            password: None,
+            sso: Some(SsoConfig {
+                enabled: true,
+                issuer_url: Some("https://idp.example.com".into()),
+                client_id: Some("my-app".into()),
+            }),
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: AuthConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.api_keys, vec!["sk-test"]);
+        assert!(decoded.required);
+        assert!(decoded.password.is_none());
+        let sso = decoded.sso.unwrap();
+        assert!(sso.enabled);
+        assert_eq!(sso.issuer_url.unwrap(), "https://idp.example.com");
+    }
+
+    #[test]
+    fn auth_config_partial_json_uses_defaults() {
+        let json = r#"{"api_keys": ["key1"]}"#;
+        let cfg: AuthConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.api_keys, vec!["key1"]);
+        assert!(!cfg.required); // default
+        assert!(cfg.password.is_none()); // Option defaults to None with #[serde(default)]
+    }
+
+    #[test]
+    fn auth_config_empty_api_keys_open_mode() {
+        let cfg = AuthConfig::default();
+        // Empty api_keys + required=false = open mode (any key accepted)
+        assert!(cfg.api_keys.is_empty());
+        assert!(!cfg.required);
+    }
+}

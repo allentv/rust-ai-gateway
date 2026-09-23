@@ -262,3 +262,168 @@ fn default_database_path() -> String {
 fn default_storage_max_connections() -> u32 {
     5
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── CacheConfig ────────────────────────────────────────────────
+
+    #[test]
+    fn cache_config_defaults() {
+        let cfg = CacheConfig::default();
+        assert!(cfg.enabled);
+        assert_eq!(cfg.backend, "memory");
+        assert_eq!(cfg.ttl_seconds, 3600);
+        assert_eq!(cfg.max_size, 10_000);
+        assert!(cfg.url.is_none());
+        assert!(cfg.password.is_none());
+        assert_eq!(cfg.database, 0);
+        assert_eq!(cfg.pool_size, 5);
+        assert_eq!(cfg.key_prefix, "chat:");
+    }
+
+    #[test]
+    fn cache_config_serde_roundtrip() {
+        let cfg = CacheConfig {
+            enabled: false,
+            backend: "redis".into(),
+            ttl_seconds: 600,
+            max_size: 50_000,
+            url: Some("redis://localhost:6379".into()),
+            password: None,
+            database: 1,
+            pool_size: 10,
+            key_prefix: "prefix:".into(),
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: CacheConfig = serde_json::from_str(&json).unwrap();
+        assert!(!decoded.enabled);
+        assert_eq!(decoded.backend, "redis");
+        assert_eq!(decoded.ttl_seconds, 600);
+        assert_eq!(decoded.url.unwrap(), "redis://localhost:6379");
+    }
+
+    // ── TelemetryConfig ────────────────────────────────────────────
+
+    #[test]
+    fn telemetry_config_defaults() {
+        let cfg = TelemetryConfig::default();
+        assert!(!cfg.enabled);
+        assert!(cfg.endpoint.is_none());
+        assert_eq!(cfg.service_name, "ai-gateway");
+        assert_eq!(cfg.protocol, "grpc");
+        assert!(cfg.headers.is_empty());
+    }
+
+    #[test]
+    fn telemetry_config_serde_roundtrip() {
+        let cfg = TelemetryConfig {
+            enabled: true,
+            endpoint: Some("https://otel.example.com".into()),
+            service_name: "my-gateway".into(),
+            protocol: "http".into(),
+            headers: HashMap::from([("x-api-key".into(), "secret".into())]),
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: TelemetryConfig = serde_json::from_str(&json).unwrap();
+        assert!(decoded.enabled);
+        assert_eq!(decoded.protocol, "http");
+        assert_eq!(decoded.headers["x-api-key"], "secret");
+    }
+
+    // ── MeteringConfig ─────────────────────────────────────────────
+
+    #[test]
+    fn metering_config_defaults() {
+        let cfg = MeteringConfig::default();
+        assert!(!cfg.enabled);
+        assert!(cfg.metrics.is_empty());
+    }
+
+    #[test]
+    fn metric_type_serde() {
+        let json = r#""request_count""#;
+        let m: MetricType = serde_json::from_str(json).unwrap();
+        assert_eq!(m, MetricType::RequestCount);
+
+        let json = r#""token_usage""#;
+        let m: MetricType = serde_json::from_str(json).unwrap();
+        assert_eq!(m, MetricType::TokenUsage);
+
+        let json = r#""cost_estimate""#;
+        let m: MetricType = serde_json::from_str(json).unwrap();
+        assert_eq!(m, MetricType::CostEstimate);
+    }
+
+    // ── UsageTelemetryConfig ───────────────────────────────────────
+
+    #[test]
+    fn usage_telemetry_config_defaults() {
+        let cfg = UsageTelemetryConfig::default();
+        assert!(cfg.enabled);
+        assert_eq!(cfg.flush_interval_secs, 60);
+        assert_eq!(cfg.retention_days, 90);
+        assert!(cfg.features.is_empty());
+        assert!(!cfg.vendor_endpoint.enabled);
+    }
+
+    #[test]
+    fn usage_telemetry_config_serde_roundtrip() {
+        let cfg = UsageTelemetryConfig {
+            enabled: false,
+            flush_interval_secs: 120,
+            retention_days: 30,
+            features: vec![FeatureTrackingConfig {
+                name: "new-ui".into(),
+                track_usage: true,
+                track_adoption: true,
+            }],
+            vendor_endpoint: VendorEndpointConfig {
+                enabled: true,
+                url: Some("https://telemetry.example.com".into()),
+                api_key: Some("key".into()),
+            },
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: UsageTelemetryConfig = serde_json::from_str(&json).unwrap();
+        assert!(!decoded.enabled);
+        assert_eq!(decoded.flush_interval_secs, 120);
+        assert_eq!(decoded.features[0].name, "new-ui");
+        assert!(decoded.vendor_endpoint.enabled);
+    }
+
+    // ── StorageConfig ──────────────────────────────────────────────
+
+    #[test]
+    fn storage_config_defaults() {
+        let cfg = StorageConfig::default();
+        assert_eq!(cfg.backend, "sqlite");
+        assert!(cfg.database_url.is_none());
+        assert_eq!(cfg.database_path, "gateway.db");
+        assert_eq!(cfg.max_connections, 5);
+    }
+
+    #[test]
+    fn storage_config_serde_roundtrip() {
+        let cfg = StorageConfig {
+            backend: "postgres".into(),
+            database_url: Some("postgresql://localhost/gw".into()),
+            database_path: "unused".into(),
+            max_connections: 20,
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: StorageConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.backend, "postgres");
+        assert_eq!(decoded.max_connections, 20);
+    }
+
+    #[test]
+    fn storage_config_partial_json_uses_defaults() {
+        let json = r#"{"backend": "mysql"}"#;
+        let cfg: StorageConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.backend, "mysql");
+        assert_eq!(cfg.max_connections, 5); // default
+        assert_eq!(cfg.database_path, "gateway.db"); // default
+    }
+}

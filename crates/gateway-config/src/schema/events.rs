@@ -164,3 +164,156 @@ pub struct PluginConfig {
     #[serde(default)]
     pub config: serde_json::Value,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── EventConfig ────────────────────────────────────────────────
+
+    #[test]
+    fn event_config_default_values() {
+        let cfg = EventConfig::default();
+        assert!(!cfg.enabled, "enabled defaults to false");
+        assert_eq!(cfg.capacity, 1024);
+        assert!(cfg.webhooks.is_empty());
+        assert!(cfg.plugins.is_empty());
+        assert_eq!(cfg.sse.path, "/events/stream");
+        assert_eq!(cfg.websocket.path, "/events/ws");
+    }
+
+    #[test]
+    fn event_config_serde_roundtrip() {
+        let cfg = EventConfig {
+            enabled: true,
+            capacity: 512,
+            webhooks: vec![WebhookConfig {
+                name: "test".into(),
+                url: "https://example.com/hook".into(),
+                events: vec!["CacheHit".into()],
+                auth: WebhookAuthConfig::default(),
+                retry: WebhookRetryConfig::default(),
+            }],
+            sse: SseConfig {
+                enabled: true,
+                path: "/sse".into(),
+                rate_limit_per_minute: 50,
+            },
+            websocket: WebSocketConfig {
+                enabled: true,
+                path: "/ws".into(),
+                max_connections: 200,
+            },
+            plugins: vec![PluginConfig {
+                name: "logger".into(),
+                enabled: true,
+                priority: 1,
+                subscribe_to: vec!["CacheHit".into()],
+                config: serde_json::json!({"level": "info"}),
+            }],
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: EventConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.capacity, 512);
+        assert_eq!(decoded.webhooks.len(), 1);
+        assert_eq!(decoded.webhooks[0].name, "test");
+        assert!(decoded.sse.enabled);
+        assert_eq!(decoded.websocket.max_connections, 200);
+        assert_eq!(decoded.plugins[0].name, "logger");
+    }
+
+    #[test]
+    fn event_config_partial_json_uses_defaults() {
+        let json = r#"{"enabled": true}"#;
+        let cfg: EventConfig = serde_json::from_str(json).unwrap();
+        assert!(cfg.enabled);
+        assert_eq!(cfg.capacity, 1024); // default
+        assert!(cfg.webhooks.is_empty()); // default
+    }
+
+    // ── WebhookConfig ──────────────────────────────────────────────
+
+    #[test]
+    fn webhook_auth_config_defaults() {
+        let auth = WebhookAuthConfig::default();
+        // #[derive(Default)] gives "", not serde's "none" default
+        assert!(auth.auth_type.is_empty());
+        assert!(auth.token.is_empty());
+        assert!(auth.secret.is_empty());
+    }
+
+    #[test]
+    fn webhook_auth_config_serde_uses_auth_type_default() {
+        let json = r#"{}"#;
+        let auth: WebhookAuthConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(auth.auth_type, "none"); // serde default fn
+    }
+
+    #[test]
+    fn webhook_retry_config_defaults() {
+        let retry = WebhookRetryConfig::default();
+        assert_eq!(retry.max_attempts, 3);
+        assert_eq!(retry.backoff, "exponential");
+    }
+
+    // ── SseConfig ──────────────────────────────────────────────────
+
+    #[test]
+    fn sse_config_defaults() {
+        let cfg = SseConfig::default();
+        assert!(!cfg.enabled);
+        assert_eq!(cfg.path, "/events/stream");
+        assert_eq!(cfg.rate_limit_per_minute, 100);
+    }
+
+    #[test]
+    fn sse_config_partial_json() {
+        let json = r#"{"enabled": true}"#;
+        let cfg: SseConfig = serde_json::from_str(json).unwrap();
+        assert!(cfg.enabled);
+        assert_eq!(cfg.path, "/events/stream"); // default
+        assert_eq!(cfg.rate_limit_per_minute, 100); // default
+    }
+
+    // ── WebSocketConfig ────────────────────────────────────────────
+
+    #[test]
+    fn websocket_config_defaults() {
+        let cfg = WebSocketConfig::default();
+        assert!(!cfg.enabled);
+        assert_eq!(cfg.path, "/events/ws");
+        assert_eq!(cfg.max_connections, 100);
+    }
+
+    // ── PluginConfig ───────────────────────────────────────────────
+
+    #[test]
+    fn plugin_config_defaults() {
+        let cfg = PluginConfig {
+            name: "test".into(),
+            enabled: true, // not defaulted in struct, but set explicitly
+            priority: 0,   // default
+            subscribe_to: vec![],
+            config: serde_json::Value::Null,
+        };
+        assert_eq!(cfg.priority, 0);
+        assert!(cfg.subscribe_to.is_empty());
+    }
+
+    #[test]
+    fn plugin_config_serde_roundtrip() {
+        let cfg = PluginConfig {
+            name: "audit".into(),
+            enabled: false,
+            priority: 10,
+            subscribe_to: vec!["CacheHit".into(), "RateLimitExceeded".into()],
+            config: serde_json::json!({"endpoint": "https://audit.example.com"}),
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: PluginConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.name, "audit");
+        assert!(!decoded.enabled);
+        assert_eq!(decoded.priority, 10);
+        assert_eq!(decoded.subscribe_to.len(), 2);
+    }
+}
