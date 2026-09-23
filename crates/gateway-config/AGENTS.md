@@ -96,6 +96,23 @@ gateway-config/
   - `test_resolve_env_vars` — Tests env var substitution
   - `test_resolve_env_vars_missing` — Tests missing env var error
 
+## Testing
+
+- Tests use the `tests/` directory pattern — each module with tests has a corresponding `tests/` subdirectory:
+  ```
+  src/
+  ├── mod.rs              # declares `#[cfg(test)] mod tests;`
+  ├── foo.rs              # production code
+  └── tests/              # test subdirectory
+      ├── mod.rs          # test helpers + sub-module declarations
+      ├── foo_tests.rs    # tests for foo.rs
+      └── bar_tests.rs    # tests for bar.rs
+  ```
+  - The parent `mod.rs` declares: `#[cfg(test)] mod tests;`
+  - `tests/mod.rs` contains shared helpers and declares sub-modules
+  - Individual test files follow the pattern `<module_name>_tests.rs`
+  - **MAX 400 lines per test file** — split into multiple files if exceeded
+
 ## What's Missing / Needs Improvement
 
 1. **More tests** — Additional validation tests for edge cases
