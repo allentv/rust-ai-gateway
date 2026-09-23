@@ -34,7 +34,7 @@ moka = { version = "0.12", features = ["future"] }
 fred = { version = "10", default-features = false, features = ["partial-tracing", "i-all"] }
 opentelemetry = { version = "0.26", features = ["trace", "metrics"] }
 opentelemetry_sdk = { version = "0.26", features = ["rt-tokio", "trace", "metrics"] }
-opentelemetry-otlp = { version = "0.26", features = ["trace", "metrics", "grpc-tonic", "http-proto"] }
+opentelemetry-otlp = { version = "0.26", features = ["trace", "metrics", "grpc-tonic", "http-proto", "reqwest-client"] }
 opentelemetry-semantic-conventions = "0.26"
 tonic = "0.12"
 sqlx = { version = "0.8", features = ["runtime-tokio", "any"] }
