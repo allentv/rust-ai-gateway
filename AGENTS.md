@@ -19,8 +19,10 @@ rust-ai-gateway/
 │   │   └── AGENTS.md             # API crate context
 │   ├── gateway-cli/              # CLI tool for configuration and management
 │   │   └── AGENTS.md             # CLI crate context
-│   └── gateway-config/           # Configuration schemas and validation
-│       └── AGENTS.md             # Config crate context
+│   ├── gateway-config/           # Configuration schemas and validation
+│   │   └── AGENTS.md             # Config crate context
+│   └── gateway-events/           # Event bus, plugins, webhooks, subscriptions
+│       └── AGENTS.md             # Events crate context
 ├── docs/
 │   ├── implementation-plan.md    # Detailed implementation plan
 │   └── initial-idea.md           # Initial project idea
@@ -189,6 +191,7 @@ Each crate has its own `AGENTS.md` file that provides detailed context about the
 | `gateway-api` | [crates/gateway-api/AGENTS.md](crates/gateway-api/AGENTS.md) | HTTP API layer: axum handlers, SSE streaming, server entry point |
 | `gateway-cli` | [crates/gateway-cli/AGENTS.md](crates/gateway-cli/AGENTS.md) | CLI tool: config validation, status, cache management |
 | `gateway-config` | [crates/gateway-config/AGENTS.md](crates/gateway-config/AGENTS.md) | Configuration: schemas, validation, YAML/TOML/JSON loading |
+| `gateway-events` | [crates/gateway-events/AGENTS.md](crates/gateway-events/AGENTS.md) | Event bus, filtered subscriptions, plugin system, webhook delivery, subscription store |
 
 ## Provider Implementation Pattern
 
