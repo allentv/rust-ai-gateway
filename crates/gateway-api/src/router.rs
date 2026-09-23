@@ -74,6 +74,20 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             "/v1/keys/:id",
             get(handlers::keys::get_key).delete(handlers::keys::revoke_key),
         )
+        // Event management
+        .route("/events", get(handlers::events::list_event_types))
+        .route(
+            "/events/subscribe",
+            post(handlers::events::create_subscription),
+        )
+        .route(
+            "/events/subscribe/:id",
+            axum::routing::delete(handlers::events::delete_subscription),
+        )
+        .route(
+            "/events/subscriptions",
+            get(handlers::events::list_subscriptions),
+        )
         // Event streaming
         .route("/events/stream", get(handlers::events::sse_stream))
         .route("/events/ws", get(handlers::events::ws_stream))

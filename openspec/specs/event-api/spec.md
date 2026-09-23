@@ -12,17 +12,18 @@ Provide an external event delivery surface — webhook, Server-Sent Events, and 
 | Filtered subscriptions (per-EventType) | Done |
 | Plugin trait + PluginManager lifecycle | Done |
 | Webhook delivery (WebhookDeliverer) | Done |
+| Subscription store (in-memory CRUD) | Done |
 | SSE endpoint (`GET /events/stream`) | Done |
 | WebSocket endpoint (`GET /events/ws`) | Done |
+| `GET /events` — list event types | Done |
+| `POST /events/subscribe` — create webhook | Done |
+| `DELETE /events/subscribe/:id` — remove webhook | Done |
+| `GET /events/subscriptions` — list webhooks | Done |
 | Event config schema (`EventConfig`) | Done |
 | Request ID sharing across middleware | Done |
 | Middleware event publishing | Done |
-| Auth on SSE/WS endpoints | **TODO** |
-| Rate limiting on SSE/WS connections | **TODO** |
-| `GET /events` — list event types | **TODO** |
-| `POST /events/subscribe` — create webhook | **TODO** |
-| `DELETE /events/subscribe/{id}` — remove webhook | **TODO** |
-| `GET /events/subscriptions` — list webhooks | **TODO** |
+| Auth on SSE/WS/management endpoints | Done (via `auth` middleware layer) |
+| Rate limiting on SSE/WS/management endpoints | Done (via `rate_limit` middleware layer) |
 
 ## Requirements
 
@@ -83,12 +84,12 @@ event_api:
 #### Scenario: External authentication
 - **WHEN** an external consumer connects without valid credentials
 - **THEN** the connection is rejected with 401 Unauthorized
-- **Status:** TODO — SSE/WS endpoints currently unauthenticated
+- **Status:** Done (all event routes pass through `auth` middleware layer)
 
 #### Scenario: External rate limiting
 - **WHEN** an external consumer exceeds rate limit
 - **THEN** the connection is throttled or rejected with 429 Too Many Requests
-- **Status:** TODO — no rate limiting on SSE/WS connections yet
+- **Status:** Done (all event routes pass through `rate_limit` middleware layer)
 
 ### Requirement: Event API endpoints
 - The gateway MUST expose the following REST API endpoints for event management:
@@ -102,17 +103,17 @@ event_api:
 #### Scenario: List event types
 - **WHEN** a consumer calls `GET /events`
 - **THEN** it returns list of available event types with descriptions
-- **Status:** TODO
+- **Status:** Done
 
 #### Scenario: Subscribe to events
 - **WHEN** a consumer calls `POST /events/subscribe` with webhook URL and events
 - **THEN** a subscription is created and events are delivered to the URL
-- **Status:** TODO
+- **Status:** Done (in-memory `SubscriptionStore` with CRUD operations)
 
 #### Scenario: Unsubscribe from events
 - **WHEN** a consumer calls `DELETE /events/subscribe/{id}`
 - **THEN** the subscription is removed and events stop being delivered
-- **Status:** TODO
+- **Status:** Done
 
 ### Requirement: Internal event bus
 - The gateway MUST provide an in-process event bus for internal event delivery.

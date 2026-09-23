@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gateway_config::schema::GatewayConfig;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
-use gateway_events::{EventBus, PluginManager};
+use gateway_events::{EventBus, PluginManager, SubscriptionStore};
 
 use crate::AppState;
 
@@ -140,6 +140,9 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
     // Initialize plugin manager
     let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
 
+    // Initialize subscription store
+    let subscription_store = Arc::new(SubscriptionStore::new());
+
     Ok(Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -165,6 +168,7 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         )),
         event_bus,
         plugin_manager,
+        subscription_store,
         password_auth_disabled,
         config: config.clone(),
     }))

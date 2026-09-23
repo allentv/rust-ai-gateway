@@ -1,7 +1,9 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use axum::extract::{Extension, Query};
+use axum::Json;
+use axum::extract::{Extension, Path, Query};
+use axum::http::StatusCode;
 use axum::response::Response;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use futures::Stream;
@@ -9,6 +11,7 @@ use serde::Deserialize;
 use tokio::sync::broadcast;
 
 use crate::AppState;
+use gateway_events::subscription::CreateSubscriptionRequest;
 use gateway_events::types::EventType;
 
 /// Query parameters for the SSE stream endpoint.
@@ -89,6 +92,76 @@ impl Stream for EventStream {
         }
     }
 }
+
+// ── REST Management Endpoints ────────────────────────────────────────────
+
+/// GET /events — List available event types with descriptions.
+pub(crate) async fn list_event_types() -> Json<serde_json::Value> {
+    let types = serde_json::json!([
+        { "name": "RequestReceived", "description": "A request was received by the gateway" },
+        { "name": "RequestForwarded", "description": "A request was forwarded to a provider" },
+        { "name": "ResponseReceived", "description": "A response was received from a provider" },
+        { "name": "ResponseSent", "description": "A response was sent to the client" },
+        { "name": "ErrorOccurred", "description": "An error occurred during request processing" },
+        { "name": "ProviderAdded", "description": "A new provider was added to the gateway" },
+        { "name": "ProviderRemoved", "description": "A provider was removed from the gateway" },
+        { "name": "ProviderHealthChanged", "description": "A provider's health status changed" },
+        { "name": "ConfigReloaded", "description": "Gateway configuration was reloaded" },
+        { "name": "CacheHit", "description": "A cached response was served" },
+        { "name": "CacheMiss", "description": "No cached response was available" },
+        { "name": "RateLimitExceeded", "description": "A rate limit was exceeded" },
+    ]);
+    Json(types)
+}
+
+/// POST /events/subscribe — Create a webhook subscription.
+pub(crate) async fn create_subscription(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(req): Json<CreateSubscriptionRequest>,
+) -> Result<(StatusCode, Json<serde_json::Value>), (StatusCode, Json<serde_json::Value>)> {
+    if req.name.is_empty() || req.url.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": { "message": "name and url are required" } })),
+        ));
+    }
+
+    let sub = state.subscription_store.create(req).await;
+
+    tracing::info!(subscription_id = %sub.id, name = %sub.name, "webhook subscription created");
+
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::to_value(&sub).expect("subscription is serializable")),
+    ))
+}
+
+/// GET /events/subscriptions — List all active webhook subscriptions.
+pub(crate) async fn list_subscriptions(Extension(state): Extension<Arc<AppState>>) -> Json<serde_json::Value> {
+    let subs = state.subscription_store.list().await;
+    Json(serde_json::json!({
+        "subscriptions": subs,
+        "count": subs.len(),
+    }))
+}
+
+/// DELETE /events/subscribe/:id — Remove a webhook subscription.
+pub(crate) async fn delete_subscription(
+    Extension(state): Extension<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    if state.subscription_store.delete(&id).await {
+        tracing::info!(subscription_id = %id, "webhook subscription deleted");
+        Ok(Json(serde_json::json!({ "deleted": true })))
+    } else {
+        Err((
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": { "message": "subscription not found" } })),
+        ))
+    }
+}
+
+// ── SSE / WebSocket Streaming ────────────────────────────────────────────
 
 /// GET /events/stream — Server-Sent Events endpoint.
 ///

@@ -75,6 +75,7 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
         plugin_manager: Arc::new(gateway_events::PluginManager::new(
             gateway_events::EventBus::new(256),
         )),
+        subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
         password_auth_disabled: false,
         config: config.clone(),
     })
@@ -109,6 +110,7 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
         plugin_manager: Arc::new(gateway_events::PluginManager::new(
             gateway_events::EventBus::new(256),
         )),
+        subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
         password_auth_disabled: false,
         config: config.clone(),
     })
@@ -143,6 +145,7 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
         plugin_manager: Arc::new(gateway_events::PluginManager::new(
             gateway_events::EventBus::new(256),
         )),
+        subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
         password_auth_disabled: false,
         config: config.clone(),
     })
