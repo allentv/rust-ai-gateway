@@ -69,6 +69,8 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
         )),
+        password_auth_disabled: false,
+        config: config.clone(),
     })
 }
 
@@ -96,6 +98,8 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
         )),
+        password_auth_disabled: false,
+        config: config.clone(),
     })
 }
 
@@ -123,6 +127,8 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
         )),
+        password_auth_disabled: false,
+        config: config.clone(),
     })
 }
 

@@ -1,6 +1,7 @@
 use sqlx::sqlite::SqlitePoolOptions;
 
-use super::models::{ApiKey, User};
+use super::models::ApiKey;
+use crate::user_store::UserStore;
 
 async fn test_pool() -> sqlx::sqlite::SqlitePool {
     let pool = SqlitePoolOptions::new()
@@ -9,7 +10,6 @@ async fn test_pool() -> sqlx::sqlite::SqlitePool {
         .await
         .expect("failed to create in-memory pool");
 
-    // Run migrations
     sqlx::query(CREATE_USERS_SQL)
         .execute(&pool)
         .await
@@ -24,12 +24,17 @@ async fn test_pool() -> sqlx::sqlite::SqlitePool {
 const CREATE_USERS_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
-    username TEXT UNIQUE NOT NULL,
-    email TEXT UNIQUE NOT NULL,
-    password_hash TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT,
+    display_name TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'member',
+    auth_method TEXT NOT NULL,
+    sso_subject TEXT,
+    sso_idp TEXT,
+    team_ids TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
-    last_login_at TEXT
+    updated_at TEXT NOT NULL,
+    deactivated_at TEXT
 );
 "#;
 
@@ -52,59 +57,71 @@ CREATE TABLE IF NOT EXISTS api_keys (
 #[tokio::test]
 async fn test_create_and_get_user() {
     let pool = test_pool().await;
-    let user = User::create(&pool, "alice", "alice@example.com", "hash123", "admin")
-        .await
-        .expect("create failed");
+    let user = UserStore::create_user(
+        &pool,
+        "alice@example.com",
+        Some("hash123"),
+        "Alice",
+        "admin",
+        "password",
+    )
+    .await
+    .expect("create failed");
 
-    assert_eq!(user.username, "alice");
     assert_eq!(user.email, "alice@example.com");
+    assert_eq!(user.display_name, "Alice");
     assert_eq!(user.role, "admin");
-    assert!(user.last_login_at.is_none());
+    assert!(user.sso_subject.is_none());
 
-    let fetched = User::get_by_id(&pool, &user.id)
+    let fetched = UserStore::get_user(&pool, &user.id)
         .await
         .expect("get_by_id failed")
         .expect("user not found");
     assert_eq!(fetched.id, user.id);
-    assert_eq!(fetched.username, "alice");
-}
-
-#[tokio::test]
-async fn test_duplicate_username_fails() {
-    let pool = test_pool().await;
-    User::create(&pool, "bob", "bob@example.com", "hash", "member")
-        .await
-        .expect("first create failed");
-
-    let result = User::create(&pool, "bob", "other@example.com", "hash2", "member").await;
-    assert!(result.is_err());
+    assert_eq!(fetched.email, "alice@example.com");
 }
 
 #[tokio::test]
 async fn test_duplicate_email_fails() {
     let pool = test_pool().await;
-    User::create(&pool, "carol", "carol@example.com", "hash", "member")
-        .await
-        .expect("first create failed");
+    UserStore::create_user(
+        &pool,
+        "carol@example.com",
+        Some("hash"),
+        "Carol",
+        "member",
+        "password",
+    )
+    .await
+    .expect("first create failed");
 
-    let result = User::create(&pool, "carol2", "carol@example.com", "hash2", "member").await;
+    let result = UserStore::create_user(
+        &pool,
+        "carol@example.com",
+        Some("hash2"),
+        "Carol2",
+        "member",
+        "password",
+    )
+    .await;
     assert!(result.is_err());
 }
 
 #[tokio::test]
-async fn test_get_by_username_and_email() {
+async fn test_get_by_email() {
     let pool = test_pool().await;
-    let user = User::create(&pool, "dave", "dave@example.com", "hash", "member")
-        .await
-        .expect("create failed");
+    let user = UserStore::create_user(
+        &pool,
+        "dave@example.com",
+        Some("hash"),
+        "Dave",
+        "member",
+        "password",
+    )
+    .await
+    .expect("create failed");
 
-    let by_username = User::get_by_username(&pool, "dave")
-        .await
-        .expect("query failed")
-        .expect("not found");
-    assert_eq!(by_username.id, user.id);
-
-    let by_email = User::get_by_email(&pool, "dave@example.com")
+    let by_email = UserStore::get_user_by_email(&pool, "dave@example.com")
         .await
         .expect("query failed")
         .expect("not found");
@@ -112,44 +129,46 @@ async fn test_get_by_username_and_email() {
 }
 
 #[tokio::test]
-async fn test_update_last_login() {
-    let pool = test_pool().await;
-    let user = User::create(&pool, "eve", "eve@example.com", "hash", "member")
-        .await
-        .expect("create failed");
-    assert!(user.last_login_at.is_none());
-
-    User::update_last_login(&pool, &user.id)
-        .await
-        .expect("update failed");
-
-    let refreshed = User::get_by_id(&pool, &user.id)
-        .await
-        .expect("query failed")
-        .expect("not found");
-    assert!(refreshed.last_login_at.is_some());
-}
-
-#[tokio::test]
 async fn test_list_users() {
     let pool = test_pool().await;
-    User::create(&pool, "u1", "u1@example.com", "h", "member")
-        .await
-        .unwrap();
-    User::create(&pool, "u2", "u2@example.com", "h", "member")
-        .await
-        .unwrap();
+    UserStore::create_user(
+        &pool,
+        "u1@example.com",
+        Some("h"),
+        "U1",
+        "member",
+        "password",
+    )
+    .await
+    .unwrap();
+    UserStore::create_user(
+        &pool,
+        "u2@example.com",
+        Some("h"),
+        "U2",
+        "member",
+        "password",
+    )
+    .await
+    .unwrap();
 
-    let all = User::list_all(&pool).await.expect("list failed");
+    let all = UserStore::list_users(&pool).await.expect("list failed");
     assert_eq!(all.len(), 2);
 }
 
 #[tokio::test]
 async fn test_create_and_list_api_keys() {
     let pool = test_pool().await;
-    let user = User::create(&pool, "frank", "frank@example.com", "hash", "member")
-        .await
-        .expect("create failed");
+    let user = UserStore::create_user(
+        &pool,
+        "frank@example.com",
+        Some("hash"),
+        "Frank",
+        "member",
+        "password",
+    )
+    .await
+    .expect("create failed");
 
     let key1 = ApiKey::create(&pool, Some(&user.id), "key-1", "abc123", "abc12345")
         .await
@@ -227,22 +246,4 @@ async fn test_increment_usage() {
     assert_eq!(updated.request_count, 2);
     assert_eq!(updated.token_count, 350);
     assert!(updated.last_used_at.is_some());
-}
-
-#[tokio::test]
-async fn test_user_list_all_ordering() {
-    let pool = test_pool().await;
-    User::create(&pool, "z_user", "z@example.com", "h", "member")
-        .await
-        .unwrap();
-    User::create(&pool, "a_user", "a@example.com", "h", "member")
-        .await
-        .unwrap();
-
-    let all = User::list_all(&pool).await.unwrap();
-    assert_eq!(all.len(), 2);
-    // Both should be present
-    let names: Vec<&str> = all.iter().map(|u| u.username.as_str()).collect();
-    assert!(names.contains(&"a_user"));
-    assert!(names.contains(&"z_user"));
 }

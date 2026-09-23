@@ -11,6 +11,7 @@ Provide enterprise-grade features for the AI gateway, including SSO/SAML/OIDC in
 - SSO MUST be configurable via environment variables or configuration files.
 - The gateway MUST validate OIDC tokens and SAML assertions for API requests.
 - When SSO is enabled, the gateway MUST reject requests without valid tokens.
+- When SSO login identifies an existing user by email, the gateway MUST merge the SSO identity onto that user (preserving role and team assignments) per the email-match merge logic in the user-management spec.
 
 #### Scenario: OIDC token validation
 - **WHEN** a request presents a valid OIDC token

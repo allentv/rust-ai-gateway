@@ -64,12 +64,17 @@ impl StorageBackend for SqliteBackend {
                 "20240101000001_create_users",
                 "CREATE TABLE IF NOT EXISTS users (
                     id TEXT PRIMARY KEY,
-                    username TEXT UNIQUE NOT NULL,
-                    email TEXT UNIQUE NOT NULL,
-                    password_hash TEXT NOT NULL,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT,
+                    display_name TEXT NOT NULL,
                     role TEXT NOT NULL DEFAULT 'member',
+                    auth_method TEXT NOT NULL,
+                    sso_subject TEXT,
+                    sso_idp TEXT,
+                    team_ids TEXT NOT NULL DEFAULT '[]',
                     created_at TEXT NOT NULL,
-                    last_login_at TEXT
+                    updated_at TEXT NOT NULL,
+                    deactivated_at TEXT
                 );",
             ),
             (
@@ -86,6 +91,19 @@ impl StorageBackend for SqliteBackend {
                     token_count INTEGER DEFAULT 0,
                     revoked INTEGER DEFAULT 0,
                     FOREIGN KEY (user_id) REFERENCES users(id)
+                );",
+            ),
+            (
+                "20240101000003_create_invitations",
+                "CREATE TABLE IF NOT EXISTS invitations (
+                    id TEXT PRIMARY KEY,
+                    email TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    team_ids TEXT NOT NULL DEFAULT '[]',
+                    token_hash TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    accepted_at TEXT,
+                    created_at TEXT NOT NULL
                 );",
             ),
         ];
@@ -155,6 +173,6 @@ mod tests {
             .fetch_one(backend.pool.sqlite())
             .await
             .unwrap();
-        assert_eq!(result, 2); // users + api_keys migrations
+        assert_eq!(result, 3); // users + api_keys + invitations migrations
     }
 }

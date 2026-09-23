@@ -1,4 +1,5 @@
 pub mod jwt;
+pub mod password;
 
 mod manager;
 pub use manager::{AuthManager, KeySource, ValidatedKeyInfo, hash_key};

@@ -65,11 +65,18 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         let pool = backend.pool().as_pool();
 
         // Bootstrap default admin user on first startup
-        match gateway_core::storage::User::list_all(pool).await {
+        match gateway_core::user_store::UserStore::list_users(pool).await {
             Ok(users) if users.is_empty() => {
                 let hash = bcrypt::hash("changeme", 12).expect("Failed to hash default admin password");
-                match gateway_core::storage::User::create(pool, "admin", "admin@tributaryproxy.com", &hash, "admin")
-                    .await
+                match gateway_core::user_store::UserStore::create_user(
+                    pool,
+                    "admin@tributaryproxy.com",
+                    Some(&hash),
+                    "Admin",
+                    "admin",
+                    "password",
+                )
+                .await
                 {
                     Ok(_) => {
                         tracing::warn!("Created default admin user (admin/changeme). CHANGE THE PASSWORD IMMEDIATELY.")
@@ -90,6 +97,8 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
             am.start_refresh_task(pool).await;
         });
     }
+
+    let password_auth_disabled = config.auth.sso.as_ref().is_some_and(|s| s.enabled);
 
     Ok(Arc::new(AppState {
         router: Arc::new(router),
@@ -113,6 +122,8 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
         )),
+        password_auth_disabled,
+        config: config.clone(),
     }))
 }
 

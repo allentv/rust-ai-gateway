@@ -20,6 +20,10 @@ struct Cli {
     #[arg(short, long, global = true, default_value = "http://localhost:8080")]
     gateway_url: String,
 
+    /// Path to configuration file
+    #[arg(short, long, global = true, default_value = "config/default.yaml")]
+    config_path: String,
+
     /// Enable verbose logging
     #[arg(short, long, global = true)]
     verbose: bool,
@@ -38,6 +42,11 @@ enum Commands {
     Cache {
         #[command(subcommand)]
         command: commands::CacheCommand,
+    },
+    /// Bootstrap the initial admin user (only works when no admins exist)
+    Bootstrap {
+        /// Email address for the admin user
+        email: String,
     },
 }
 
@@ -59,5 +68,6 @@ async fn main() -> Result<()> {
         Commands::Config { command } => commands::config::run(command).await,
         Commands::Status => commands::status::run().await,
         Commands::Cache { command } => commands::cache::run(command, &cli.gateway_url).await,
+        Commands::Bootstrap { email } => commands::bootstrap::run(email, &cli.config_path).await,
     }
 }

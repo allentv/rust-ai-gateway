@@ -46,8 +46,23 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             "/v1/users",
             get(handlers::users::list_users).post(handlers::users::create_user),
         )
+        .route(
+            "/v1/users/:id",
+            get(handlers::users::get_user)
+                .patch(handlers::users::update_user)
+                .delete(handlers::users::delete_user),
+        )
         // Authentication
         .route("/v1/auth/login", post(handlers::auth::login))
+        // Invitation management
+        .route(
+            "/v1/invitations",
+            post(handlers::invitations::create_invitation),
+        )
+        .route(
+            "/v1/invitations/:token/accept",
+            post(handlers::invitations::accept_invitation),
+        )
         // Usage telemetry
         .route("/v1/usage/stats", get(handlers::usage::usage_stats))
         // API key management

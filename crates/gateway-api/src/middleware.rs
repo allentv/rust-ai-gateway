@@ -12,12 +12,18 @@ use gateway_core::types::ChatRequest;
 
 use crate::AppState;
 
-/// Require a valid API key for all routes except liveness/readiness probes,
-/// login endpoint, and static UI files.
+/// Require a valid API key or JWT session token for all routes except
+/// liveness/readiness probes, login endpoint, and static UI files.
 pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
-    // Public routes: liveness/readiness, login, UI static files
-    if path == "/health" || path == "/ready" || path == "/v1/auth/login" || path == "/ui" || path.starts_with("/ui/") {
+    // Public routes: liveness/readiness, login, invitation accept, UI static files
+    if path == "/health"
+        || path == "/ready"
+        || path == "/v1/auth/login"
+        || path.ends_with("/accept")
+        || path == "/ui"
+        || path.starts_with("/ui/")
+    {
         return next.run(request).await;
     }
     let auth_header = request
@@ -25,8 +31,8 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
         .get(AUTHORIZATION)
         .and_then(|h| h.to_str().ok());
 
-    // Use AuthManager if available (supports both config and dynamic keys)
-    if let Some(ref am) = state.auth_manager {
+    // ── 1. Try API key authentication ──────────────────────────────────
+    let api_key_ok = if let Some(am) = &state.auth_manager {
         match am.validate_api_key(auth_header) {
             Ok(validated) => {
                 let mut request = request;
@@ -35,49 +41,60 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
                         .extensions_mut()
                         .insert(ValidatedApiKey(info.prefix));
                 }
-                next.run(request).await
+                return next.run(request).await;
             }
-            Err(err) => {
-                tracing::warn!("Auth failed: {}", err);
-                state.instruments.error_count.add(
-                    1,
-                    &[
-                        opentelemetry::KeyValue::new("provider", "auth"),
-                        opentelemetry::KeyValue::new("error_type", err.error_type()),
-                    ],
-                );
-                let body = Json(serde_json::json!({
-                    "error": { "type": "authentication_error", "message": err.to_string() }
-                }));
-                (err.status_code(), body).into_response()
-            }
+            Err(_) => false,
         }
     } else {
-        // Fallback to legacy AuthValidator
         match state.auth.validate_api_key(auth_header) {
             Ok(validated_key) => {
                 let mut request = request;
                 if let Some(k) = validated_key {
                     request.extensions_mut().insert(ValidatedApiKey(k));
                 }
-                next.run(request).await
+                return next.run(request).await;
             }
-            Err(err) => {
-                tracing::warn!("{}", err.log_message());
-                state.instruments.error_count.add(
-                    1,
-                    &[
-                        opentelemetry::KeyValue::new("provider", "auth"),
-                        opentelemetry::KeyValue::new("error_type", err.error_type()),
-                    ],
-                );
-                let body = Json(serde_json::json!({
-                    "error": { "type": err.error_type(), "message": err.to_string() }
-                }));
-                (err.status_code(), body).into_response()
+            Err(_) => false,
+        }
+    };
+
+    // ── 2. Try JWT Bearer token ───────────────────────────────────────
+    if !api_key_ok
+        && let Some(header) = auth_header
+        && let Some(token) = header.strip_prefix("Bearer ")
+        // Only attempt JWT if the token doesn't look like an API key
+        && !token.starts_with("sk-")
+        && let Some(jwt) = &state.jwt
+    {
+        match jwt.validate_token(token) {
+            Ok(claims) => {
+                // JWT is valid — insert claims and allow request through
+                let mut request = request;
+                request.extensions_mut().insert(claims);
+                return next.run(request).await;
+            }
+            Err(e) => {
+                tracing::warn!("JWT auth failed: {}", e);
             }
         }
     }
+
+    // ── 3. All auth methods failed ─────────────────────────────────────
+    tracing::warn!("Auth failed: no valid API key or JWT token");
+    state.instruments.error_count.add(
+        1,
+        &[
+            opentelemetry::KeyValue::new("provider", "auth"),
+            opentelemetry::KeyValue::new("error_type", "authentication_error"),
+        ],
+    );
+    let body = Json(serde_json::json!({
+        "error": {
+            "type": "authentication_error",
+            "message": "Invalid or missing credentials. Provide an API key (sk-...) or Bearer JWT token."
+        }
+    }));
+    (StatusCode::UNAUTHORIZED, body).into_response()
 }
 
 /// Resolve the serving provider for this request and attach it to extensions,

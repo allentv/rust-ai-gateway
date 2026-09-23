@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use gateway_config::schema::GatewayConfig;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_core::router::Router;
 use gateway_core::storage::StorageBackend;
@@ -39,4 +40,8 @@ pub struct AppState {
     pub jwt: Option<Arc<gateway_core::auth::jwt::JwtManager>>,
     /// Usage telemetry tracker (anonymized, aggregated)
     pub usage_telemetry: Arc<gateway_core::usage_telemetry::UsageTelemetry>,
+    /// Whether password-based login is disabled (SSO enabled)
+    pub password_auth_disabled: bool,
+    /// Gateway configuration
+    pub config: GatewayConfig,
 }
