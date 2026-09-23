@@ -6,83 +6,30 @@ use sqlx::sqlite::SqlitePool;
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct User {
     pub id: String,
-    pub username: String,
     pub email: String,
-    pub password_hash: String,
+    pub password_hash: Option<String>,
+    pub display_name: String,
     pub role: String,
+    pub auth_method: String,
+    pub sso_subject: Option<String>,
+    pub sso_idp: Option<String>,
+    pub team_ids: String,
     pub created_at: String,
-    pub last_login_at: Option<String>,
+    pub updated_at: String,
+    pub deactivated_at: Option<String>,
 }
 
-impl User {
-    /// Create a new user. Returns the created user with generated id and timestamp.
-    pub async fn create(
-        pool: &SqlitePool,
-        username: &str,
-        email: &str,
-        password_hash: &str,
-        role: &str,
-    ) -> Result<Self, sqlx::Error> {
-        let id = uuid::Uuid::new_v4().to_string();
-        let created_at = Utc::now().to_rfc3339();
-        sqlx::query_as::<_, Self>(
-            r#"
-            INSERT INTO users (id, username, email, password_hash, role, created_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-            RETURNING *
-            "#,
-        )
-        .bind(&id)
-        .bind(username)
-        .bind(email)
-        .bind(password_hash)
-        .bind(role)
-        .bind(&created_at)
-        .fetch_one(pool)
-        .await
-    }
-
-    /// Get a user by id.
-    pub async fn get_by_id(pool: &SqlitePool, id: &str) -> Result<Option<Self>, sqlx::Error> {
-        sqlx::query_as::<_, Self>("SELECT * FROM users WHERE id = ?1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await
-    }
-
-    /// Get a user by username.
-    pub async fn get_by_username(pool: &SqlitePool, username: &str) -> Result<Option<Self>, sqlx::Error> {
-        sqlx::query_as::<_, Self>("SELECT * FROM users WHERE username = ?1")
-            .bind(username)
-            .fetch_optional(pool)
-            .await
-    }
-
-    /// Get a user by email.
-    pub async fn get_by_email(pool: &SqlitePool, email: &str) -> Result<Option<Self>, sqlx::Error> {
-        sqlx::query_as::<_, Self>("SELECT * FROM users WHERE email = ?1")
-            .bind(email)
-            .fetch_optional(pool)
-            .await
-    }
-
-    /// List all users.
-    pub async fn list_all(pool: &SqlitePool) -> Result<Vec<Self>, sqlx::Error> {
-        sqlx::query_as::<_, Self>("SELECT * FROM users ORDER BY created_at")
-            .fetch_all(pool)
-            .await
-    }
-
-    /// Update last_login_at to the current time.
-    pub async fn update_last_login(pool: &SqlitePool, id: &str) -> Result<(), sqlx::Error> {
-        let now = Utc::now().to_rfc3339();
-        sqlx::query("UPDATE users SET last_login_at = ?1 WHERE id = ?2")
-            .bind(&now)
-            .bind(id)
-            .execute(pool)
-            .await?;
-        Ok(())
-    }
+/// An invitation to join the gateway.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Invitation {
+    pub id: String,
+    pub email: String,
+    pub role: String,
+    pub team_ids: String,
+    pub token_hash: String,
+    pub expires_at: String,
+    pub accepted_at: Option<String>,
+    pub created_at: String,
 }
 
 /// An API key belonging to a user.

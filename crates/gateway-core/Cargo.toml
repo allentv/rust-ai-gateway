@@ -38,6 +38,7 @@ utoipa = { workspace = true, optional = true }
 
 [dev-dependencies]
 tracing-subscriber.workspace = true
+bcrypt.workspace = true
 
 [features]
 default = ["redis"]

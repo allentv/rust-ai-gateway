@@ -17,7 +17,7 @@ pub mod mysql;
 
 pub use backend::{StorageBackend, StorageError, StoragePool};
 pub use factory::StorageFactory;
-pub use models::{ApiKey, User};
+pub use models::{ApiKey, Invitation, User};
 
 #[cfg(test)]
 mod models_tests;

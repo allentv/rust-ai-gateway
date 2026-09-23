@@ -13,6 +13,8 @@ Gate the gateway API with API key validation so only authorized clients can make
 - When `required: false`, a missing key MUST be allowed.
 - When the key list is empty, any key MUST be accepted (open mode).
 - Config-based keys (`auth.api_keys`) are a migration seed only — they are imported into the database on first startup and ignored at runtime thereafter.
+- The auth middleware MUST accept session tokens as an alternative to API keys.
+- When a session token is presented, the gateway MUST validate it against the user store instead of the API key list.
 
 #### Scenario: Valid key accepted
 - **WHEN** a request presents a key whose hash matches a non-revoked entry in the database
@@ -41,6 +43,10 @@ Gate the gateway API with API key validation so only authorized clients can make
 #### Scenario: Auth layer in pipeline
 - **WHEN** the axum router includes the auth layer and a request presents no or an invalid key
 - **THEN** the middleware returns 401 Unauthorized before the handler runs
+
+#### Scenario: Session token accepted
+- **WHEN** a request presents a valid session token (not an API key)
+- **THEN** the request is authorized with the user's role from the token
 
 ### Requirement: SSO/OIDC/SAML Integration
 - The gateway MUST support SSO via OIDC (OpenID Connect) and SAML 2.0 protocols.
