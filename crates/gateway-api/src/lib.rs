@@ -7,6 +7,8 @@ use gateway_core::telemetry::GatewayInstruments;
 
 pub mod handlers;
 pub mod middleware;
+#[cfg(feature = "openapi")]
+pub mod openapi;
 pub mod router;
 pub mod startup;
 pub mod ui;

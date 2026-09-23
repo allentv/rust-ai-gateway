@@ -33,9 +33,11 @@ sqlx = { workspace = true, features = ["sqlite", "any", "runtime-tokio"] }
 sha2.workspace = true
 hex.workspace = true
 jsonwebtoken.workspace = true
+utoipa = { workspace = true, optional = true }
 
 [features]
 default = ["redis"]
+openapi = ["utoipa"]
 redis = ["fred"]
 storage-postgres = ["sqlx/postgres"]
 storage-mysql = ["sqlx/mysql"]

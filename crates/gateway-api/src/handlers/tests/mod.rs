@@ -136,4 +136,6 @@ pub(crate) async fn body_json(resp: Response) -> Value {
 mod chat_tests;
 mod health_tests;
 mod models_tests;
+#[cfg(feature = "openapi")]
+mod openapi_tests;
 mod readiness_tests;

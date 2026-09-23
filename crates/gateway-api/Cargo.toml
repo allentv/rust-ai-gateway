@@ -33,3 +33,8 @@ opentelemetry.workspace = true
 
 gateway-core = { path = "../gateway-core" }
 gateway-config = { path = "../gateway-config" }
+utoipa = { workspace = true, optional = true }
+
+[features]
+default = ["openapi"]
+openapi = ["utoipa", "gateway-core/openapi"]

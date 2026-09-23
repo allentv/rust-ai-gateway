@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 /// A message in a chat conversation
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Message {
     pub role: Role,
     pub content: String,
@@ -13,6 +14,7 @@ pub struct Message {
 
 /// Role of a message participant
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
     System,
@@ -23,6 +25,7 @@ pub enum Role {
 
 /// Request for chat completion
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ChatRequest {
     pub messages: Vec<Message>,
     pub model: String,
@@ -38,6 +41,7 @@ pub struct ChatRequest {
 
 /// Response from chat completion
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ChatResponse {
     pub id: String,
     pub content: String,
@@ -49,6 +53,7 @@ pub struct ChatResponse {
 
 /// Token usage information
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TokenUsage {
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
@@ -67,6 +72,7 @@ impl TokenUsage {
 
 /// A single chunk in a streaming response
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ChatChunk {
     pub id: String,
     pub model: String,
@@ -78,6 +84,7 @@ pub struct ChatChunk {
 
 /// Delta content in a streaming response
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Delta {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
