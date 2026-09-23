@@ -39,6 +39,7 @@ pub(crate) fn test_config() -> GatewayConfig {
         auth: AuthConfig::default(),
         storage: StorageConfig::default(),
         usage_telemetry: Default::default(),
+        events: Default::default(),
     }
 }
 
@@ -70,6 +71,10 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
         )),
+        event_bus: gateway_events::EventBus::new(256),
+        plugin_manager: Arc::new(gateway_events::PluginManager::new(
+            gateway_events::EventBus::new(256),
+        )),
         password_auth_disabled: false,
         config: config.clone(),
     })
@@ -100,6 +105,10 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
         )),
+        event_bus: gateway_events::EventBus::new(256),
+        plugin_manager: Arc::new(gateway_events::PluginManager::new(
+            gateway_events::EventBus::new(256),
+        )),
         password_auth_disabled: false,
         config: config.clone(),
     })
@@ -129,6 +138,10 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
         jwt: None,
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
+        )),
+        event_bus: gateway_events::EventBus::new(256),
+        plugin_manager: Arc::new(gateway_events::PluginManager::new(
+            gateway_events::EventBus::new(256),
         )),
         password_auth_disabled: false,
         config: config.clone(),

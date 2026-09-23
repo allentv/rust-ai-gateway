@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use gateway_config::schema::GatewayConfig;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
+use gateway_events::{EventBus, PluginManager};
 
 use crate::AppState;
 
@@ -128,6 +129,17 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
 
     let password_auth_disabled = config.auth.sso.as_ref().is_some_and(|s| s.enabled);
 
+    // Initialize event bus
+    let event_bus = EventBus::new(config.events.capacity);
+    if config.events.enabled {
+        tracing::info!(capacity = config.events.capacity, "Event bus initialized");
+    } else {
+        tracing::debug!("Event bus initialized (events disabled in config)");
+    }
+
+    // Initialize plugin manager
+    let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
+
     Ok(Arc::new(AppState {
         router: Arc::new(router),
         rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -151,6 +163,8 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
         )),
+        event_bus,
+        plugin_manager,
         password_auth_disabled,
         config: config.clone(),
     }))

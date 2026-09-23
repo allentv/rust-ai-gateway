@@ -39,6 +39,7 @@ fn test_config() -> GatewayConfig {
         auth: Default::default(),
         storage: Default::default(),
         usage_telemetry: Default::default(),
+        events: Default::default(),
     }
 }
 

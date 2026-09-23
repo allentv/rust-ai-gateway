@@ -9,12 +9,35 @@ use std::sync::Arc;
 
 use gateway_core::middleware::ValidatedApiKey;
 use gateway_core::types::ChatRequest;
+use gateway_events::types::GatewayEvent;
 
 use crate::AppState;
 
+/// Newtype for passing request_id through axum extensions.
+#[derive(Clone)]
+pub(crate) struct RequestId(pub String);
+
 /// Require a valid API key or JWT session token for all routes except
 /// liveness/readiness probes, login endpoint, and static UI files.
-pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
+///
+/// Generates a unique `request_id` and stores it in request extensions for
+/// downstream middlewares. Publishes a `RequestReceived` event.
+pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, mut request: Request, next: Next) -> Response {
+    let request_id = uuid::Uuid::new_v4().to_string();
+
+    state.event_bus.publish(GatewayEvent::RequestReceived {
+        request_id: request_id.clone(),
+        context: gateway_events::types::EventContext {
+            event_type: gateway_events::types::EventType::RequestReceived,
+            timestamp: chrono::Utc::now(),
+            trace_id: request_id.clone(),
+            metadata: std::collections::HashMap::new(),
+        },
+    });
+
+    // Store request_id in extensions for downstream middlewares.
+    request.extensions_mut().insert(RequestId(request_id));
+
     let path = request.uri().path();
     // Public routes: liveness/readiness, login, invitation accept, UI static files
     if path == "/health"
@@ -26,68 +49,57 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
     {
         return next.run(request).await;
     }
-    let auth_header = request
+    // Extract auth header as owned String to avoid borrow conflicts.
+    let auth_header: Option<String> = request
         .headers()
         .get(AUTHORIZATION)
-        .and_then(|h| h.to_str().ok());
+        .and_then(|h| h.to_str().ok())
+        .map(|s| s.to_owned());
 
     // ── 1. Try API key authentication ──────────────────────────────────
     // KeyStore-first (database hash-and-lookup), then AuthManager, then legacy AuthValidator.
     let api_key_ok = if let Some(ks) = &state.key_store {
-        let key = auth_header
-            .and_then(|h| h.strip_prefix("Bearer "))
-            .filter(|k| !k.is_empty());
-
-        match key {
-            Some(key) => match ks.validate_key(key).await {
-                Ok(Some((key_id, label))) => {
-                    let mut request = request;
-                    request
-                        .extensions_mut()
-                        .insert(ValidatedApiKey { key_id, label });
-                    return next.run(request).await;
+        if let Some(header) = &auth_header {
+            match ks.validate_key(header).await {
+                Ok(validated) => {
+                    request.extensions_mut().insert(validated);
+                    true
                 }
-                Ok(None) => false,
-                Err(err) => {
-                    tracing::warn!("KeyStore auth failed: {}", err);
-                    false
-                }
-            },
-            None => false,
+                Err(_) => false,
+            }
+        } else {
+            false
         }
     } else if let Some(am) = &state.auth_manager {
-        match am.validate_api_key(auth_header) {
-            Ok(validated) => {
-                let mut request = request;
-                if let Some(info) = validated {
-                    request.extensions_mut().insert(ValidatedApiKey {
-                        key_id: info.id.unwrap_or_default(),
-                        label: info.prefix,
-                    });
+        if let Some(header) = &auth_header {
+            match am.validate_api_key(Some(header)) {
+                Ok(Some(validated)) => {
+                    request.extensions_mut().insert(validated);
+                    true
                 }
-                return next.run(request).await;
+                _ => false,
             }
-            Err(_) => false,
+        } else {
+            false
         }
     } else {
-        match state.auth.validate_api_key(auth_header) {
-            Ok(validated_key) => {
-                let mut request = request;
-                if let Some(k) = validated_key {
-                    request.extensions_mut().insert(ValidatedApiKey {
-                        key_id: k.clone(),
-                        label: k,
-                    });
+        // Legacy AuthValidator fallback.
+        if let Some(header) = &auth_header {
+            match state.auth.validate_api_key(Some(header.as_str())) {
+                Ok(Some(validated)) => {
+                    request.extensions_mut().insert(validated);
+                    true
                 }
-                return next.run(request).await;
+                _ => false,
             }
-            Err(_) => false,
+        } else {
+            false
         }
     };
 
     // ── 2. Try JWT Bearer token ───────────────────────────────────────
     if !api_key_ok
-        && let Some(header) = auth_header
+        && let Some(header) = &auth_header
         && let Some(token) = header.strip_prefix("Bearer ")
         // Only attempt JWT if the token doesn't look like an API key
         && !token.starts_with("sk-")
@@ -96,47 +108,52 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
     {
         match jwt.validate_token(token) {
             Ok(claims) => {
-                // JWT is valid — insert claims and allow request through
-                let mut request = request;
                 request.extensions_mut().insert(claims);
                 return next.run(request).await;
             }
             Err(e) => {
-                tracing::warn!("JWT auth failed: {}", e);
+                tracing::debug!("JWT validation failed: {e}");
             }
         }
     }
 
     // ── 3. All auth methods failed ─────────────────────────────────────
+    if api_key_ok {
+        return next.run(request).await;
+    }
+
     tracing::warn!("Auth failed: no valid API key or JWT token");
     state.instruments.error_count.add(
         1,
         &[
-            opentelemetry::KeyValue::new("provider", "auth"),
-            opentelemetry::KeyValue::new("error_type", "authentication_error"),
+            opentelemetry::KeyValue::new("error_type", "auth_failure"),
+            opentelemetry::KeyValue::new("path", request.uri().path().to_string()),
         ],
     );
-    let body = Json(serde_json::json!({
-        "error": {
-            "type": "authentication_error",
-            "message": "Invalid or missing credentials. Provide an API key (sk-...) or Bearer JWT token."
-        }
-    }));
+    let body = Json(
+        serde_json::json!({ "error": { "type": "authentication_error", "message": "No valid API key or JWT token provided" } }),
+    );
     (StatusCode::UNAUTHORIZED, body).into_response()
 }
 
 /// Resolve the serving provider for this request and attach it to extensions,
 /// then enforce per-key and per-provider rate limits (429 + Retry-After).
 pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
-    // Per-key rate limit check (before body read; key is in extensions from auth).
+    let rid = request
+        .extensions()
+        .get::<RequestId>()
+        .map(|r| r.0.clone())
+        .unwrap_or_default();
+
     if let Some(key) = request.extensions().get::<ValidatedApiKey>()
         && let Err(err) = state.key_rate_limiter.check_rate_limit(&key.key_id).await
     {
-        tracing::warn!(
-            "Per-key rate limit exceeded for key_id '{}': {}",
-            key.key_id,
-            err
-        );
+        tracing::warn!("Rate limit exceeded for key '{}': {}", key.key_id, err);
+        state.event_bus.publish(GatewayEvent::RateLimitExceeded {
+            request_id: rid,
+            provider: "unknown".to_string(),
+            retry_after_secs: 60,
+        });
         let body = Body::from(
             serde_json::json!({ "error": { "type": "rate_limit_exceeded", "message": err.to_string() } }).to_string(),
         );
@@ -170,7 +187,9 @@ pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, reque
         })
         .unwrap_or_else(|| state.router.default_provider_name().to_string());
 
-    let request = Request::from_parts(parts, Body::from(bytes));
+    let mut request = Request::from_parts(parts, Body::from(bytes));
+    // Re-insert request_id into the new request parts.
+    request.extensions_mut().insert(RequestId(rid.clone()));
 
     let response = next.run(request).await;
 
@@ -194,6 +213,11 @@ pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, reque
         Ok(()) => response,
         Err(err) => {
             tracing::warn!("Rate limit exceeded for provider '{}': {}", provider, err);
+            state.event_bus.publish(GatewayEvent::RateLimitExceeded {
+                request_id: rid,
+                provider: provider.clone(),
+                retry_after_secs: 60,
+            });
             let body = Body::from(
                 serde_json::json!({ "error": { "type": "rate_limit_exceeded", "message": err.to_string() } })
                     .to_string(),
@@ -221,6 +245,12 @@ pub(crate) async fn cache(Extension(state): Extension<Arc<AppState>>, request: R
         return next.run(request).await;
     }
 
+    let rid = request
+        .extensions()
+        .get::<RequestId>()
+        .map(|r| r.0.clone())
+        .unwrap_or_default();
+
     let (parts, body) = request.into_parts();
     let body_bytes = match axum::body::to_bytes(body, 2 * 1024 * 1024).await {
         Ok(b) => b,
@@ -236,7 +266,8 @@ pub(crate) async fn cache(Extension(state): Extension<Arc<AppState>>, request: R
         Ok(req) => req,
         Err(_) => {
             // Not a valid chat request; pass through.
-            let request = Request::from_parts(parts, Body::from(body_bytes));
+            let mut request = Request::from_parts(parts, Body::from(body_bytes));
+            request.extensions_mut().insert(RequestId(rid));
             return next.run(request).await;
         }
     };
@@ -247,6 +278,10 @@ pub(crate) async fn cache(Extension(state): Extension<Arc<AppState>>, request: R
     // Check cache for hit.
     if let Some(cached) = state.cache.get(&chat_request).await {
         tracing::debug!("Cache hit for model={}", chat_request.model);
+        state.event_bus.publish(GatewayEvent::CacheHit {
+            request_id: rid,
+            key: chat_request.model.clone(),
+        });
         return Response::builder()
             .status(StatusCode::OK)
             .header(http::header::CONTENT_TYPE, "application/json")
@@ -255,7 +290,12 @@ pub(crate) async fn cache(Extension(state): Extension<Arc<AppState>>, request: R
     }
 
     // Cache miss — forward to handler.
-    let request = Request::from_parts(parts, Body::from(body_bytes));
+    state.event_bus.publish(GatewayEvent::CacheMiss {
+        request_id: rid.clone(),
+        key: chat_request.model.clone(),
+    });
+    let mut request = Request::from_parts(parts, Body::from(body_bytes));
+    request.extensions_mut().insert(RequestId(rid));
     let response = next.run(request).await;
 
     // Store non-streaming OK responses in cache.
@@ -271,6 +311,29 @@ pub(crate) async fn cache(Extension(state): Extension<Arc<AppState>>, request: R
         }
         return Response::from_parts(resp_parts, Body::empty());
     }
+
+    response
+}
+
+/// Event publishing middleware: publishes `ResponseSent` after the handler
+/// completes. Runs innermost so it fires closest to the actual response.
+pub(crate) async fn event_publish(
+    Extension(state): Extension<Arc<AppState>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let rid = request
+        .extensions()
+        .get::<RequestId>()
+        .map(|r| r.0.clone())
+        .unwrap_or_default();
+
+    let response = next.run(request).await;
+
+    state.event_bus.publish(GatewayEvent::ResponseSent {
+        request_id: rid,
+        status_code: response.status().as_u16(),
+    });
 
     response
 }
