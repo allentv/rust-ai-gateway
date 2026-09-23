@@ -90,20 +90,16 @@ rust-ai-gateway/
 
 - Run `cargo test --workspace` to execute all tests
 - Run `cargo test -p <crate-name>` to test a specific crate
-- **Tests use the `tests/` directory pattern** — each module with tests has a corresponding `tests/` subdirectory:
+- **Unit tests are written inline** — `#[cfg(test)] mod tests { ... }` at the bottom of the source file:
   ```
   src/
-  ├── mod.rs              # declares `#[cfg(test)] mod tests;`
-  ├── foo.rs              # production code
-  └── tests/              # test subdirectory
-      ├── mod.rs          # test helpers + sub-module declarations
-      ├── foo_tests.rs    # tests for foo.rs
-      └── bar_tests.rs    # tests for bar.rs
+  ├── foo.rs              # production code + #[cfg(test)] mod tests { ... }
+  └── bar.rs              # production code + #[cfg(test)] mod tests { ... }
   ```
-  - The parent `mod.rs` declares: `#[cfg(test)] mod tests;`
-  - `tests/mod.rs` contains shared helpers and declares sub-modules
-  - Individual test files follow the pattern `<module_name>_tests.rs`
-  - **MAX 400 lines per test file** — split into multiple files if exceeded
+  - Each source file contains its own test module at the bottom
+  - Use `use super::*;` to access the parent module's items (including private items)
+  - Shared test helpers go in a dedicated test module (e.g., `tests/common.rs` in integration tests)
+  - **MAX 400 lines per test module** — extract to a sub-module if exceeded
 - When modifying code, ensure all existing tests still pass
 - Add tests for new functionality where practical
 
@@ -122,12 +118,12 @@ mise run test-crate gateway-core
 
 ### Test Best Practices
 
-1. **Test file structure**: Use `tests/` directory pattern with `tests/mod.rs` as the root
+1. **Test placement**: Inline `#[cfg(test)] mod tests` in the source file being tested
 2. **Test isolation**: Each test should be independent and not rely on other tests
 3. **Test naming**: Use descriptive test names that explain what is being tested
 4. **Test coverage**: Aim for high test coverage, especially for core logic
 5. **Test assertions**: Use clear assertions with descriptive messages
-6. **Test helpers**: Put shared test utilities in `tests/mod.rs`
+6. **Test helpers**: Put shared test utilities in a common module or duplicate per-file as needed
 
 ## Build & CI
 
