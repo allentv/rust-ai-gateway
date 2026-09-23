@@ -10,6 +10,18 @@ use crate::AppState;
 ///
 /// Returns 200 OK when every provider responds, 503 Service Unavailable
 /// otherwise.
+#[cfg_attr(
+    feature = "openapi",
+    utoipa::path(
+        get,
+        path = "/ready",
+        responses(
+            (status = 200, description = "All providers ready", body = Value),
+            (status = 503, description = "One or more providers unreachable", body = Value),
+        ),
+        tag = "health"
+    )
+)]
 pub async fn readiness_check(Extension(state): Extension<Arc<AppState>>) -> (StatusCode, Json<Value>) {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(2))

@@ -22,7 +22,7 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             "x-tributary-cost-micros".parse().unwrap(),
         ]);
 
-    axum::Router::new()
+    let router = axum::Router::new()
         .route("/health", get(handlers::health::health_check))
         .route("/ready", get(handlers::readiness::readiness_check))
         .route(
@@ -34,7 +34,13 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         .route(
             "/v1/cache",
             axum::routing::delete(handlers::cache::cache_clear),
-        )
+        );
+
+    // Conditionally add OpenAPI spec endpoint
+    #[cfg(feature = "openapi")]
+    let router = router.route("/openapi.json", get(crate::openapi::openapi_handler));
+
+    router
         // User management
         .route(
             "/v1/users",

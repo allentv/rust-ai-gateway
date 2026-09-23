@@ -5,7 +5,7 @@ use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
 use futures::StreamExt;
 use gateway_core::error::GatewayError;
-use gateway_core::types::ChatRequest;
+use gateway_core::types::{ChatRequest, ChatResponse};
 use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -13,6 +13,22 @@ use std::sync::Arc;
 use crate::AppState;
 
 /// Handle chat completion requests (both streaming and non-streaming)
+#[cfg_attr(
+    feature = "openapi",
+    utoipa::path(
+        post,
+        path = "/v1/chat/completions",
+        request_body = ChatRequest,
+        responses(
+            (status = 200, description = "Chat completion response", body = ChatResponse),
+            (status = 400, description = "Invalid request"),
+            (status = 401, description = "Authentication required"),
+            (status = 429, description = "Rate limit exceeded"),
+            (status = 500, description = "Internal server error"),
+        ),
+        tag = "chat"
+    )
+)]
 pub async fn chat_completion(
     Extension(state): Extension<Arc<AppState>>,
     Json(request): Json<ChatRequest>,
