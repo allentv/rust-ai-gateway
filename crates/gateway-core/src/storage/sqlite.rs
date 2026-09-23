@@ -106,6 +106,25 @@ impl StorageBackend for SqliteBackend {
                     created_at TEXT NOT NULL
                 );",
             ),
+            (
+                "20240923000001_api_key_management_key_store",
+                "CREATE TABLE IF NOT EXISTS key_store (
+                    id TEXT PRIMARY KEY,
+                    label TEXT UNIQUE NOT NULL,
+                    key_hash TEXT NOT NULL,
+                    key_prefix TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    revoked_at TEXT,
+                    metadata TEXT
+                );",
+            ),
+            (
+                "20240923000002_api_key_management_meta",
+                "CREATE TABLE IF NOT EXISTS meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );",
+            ),
         ];
 
         for (name, sql) in migrations {
@@ -173,6 +192,6 @@ mod tests {
             .fetch_one(backend.pool.sqlite())
             .await
             .unwrap();
-        assert_eq!(result, 3); // users + api_keys + invitations migrations
+        assert_eq!(result, 5); // users + api_keys + invitations + key_store + meta migrations
     }
 }

@@ -32,14 +32,38 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
         .and_then(|h| h.to_str().ok());
 
     // ── 1. Try API key authentication ──────────────────────────────────
-    let api_key_ok = if let Some(am) = &state.auth_manager {
+    // KeyStore-first (database hash-and-lookup), then AuthManager, then legacy AuthValidator.
+    let api_key_ok = if let Some(ks) = &state.key_store {
+        let key = auth_header
+            .and_then(|h| h.strip_prefix("Bearer "))
+            .filter(|k| !k.is_empty());
+
+        match key {
+            Some(key) => match ks.validate_key(key).await {
+                Ok(Some((key_id, label))) => {
+                    let mut request = request;
+                    request
+                        .extensions_mut()
+                        .insert(ValidatedApiKey { key_id, label });
+                    return next.run(request).await;
+                }
+                Ok(None) => false,
+                Err(err) => {
+                    tracing::warn!("KeyStore auth failed: {}", err);
+                    false
+                }
+            },
+            None => false,
+        }
+    } else if let Some(am) = &state.auth_manager {
         match am.validate_api_key(auth_header) {
             Ok(validated) => {
                 let mut request = request;
                 if let Some(info) = validated {
-                    request
-                        .extensions_mut()
-                        .insert(ValidatedApiKey(info.prefix));
+                    request.extensions_mut().insert(ValidatedApiKey {
+                        key_id: info.id.unwrap_or_default(),
+                        label: info.prefix,
+                    });
                 }
                 return next.run(request).await;
             }
@@ -50,7 +74,10 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
             Ok(validated_key) => {
                 let mut request = request;
                 if let Some(k) = validated_key {
-                    request.extensions_mut().insert(ValidatedApiKey(k));
+                    request.extensions_mut().insert(ValidatedApiKey {
+                        key_id: k.clone(),
+                        label: k,
+                    });
                 }
                 return next.run(request).await;
             }
@@ -64,6 +91,7 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
         && let Some(token) = header.strip_prefix("Bearer ")
         // Only attempt JWT if the token doesn't look like an API key
         && !token.starts_with("sk-")
+        && !token.starts_with("gw_")
         && let Some(jwt) = &state.jwt
     {
         match jwt.validate_token(token) {
@@ -102,9 +130,13 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, request: Re
 pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, request: Request, next: Next) -> Response {
     // Per-key rate limit check (before body read; key is in extensions from auth).
     if let Some(key) = request.extensions().get::<ValidatedApiKey>()
-        && let Err(err) = state.key_rate_limiter.check_rate_limit(&key.0).await
+        && let Err(err) = state.key_rate_limiter.check_rate_limit(&key.key_id).await
     {
-        tracing::warn!("Per-key rate limit exceeded for key '{}': {}", key.0, err);
+        tracing::warn!(
+            "Per-key rate limit exceeded for key_id '{}': {}",
+            key.key_id,
+            err
+        );
         let body = Body::from(
             serde_json::json!({ "error": { "type": "rate_limit_exceeded", "message": err.to_string() } }).to_string(),
         );

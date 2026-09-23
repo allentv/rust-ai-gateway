@@ -10,27 +10,27 @@ use crate::AppState;
 
 #[derive(Deserialize)]
 pub struct CreateKeyRequest {
-    pub name: String,
+    pub label: String,
+    pub metadata: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct CreateKeyResponse {
     pub id: String,
-    pub name: String,
+    pub label: String,
     pub key: String,
-    pub prefix: String,
+    pub key_prefix: String,
     pub created_at: String,
 }
 
 #[derive(Serialize)]
 pub struct KeyInfo {
     pub id: String,
-    pub name: String,
-    pub prefix: String,
+    pub label: String,
+    pub key_prefix: String,
     pub created_at: String,
-    pub last_used_at: Option<String>,
-    pub request_count: i64,
-    pub token_count: i64,
+    pub revoked_at: Option<String>,
+    pub metadata: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -45,18 +45,16 @@ fn err_response(status: StatusCode, err_type: &str, message: String) -> (StatusC
     )
 }
 
-/// Generate a random API key with sk- prefix using uuid + timestamp for uniqueness
-fn generate_api_key() -> String {
-    use sha2::Digest;
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let ts = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let uuid = uuid::Uuid::new_v4().to_string().replace('-', "");
-    let seed = format!("{}{}", uuid, ts);
-    let hash = sha2::Sha256::digest(seed.as_bytes());
-    format!("sk-{}", hex::encode(&hash[..20]))
+fn require_key_store(
+    state: &Arc<AppState>,
+) -> Result<Arc<gateway_core::key_store::KeyStore>, (StatusCode, Json<serde_json::Value>)> {
+    state.key_store.as_ref().cloned().ok_or_else(|| {
+        err_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "storage_error",
+            "Key management not available (no storage backend)".into(),
+        )
+    })
 }
 
 /// POST /v1/keys — create a new API key (requires auth)
@@ -64,24 +62,10 @@ pub async fn create_key(
     Extension(state): Extension<Arc<AppState>>,
     Json(req): Json<CreateKeyRequest>,
 ) -> Result<(StatusCode, Json<CreateKeyResponse>), (StatusCode, Json<serde_json::Value>)> {
-    let pool = state
-        .storage
-        .as_ref()
-        .ok_or_else(|| {
-            err_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "storage_error",
-                "No storage backend".into(),
-            )
-        })?
-        .pool()
-        .as_pool();
+    let key_store = require_key_store(&state)?;
 
-    let full_key = generate_api_key();
-    let key_hash = gateway_core::auth::hash_key(&full_key);
-    let prefix = full_key.chars().take(11).collect::<String>(); // "sk-" + 8 hex chars
-
-    let api_key = gateway_core::storage::ApiKey::create(pool, None, &req.name, &key_hash, &prefix)
+    let api_key = key_store
+        .create_key(&req.label, req.metadata.as_deref())
         .await
         .map_err(|e| {
             err_response(
@@ -95,9 +79,9 @@ pub async fn create_key(
         StatusCode::CREATED,
         Json(CreateKeyResponse {
             id: api_key.id,
-            name: api_key.name,
-            key: full_key,
-            prefix: api_key.prefix,
+            label: api_key.label,
+            key: api_key.secret.unwrap_or_default(),
+            key_prefix: api_key.key_prefix,
             created_at: api_key.created_at,
         }),
     ))
@@ -107,43 +91,61 @@ pub async fn create_key(
 pub async fn list_keys(
     Extension(state): Extension<Arc<AppState>>,
 ) -> Result<Json<KeyListResponse>, (StatusCode, Json<serde_json::Value>)> {
-    let pool = state
-        .storage
-        .as_ref()
-        .ok_or_else(|| {
-            err_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "storage_error",
-                "No storage backend".into(),
-            )
-        })?
-        .pool()
-        .as_pool();
+    let key_store = require_key_store(&state)?;
 
-    let keys = gateway_core::storage::ApiKey::list_all(pool)
-        .await
-        .map_err(|e| {
-            err_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "database_error",
-                e.to_string(),
-            )
-        })?;
+    let keys = key_store.list_keys().await.map_err(|e| {
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "database_error",
+            e.to_string(),
+        )
+    })?;
 
     Ok(Json(KeyListResponse {
         keys: keys
             .into_iter()
             .map(|k| KeyInfo {
                 id: k.id,
-                name: k.name,
-                prefix: k.prefix,
+                label: k.label,
+                key_prefix: k.key_prefix,
                 created_at: k.created_at,
-                last_used_at: k.last_used_at,
-                request_count: k.request_count,
-                token_count: k.token_count,
+                revoked_at: k.revoked_at,
+                metadata: k.metadata,
             })
             .collect(),
     }))
+}
+
+/// GET /v1/keys/:id — get a single API key (requires auth)
+pub async fn get_key(
+    Extension(state): Extension<Arc<AppState>>,
+    Path(key_id): Path<String>,
+) -> Result<Json<KeyInfo>, (StatusCode, Json<serde_json::Value>)> {
+    let key_store = require_key_store(&state)?;
+
+    let key = key_store.get_key(&key_id).await.map_err(|e| {
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "database_error",
+            e.to_string(),
+        )
+    })?;
+
+    match key {
+        Some(k) => Ok(Json(KeyInfo {
+            id: k.id,
+            label: k.label,
+            key_prefix: k.key_prefix,
+            created_at: k.created_at,
+            revoked_at: k.revoked_at,
+            metadata: k.metadata,
+        })),
+        None => Err(err_response(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            format!("Key '{}' not found", key_id),
+        )),
+    }
 }
 
 /// DELETE /v1/keys/:id — revoke an API key (requires auth)
@@ -151,28 +153,28 @@ pub async fn revoke_key(
     Extension(state): Extension<Arc<AppState>>,
     Path(key_id): Path<String>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
-    let pool = state
-        .storage
-        .as_ref()
-        .ok_or_else(|| {
-            err_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "storage_error",
-                "No storage backend".into(),
-            )
-        })?
-        .pool()
-        .as_pool();
+    let key_store = require_key_store(&state)?;
 
-    gateway_core::storage::ApiKey::revoke(pool, &key_id)
-        .await
-        .map_err(|e| {
-            err_response(
+    key_store.revoke_key(&key_id).await.map_err(|e| {
+        let (status, err_type, message) = match &e {
+            gateway_core::key_store::KeyStoreError::NotFound(id) => (
+                StatusCode::NOT_FOUND,
+                "not_found",
+                format!("Key '{}' not found", id),
+            ),
+            gateway_core::key_store::KeyStoreError::AlreadyRevoked(id) => (
+                StatusCode::CONFLICT,
+                "already_revoked",
+                format!("Key '{}' is already revoked", id),
+            ),
+            _ => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "database_error",
                 e.to_string(),
-            )
-        })?;
+            ),
+        };
+        err_response(status, err_type, message)
+    })?;
 
     Ok(Json(serde_json::json!({ "revoked": true })))
 }

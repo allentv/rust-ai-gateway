@@ -33,12 +33,14 @@ tonic.workspace = true
 sqlx = { workspace = true, features = ["sqlite", "any", "runtime-tokio"] }
 sha2.workspace = true
 hex.workspace = true
+rand.workspace = true
+base64-url.workspace = true
 jsonwebtoken.workspace = true
+bcrypt.workspace = true
 utoipa = { workspace = true, optional = true }
 
 [dev-dependencies]
 tracing-subscriber.workspace = true
-bcrypt.workspace = true
 
 [features]
 default = ["redis"]

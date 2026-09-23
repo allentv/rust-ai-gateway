@@ -72,7 +72,7 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         )
         .route(
             "/v1/keys/:id",
-            axum::routing::delete(handlers::keys::revoke_key),
+            get(handlers::keys::get_key).delete(handlers::keys::revoke_key),
         )
         // Playground UI
         .route("/ui", get(ui::serve_ui))

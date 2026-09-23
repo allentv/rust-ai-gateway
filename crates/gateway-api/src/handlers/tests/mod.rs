@@ -65,6 +65,7 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
             .collect(),
         storage: None,
         auth_manager: None,
+        key_store: None,
         jwt: None,
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
@@ -94,6 +95,7 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
         readiness_targets: vec![],
         storage: None,
         auth_manager: None,
+        key_store: None,
         jwt: None,
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
@@ -123,6 +125,7 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
         readiness_targets: targets,
         storage: None,
         auth_manager: None,
+        key_store: None,
         jwt: None,
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
