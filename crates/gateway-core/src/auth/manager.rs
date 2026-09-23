@@ -114,6 +114,11 @@ impl AuthManager {
         });
     }
 
+    /// Returns whether authentication is required.
+    pub fn auth_required(&self) -> bool {
+        self.auth_required
+    }
+
     /// Validate an API key from the `Authorization` header.
     ///
     /// Expects the header value to be `Bearer <key>`. Returns `Ok(None)` if

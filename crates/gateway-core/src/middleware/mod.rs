@@ -23,7 +23,10 @@ pub struct ProviderName(pub String);
 /// Validated API key attached to request extensions by the auth middleware
 /// and consumed by the per-key rate limiter.
 #[derive(Debug, Clone)]
-pub struct ValidatedApiKey(pub String);
+pub struct ValidatedApiKey {
+    pub key_id: String,
+    pub label: String,
+}
 
 // ===== Tower Layers =====
 
@@ -114,20 +117,20 @@ impl KeyRateLimiter {
         Self { limiter }
     }
 
-    /// Check whether the given API key is within its rate limit.
-    pub async fn check_rate_limit(&self, key: &str) -> Result<(), GatewayError> {
+    /// Check whether the given API key ID is within its rate limit.
+    pub async fn check_rate_limit(&self, key_id: &str) -> Result<(), GatewayError> {
         if let Some(limiter) = &self.limiter {
             match limiter.check() {
                 Ok(()) => {
-                    debug!("Per-key rate limit check passed for key '{}'", key);
+                    debug!("Per-key rate limit check passed for key_id '{}'", key_id);
                     Ok(())
                 }
                 Err(not_until) => {
-                    warn!("Per-key rate limit exceeded for key '{}'", key);
+                    warn!("Per-key rate limit exceeded for key_id '{}'", key_id);
                     let clock = governor::clock::QuantaClock::default();
                     Err(GatewayError::RateLimitExceeded(format!(
                         "Rate limit exceeded for key '{}'. Retry after {:?}",
-                        key,
+                        key_id,
                         not_until.wait_time_from(clock.now())
                     )))
                 }

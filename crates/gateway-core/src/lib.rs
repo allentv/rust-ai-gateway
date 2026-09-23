@@ -2,6 +2,7 @@ pub mod auth;
 pub mod cache;
 pub mod config;
 pub mod error;
+pub mod key_store;
 pub mod middleware;
 pub mod pricing;
 pub mod providers;

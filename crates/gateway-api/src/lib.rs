@@ -36,6 +36,8 @@ pub struct AppState {
     pub storage: Option<Arc<dyn StorageBackend>>,
     /// Dynamic auth manager (config + SQLite keys)
     pub auth_manager: Option<Arc<gateway_core::auth::AuthManager>>,
+    /// Key store for secure API key lifecycle (hashing, generation, validation)
+    pub key_store: Option<Arc<gateway_core::key_store::KeyStore>>,
     /// JWT session token manager
     pub jwt: Option<Arc<gateway_core::auth::jwt::JwtManager>>,
     /// Usage telemetry tracker (anonymized, aggregated)

@@ -60,6 +60,34 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         24,
     ));
 
+    // Initialize KeyStore for secure API key lifecycle management
+    let mut key_store = None;
+    if let Some(backend) = &storage {
+        let pool = backend.pool().as_pool();
+        match gateway_core::key_store::KeyStore::new(pool.clone()).await {
+            Ok(ks) => {
+                // Import config keys on first startup (empty database)
+                if let Ok(true) = ks.is_empty().await
+                    && !config.auth.api_keys.is_empty()
+                {
+                    match ks.import_config_keys(&config.auth.api_keys).await {
+                        Ok(count) => {
+                            tracing::info!(count, "imported config API keys into database");
+                        }
+                        Err(e) => {
+                            tracing::error!("Failed to import config API keys: {}", e);
+                        }
+                    }
+                }
+                key_store = Some(Arc::new(ks));
+                tracing::info!("KeyStore initialized");
+            }
+            Err(e) => {
+                tracing::error!("Failed to initialize KeyStore: {}", e);
+            }
+        }
+    }
+
     // Load dynamic keys from database and start refresh task
     if let Some(backend) = &storage {
         let pool = backend.pool().as_pool();
@@ -118,6 +146,7 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         readiness_targets,
         storage,
         auth_manager: Some(auth_manager),
+        key_store,
         jwt: Some(jwt),
         usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
             &config.usage_telemetry,
