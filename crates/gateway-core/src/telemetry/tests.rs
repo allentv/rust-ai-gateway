@@ -10,7 +10,8 @@ use opentelemetry::trace::{Span as _, Tracer as _};
 
 use std::collections::HashMap;
 
-use super::{COST_MICROS, ERROR_COUNT, REQUEST_COUNT, REQUEST_DURATION, TOKEN_TOTAL, init};
+use super::init;
+use super::instruments::{COST_MICROS, ERROR_COUNT, REQUEST_COUNT, REQUEST_DURATION, TOKEN_TOTAL};
 
 fn disabled_config(service_name: &str) -> TelemetryConfig {
     TelemetryConfig {
