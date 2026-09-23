@@ -117,10 +117,19 @@ usage_telemetry:
 telemetry:
   # Enable telemetry export (default: false)
   enabled: false
-  # OTLP endpoint URL (optional)
+  # OTLP endpoint URL (optional, default: http://localhost:4317)
   # endpoint: "http://localhost:4317"
   # Service name for traces and metrics (default: "ai-gateway")
   service_name: "ai-gateway"
+  # Transport protocol: "grpc" (default) or "http"
+  # Use "http" for OTLP/HTTP collectors (commonly port 4318)
+  protocol: "grpc"
+  # Extra headers sent with every OTLP export request.
+  # Supports ${ENV_VAR} substitution for sensitive values.
+  # Useful for bearer tokens, Grafana Cloud instance-id auth, etc.
+  # headers:
+  #   Authorization: "Bearer ${TELEMETRY_TOKEN}"
+  #   X-Scope-OrgID: "my-tenant"
 
 # Metering / metrics configuration
 metering:

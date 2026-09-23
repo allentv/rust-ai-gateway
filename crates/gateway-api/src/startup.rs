@@ -17,12 +17,9 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
             tracing::warn!("Telemetry initialization failed: {}", e);
             // Build no-op instruments so recording calls are safe.
             // We need a meter to create them — use a disabled config to get one.
-            let (_, _, noop_instruments) = gateway_core::telemetry::init(&gateway_config::schema::TelemetryConfig {
-                enabled: false,
-                endpoint: None,
-                service_name: config.telemetry.service_name.clone(),
-            })
-            .expect("disabled telemetry init must not fail");
+            let (_, _, noop_instruments) =
+                gateway_core::telemetry::init(&gateway_config::schema::TelemetryConfig::default())
+                    .expect("disabled telemetry init must not fail");
             Arc::new(noop_instruments)
         }
     };

@@ -1,11 +1,14 @@
 //! OpenTelemetry initialization for the gateway.
 //!
-//! This module builds an OTLP/gRPC trace pipeline and an OTLP/gRPC metrics
-//! pipeline from the gateway's [`TelemetryConfig`]. When telemetry is disabled
-//! it returns usable no-op SDK handles so callers never need to branch on the
-//! enabled flag themselves.
+//! This module builds OTLP trace and metrics pipelines from the gateway's
+//! [`TelemetryConfig`]. The transport protocol (`grpc` or `http`) and extra
+//! headers (bearer tokens, Grafana Cloud instance auth) are configurable.
+//! When telemetry is disabled it returns usable no-op SDK handles so callers
+//! never need to branch on the enabled flag themselves.
 //!
 //! [`TelemetryConfig`]: gateway_config::schema::TelemetryConfig
+
+use std::collections::HashMap;
 
 use gateway_config::schema::TelemetryConfig;
 use opentelemetry::KeyValue;
@@ -16,6 +19,7 @@ use opentelemetry_sdk::runtime;
 use opentelemetry_sdk::trace::TracerProvider;
 use opentelemetry_sdk::{Resource, metrics::SdkMeterProvider};
 use opentelemetry_semantic_conventions::resource::SERVICE_NAME;
+use tonic::metadata::{MetadataMap, MetadataValue};
 
 /// Instrumentation library name attached to every span and metric.
 ///
@@ -95,6 +99,25 @@ impl GatewayInstruments {
 /// Default OTLP endpoint used when `TelemetryConfig.endpoint` is `None`.
 const DEFAULT_OTLP_ENDPOINT: &str = "http://localhost:4317";
 
+/// Convert a header map to a tonic `MetadataMap` for gRPC export.
+///
+/// Values that fail to parse as valid metadata are silently skipped — an
+/// invalid header value is a configuration error that the collector will
+/// surface, not something that should crash the gateway.
+fn headers_to_metadata(headers: &HashMap<String, String>) -> MetadataMap {
+    let mut map = MetadataMap::with_capacity(headers.len());
+    for (key, value) in headers {
+        let metadata_key = match tonic::metadata::MetadataKey::from_bytes(key.as_bytes()) {
+            Ok(k) => k,
+            Err(_) => continue,
+        };
+        if let Ok(val) = MetadataValue::try_from(value.as_str()) {
+            map.insert(metadata_key, val);
+        }
+    }
+    map
+}
+
 /// Errors that can occur while initializing telemetry.
 #[derive(Debug, thiserror::Error)]
 pub enum TelemetryError {
@@ -105,6 +128,10 @@ pub enum TelemetryError {
     /// Building the OTLP metrics pipeline (exporter, provider) failed.
     #[error("failed to initialize OTLP metrics pipeline: {0}")]
     Metrics(#[from] opentelemetry::metrics::MetricsError),
+
+    /// An unsupported protocol was specified.
+    #[error("unsupported telemetry protocol '{0}': expected 'grpc' or 'http'")]
+    UnsupportedProtocol(String),
 }
 
 /// Initializes OpenTelemetry from the given configuration.
@@ -113,11 +140,13 @@ pub enum TelemetryError {
 ///
 /// * When `config.enabled` is `false` — the [default] — returns SDK no-op
 ///   handles that accept spans/counters without erroring, and never fails.
-/// * When `config.enabled` is `true` — builds an OTLP/gRPC exporter against
-///   `config.endpoint` (falling back to [`DEFAULT_OTLP_ENDPOINT`]), tags all
-///   exported telemetry with `config.service_name` via the `service.name`
-///   resource attribute, installs both providers as the process-wide global
-///   providers, and returns live handles.
+/// * When `config.enabled` is `true` — builds an OTLP exporter against
+///   `config.endpoint` (falling back to [`DEFAULT_OTLP_ENDPOINT`]) using
+///   the protocol specified in `config.protocol` (`grpc` or `http`), applies
+///   `config.headers` to every export request, tags all exported telemetry
+///   with `config.service_name` via the `service.name` resource attribute,
+///   installs both providers as the process-wide global providers, and
+///   returns live handles.
 ///
 /// [default]: TelemetryConfig::enabled
 pub fn init(config: &TelemetryConfig) -> Result<(Tracer, Meter, GatewayInstruments), TelemetryError> {
@@ -132,37 +161,83 @@ pub fn init(config: &TelemetryConfig) -> Result<(Tracer, Meter, GatewayInstrumen
         config.service_name.clone(),
     )]);
 
-    let tracer_provider = opentelemetry_otlp::new_pipeline()
-        .tracing()
-        .with_exporter(
-            opentelemetry_otlp::new_exporter()
-                .tonic()
-                .with_endpoint(endpoint),
-        )
-        .with_trace_config(opentelemetry_sdk::trace::Config::default().with_resource(resource.clone()))
-        .install_batch(runtime::Tokio)?;
+    // Build the exporter pipeline based on protocol selection.
+    // tonic (gRPC) uses with_metadata(MetadataMap); HTTP uses with_headers(HashMap).
+    match config.protocol.as_str() {
+        "grpc" => {
+            let tonic_metadata = headers_to_metadata(&config.headers);
 
-    let meter_provider = opentelemetry_otlp::new_pipeline()
-        .metrics(runtime::Tokio)
-        .with_exporter(
-            opentelemetry_otlp::new_exporter()
-                .tonic()
-                .with_endpoint(endpoint),
-        )
-        .with_resource(resource)
-        .build()?;
+            let make_exporter = || {
+                let mut exporter = opentelemetry_otlp::new_exporter()
+                    .tonic()
+                    .with_endpoint(endpoint);
+                if !tonic_metadata.is_empty() {
+                    exporter = exporter.with_metadata(tonic_metadata.clone());
+                }
+                exporter
+            };
 
-    opentelemetry::global::set_tracer_provider(tracer_provider.clone());
-    opentelemetry::global::set_meter_provider(meter_provider.clone());
+            let tracer_provider = opentelemetry_otlp::new_pipeline()
+                .tracing()
+                .with_exporter(make_exporter())
+                .with_trace_config(opentelemetry_sdk::trace::Config::default().with_resource(resource.clone()))
+                .install_batch(runtime::Tokio)?;
 
-    let meter = meter_provider.meter(INSTRUMENTATION_NAME);
-    let instruments = GatewayInstruments::from_meter(&meter);
+            let meter_provider = opentelemetry_otlp::new_pipeline()
+                .metrics(runtime::Tokio)
+                .with_exporter(make_exporter())
+                .with_resource(resource)
+                .build()?;
 
-    Ok((
-        tracer_provider.tracer(INSTRUMENTATION_NAME),
-        meter,
-        instruments,
-    ))
+            opentelemetry::global::set_tracer_provider(tracer_provider.clone());
+            opentelemetry::global::set_meter_provider(meter_provider.clone());
+
+            let meter = meter_provider.meter(INSTRUMENTATION_NAME);
+            let instruments = GatewayInstruments::from_meter(&meter);
+
+            Ok((
+                tracer_provider.tracer(INSTRUMENTATION_NAME),
+                meter,
+                instruments,
+            ))
+        }
+        "http" => {
+            let make_exporter = || {
+                let mut exporter = opentelemetry_otlp::new_exporter()
+                    .http()
+                    .with_endpoint(endpoint);
+                if !config.headers.is_empty() {
+                    exporter = exporter.with_headers(config.headers.clone());
+                }
+                exporter
+            };
+
+            let tracer_provider = opentelemetry_otlp::new_pipeline()
+                .tracing()
+                .with_exporter(make_exporter())
+                .with_trace_config(opentelemetry_sdk::trace::Config::default().with_resource(resource.clone()))
+                .install_batch(runtime::Tokio)?;
+
+            let meter_provider = opentelemetry_otlp::new_pipeline()
+                .metrics(runtime::Tokio)
+                .with_exporter(make_exporter())
+                .with_resource(resource)
+                .build()?;
+
+            opentelemetry::global::set_tracer_provider(tracer_provider.clone());
+            opentelemetry::global::set_meter_provider(meter_provider.clone());
+
+            let meter = meter_provider.meter(INSTRUMENTATION_NAME);
+            let instruments = GatewayInstruments::from_meter(&meter);
+
+            Ok((
+                tracer_provider.tracer(INSTRUMENTATION_NAME),
+                meter,
+                instruments,
+            ))
+        }
+        other => Err(TelemetryError::UnsupportedProtocol(other.to_string())),
+    }
 }
 
 /// Builds provider-free SDK handles for the disabled configuration.
