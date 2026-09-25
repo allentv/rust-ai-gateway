@@ -1,0 +1,9 @@
+{
+  "plugins": ["typescript"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "style": "warn"
+  },
+  "ignorePatterns": ["dist/", "node_modules/"]
+}

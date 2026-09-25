@@ -2,7 +2,7 @@ import { getToken } from './auth.js';
 
 export async function apiFetch(path: string, opts: RequestInit = {}): Promise<Response> {
   const token = getToken();
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(opts.headers as Record<string, string> || {}) };
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(opts.headers as Record<string, string>) };
   if (token) headers['Authorization'] = 'Bearer ' + token;
   return fetch(path, { ...opts, headers });
 }

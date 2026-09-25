@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
-import { isLoggedIn, clearToken, getUserRole } from './auth.js';
+import { clearToken, getUserRole } from './auth.js';
 import { getRoute, onRouteChange, navigate } from './router.js';
 import { Chat } from './chat.js';
 import { Keys } from './keys.js';

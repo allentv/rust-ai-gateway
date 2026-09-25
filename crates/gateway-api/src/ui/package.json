@@ -5,7 +5,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint": "oxlint src/",
+    "lint:fix": "oxlint src/ --fix",
+    "format": "prettier --write src/",
+    "format:check": "prettier --check src/"
   },
   "dependencies": {
     "dompurify": "^3.2.4",
@@ -15,6 +19,8 @@
   "devDependencies": {
     "@preact/preset-vite": "^2.9.0",
     "@types/dompurify": "^3.2.0",
+    "oxlint": "^1.85.0",
+    "prettier": "^3.9.9",
     "typescript": "^7.0.2",
     "vite": "^6.0.0"
   }

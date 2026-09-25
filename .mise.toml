@@ -23,6 +23,18 @@ run = "cd crates/gateway-api/src/ui && pnpm install --frozen-lockfile && pnpm bu
 description = "Start Vite dev server for playground UI"
 run = "cd crates/gateway-api/src/ui && pnpm dev"
 
+[tasks.ui-lint]
+description = "Lint playground UI with oxlint"
+run = "cd crates/gateway-api/src/ui && pnpm lint"
+
+[tasks.ui-format]
+description = "Format playground UI with prettier"
+run = "cd crates/gateway-api/src/ui && pnpm format"
+
+[tasks.ui-format-check]
+description = "Check playground UI formatting"
+run = "cd crates/gateway-api/src/ui && pnpm format:check"
+
 [tasks.build-release]
 description = "Build the workspace (release)"
 run = "cargo build --workspace --release"
