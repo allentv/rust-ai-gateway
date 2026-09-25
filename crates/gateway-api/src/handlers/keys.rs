@@ -178,3 +178,15 @@ pub async fn revoke_key(
 
     Ok(Json(serde_json::json!({ "revoked": true })))
 }
+
+/// GET /v1/keys/:id/requests — return last 10 requests for a key (stub).
+pub async fn key_requests(
+    Extension(_state): Extension<Arc<AppState>>,
+    Path(key_id): Path<String>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    // Stub: in production, query from telemetry/storage
+    Ok(Json(serde_json::json!({
+        "key_id": key_id,
+        "requests": []
+    })))
+}

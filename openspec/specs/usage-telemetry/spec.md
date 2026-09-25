@@ -15,8 +15,8 @@ Provide opt-in anonymized usage reporting and per-feature usage tracking for on-
 | Local file storage | ❌ Not implemented |
 | PostgreSQL/ClickHouse/S3/OTLP backends | ❌ Not implemented |
 | User count, team count | ❌ Not implemented |
-| Weekly/monthly aggregation | ❌ Not implemented |
-| Model usage tracking | ❌ Not implemented |
+| Weekly/monthly aggregation | ✅ Implemented |
+| Model usage tracking | ✅ Implemented |
 | Anonymize config field | ❌ Not implemented |
 
 ---

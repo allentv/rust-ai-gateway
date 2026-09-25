@@ -74,6 +74,18 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             "/v1/keys/:id",
             get(handlers::keys::get_key).delete(handlers::keys::revoke_key),
         )
+        .route("/v1/keys/:id/requests", get(handlers::keys::key_requests))
+        // Error monitoring
+        .route("/v1/errors/stats", get(handlers::errors::error_stats))
+        // Provider health
+        .route(
+            "/v1/providers/health",
+            get(handlers::providers::providers_health),
+        )
+        .route(
+            "/v1/providers/:name/health",
+            post(handlers::providers::provider_health_check),
+        )
         // Event management
         .route("/events", get(handlers::events::list_event_types))
         .route(

@@ -3,7 +3,7 @@ use axum::response::{IntoResponse, Response};
 use rust_embed::Embed;
 
 #[derive(Embed)]
-#[folder = "src/ui/"]
+#[folder = "src/ui/dist/"]
 struct Asset;
 
 /// Serve the main playground page at /ui

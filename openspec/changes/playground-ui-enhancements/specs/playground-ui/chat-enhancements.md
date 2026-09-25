@@ -1,6 +1,6 @@
 ## Purpose
 
-Enhance the chat interface with system prompt configuration, model parameters, response metadata, markdown rendering, and conversation management to provide a complete demo experience.
+Enhance the chat interface with system prompt configuration, model parameters, response metadata, markdown rendering, and conversation management to provide a complete demo experience. The UI is built with TypeScript + Vite + Preact, using pnpm as the package manager.
 
 ## ADDED Requirements
 
