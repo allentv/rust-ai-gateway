@@ -92,20 +92,21 @@ rust-ai-gateway/
 
 - Run `cargo test --workspace` to execute all tests
 - Run `cargo test -p <crate-name>` to test a specific crate
-- **Tests use the `tests/` directory pattern** — each module with tests has a corresponding `tests/` subdirectory:
+- **Tests use inline `#[cfg(test)] mod tests`** — each module with tests has the test block at the bottom of the source file:
+  ```rust
+  // src/foo.rs — production code above
+
+  #[cfg(test)]
+  mod tests {
+      use super::*;
+
+      #[test]
+      fn test_example() { ... }
+  }
   ```
-  src/
-  ├── mod.rs              # declares `#[cfg(test)] mod tests;`
-  ├── foo.rs              # production code
-  └── tests/              # test subdirectory
-      ├── mod.rs          # test helpers + sub-module declarations
-      ├── foo_tests.rs    # tests for foo.rs
-      └── bar_tests.rs    # tests for bar.rs
-  ```
-  - The parent `mod.rs` declares: `#[cfg(test)] mod tests;`
-  - `tests/mod.rs` contains shared helpers and declares sub-modules
-  - Individual test files follow the pattern `<module_name>_tests.rs`
-  - **MAX 400 lines per test file** — split into multiple files if exceeded
+  - Keep tests in the same file as the code they test
+  - Shared test helpers go inside the same `#[cfg(test)] mod tests` block
+  - If a test module exceeds 400 lines, split into sub-modules within the same inline block
 - When modifying code, ensure all existing tests still pass
 - Add tests for new functionality where practical
 
@@ -124,12 +125,12 @@ mise run test-crate gateway-core
 
 ### Test Best Practices
 
-1. **Test file structure**: Use `tests/` directory pattern with `tests/mod.rs` as the root
+1. **Test file structure**: Inline `#[cfg(test)] mod tests` at the bottom of each source file
 2. **Test isolation**: Each test should be independent and not rely on other tests
 3. **Test naming**: Use descriptive test names that explain what is being tested
 4. **Test coverage**: Aim for high test coverage, especially for core logic
 5. **Test assertions**: Use clear assertions with descriptive messages
-6. **Test helpers**: Put shared test utilities in `tests/mod.rs`
+6. **Test helpers**: Put shared test utilities inside the `#[cfg(test)] mod tests` block
 
 ## Build & CI
 
@@ -247,6 +248,66 @@ providers:
 - Prefer workspace-level dependency definitions in root `Cargo.toml`
 - Use `workspace = true` in individual crate `Cargo.toml` files for shared deps
 - Avoid adding unnecessary dependencies — justify each new dependency
+
+## Async Safety Rules
+
+These are critical for this codebase — the gateway is heavily async with tokio.
+
+### Cancel Safety
+- Futures used in `tokio::select!` branches **must** be cancellation-safe. When `select!` drops a branch, any partially-read buffer or accumulation inside that future is silently lost.
+- `mpsc::Receiver::recv()`, `watch::Receiver::changed()`, `tokio::time::sleep`, `AsyncRead::read()` — cancel-safe.
+- `AsyncRead::read_exact()`, `read_to_end()`, collecting into a `Vec` inside a future — **not** cancel-safe. Move state outside the `select!` loop.
+
+### No Locks Across `.await`
+- **Never** hold a `Mutex`/`RwLock` guard across an `.await` point — causes deadlocks and starvation.
+- Pattern: clone data out of the guard, drop the guard, then do async work.
+- Prefer `std::sync::Mutex` for quick non-awaiting operations (faster, no async overhead).
+
+### Clone Before Await
+- Clone `Arc` data before `.await` points — references across suspension make futures `!Send`.
+- Clone only what you need, not the entire `Arc<T>` contents.
+
+### Graceful Shutdown
+- Use `tokio_util::sync::CancellationToken` for cooperative shutdown, not `AtomicBool` flags.
+- Drop a `JoinHandle` does **not** cancel the task — it detaches. Use `CancellationToken` + `select!`.
+
+## Numeric & Memory Safety
+
+### Integer Overflow
+- Never rely on debug-panics or release-wrapping for integer arithmetic. Use explicit methods:
+  - `checked_add`/`checked_sub` — returns `None` on overflow (propagate error)
+  - `saturating_add`/`saturating_sub` — clamps at type bounds
+  - `wrapping_add`/`wrapping_sub` — intentional modular arithmetic
+- Token counts (`u32`) and cost calculations (`u64`) should use `saturating_*` or `checked_*`.
+
+### Casting
+- Never use `as` for narrowing integer casts (`u32 as u8` silently truncates). Use `TryFrom`/`try_into()`.
+- Use `From`/`into()` for widening casts (always lossless, compile-time verified).
+
+### `mem::take` / `mem::replace`
+- Use `std::mem::take(&mut self.field)` to move a value out of `&mut self` without cloning — swaps with `Default::default()`.
+- Use `mem::replace` when the replacement isn't `Default`.
+- Common pattern: draining a buffer, transitioning state machines, extracting from `Option<T>` via `.take()`.
+
+### `with_capacity`
+- Use `Vec::with_capacity(n)`, `HashMap::with_capacity(n)` when the size is known or estimable — avoids reallocation in loops.
+
+## API Design Patterns
+
+### `#[must_use]`
+- Mark builder methods, pure functions, and types where ignoring the result is a bug with `#[must_use]`.
+- Builder pattern: every `self`-consuming method returning `Self` should be `#[must_use]`.
+
+### `#[non_exhaustive]`
+- Use `#[non_exhaustive]` on public enums and structs for forward compatibility — allows adding variants/fields without breaking downstream.
+
+### Parse, Don't Validate
+- At API boundaries, parse input into validated types immediately. Don't pass raw strings around and validate later.
+- Example: `ApiKey::parse(raw)` at the auth middleware boundary, not `validate_api_key_format(&raw)` returning bool.
+
+### Error Context
+- Add context to errors at each propagation site: `.context("loading config")` or `.with_context(|| format!("loading {}", path))`.
+- Use `with_context()` (lazy) when the message includes runtime data; `context()` for static strings.
 
 ## Common Pitfalls
 

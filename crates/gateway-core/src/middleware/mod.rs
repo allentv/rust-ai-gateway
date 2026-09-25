@@ -390,4 +390,1402 @@ impl CostMeter {
 }
 
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::auth_layer::AuthLayer;
+    use super::cache_layer::CacheLayer;
+    use super::cost_meter_layer::CostMeterLayer;
+    use super::rate_limit_layer::RateLimitLayer;
+    use super::{AuthValidator, ChatCache, CostMeter, ProviderName, ProviderRateLimiter};
+    use crate::types::{ChatRequest, ChatResponse, TokenUsage};
+    use axum::{
+        body::Body,
+        extract::Request,
+        http::{StatusCode, header},
+        response::Response,
+    };
+    use gateway_config::schema::*;
+    use std::collections::HashMap;
+    use std::convert::Infallible;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tower::Layer;
+    use tower::ServiceExt;
+    use tower::service_fn;
+
+    // ===== Shared test helpers =====
+
+    pub(crate) fn test_request(model: &str) -> ChatRequest {
+        ChatRequest {
+            messages: vec![],
+            model: model.to_string(),
+            max_tokens: None,
+            temperature: None,
+            stream: false,
+            provider: None,
+        }
+    }
+
+    pub(crate) fn test_response() -> ChatResponse {
+        ChatResponse {
+            id: "test".to_string(),
+            content: "hello".to_string(),
+            usage: TokenUsage::new(10, 20),
+            model: "gpt-4".to_string(),
+            provider: "openai".to_string(),
+            created_at: chrono::Utc::now(),
+        }
+    }
+
+    // ===== Core unit tests =====
+
+    #[tokio::test]
+    async fn test_rate_limiter_creation() {
+        let mut providers = HashMap::new();
+        providers.insert(
+            "openai".to_string(),
+            ProviderConfig {
+                api_key: "test".to_string(),
+                base_url: "https://api.openai.com/v1".to_string(),
+                models: vec![],
+                rate_limit: Some(RateLimitConfig {
+                    requests_per_minute: Some(60),
+                    tokens_per_minute: None,
+                }),
+            },
+        );
+
+        let limiter = ProviderRateLimiter::from_config(&providers);
+        assert!(limiter.check_rate_limit("openai").await.is_ok());
+        assert!(limiter.check_rate_limit("unknown").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_cache_operations() {
+        let config = CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        };
+        let cache = ChatCache::new(&config).await.unwrap();
+
+        let request = test_request("gpt-4");
+
+        assert!(cache.get(&request).await.is_none());
+
+        let response = test_response();
+
+        cache.put(&request, &response).await;
+
+        let cached = cache.get(&request).await;
+        assert!(cached.is_some());
+        let bytes = cached.unwrap();
+        assert!(String::from_utf8_lossy(&bytes).contains("hello"));
+        let parsed: ChatResponse = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(parsed.content, "hello");
+        assert_eq!(parsed.usage.total_tokens, 30);
+    }
+
+    #[tokio::test]
+    async fn test_cache_disabled() {
+        let config = CacheConfig {
+            enabled: false,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        };
+        let cache = ChatCache::new(&config).await.unwrap();
+
+        let request = test_request("gpt-4");
+        let response = test_response();
+
+        assert!(cache.get(&request).await.is_none());
+        cache.put(&request, &response).await;
+        assert!(cache.get(&request).await.is_none());
+        assert_eq!(cache.stats().entry_count, 0);
+    }
+
+    #[tokio::test]
+    async fn test_cache_key_uniqueness() {
+        let config = CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        };
+        let cache = ChatCache::new(&config).await.unwrap();
+
+        let request = |temperature: Option<f32>, max_tokens: Option<u32>| ChatRequest {
+            messages: vec![],
+            model: "gpt-4".to_string(),
+            max_tokens,
+            temperature,
+            stream: false,
+            provider: None,
+        };
+
+        let req_a = request(Some(0.5), Some(100));
+        let req_b = request(Some(0.7), Some(100));
+        let req_c = request(Some(0.5), Some(200));
+
+        cache.put(&req_a, &test_response()).await;
+
+        assert!(cache.get(&req_a).await.is_some());
+        assert!(cache.get(&req_b).await.is_none());
+        assert!(cache.get(&req_c).await.is_none());
+
+        let req_dup = request(Some(0.5), Some(100));
+        assert!(cache.get(&req_dup).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn test_cache_clear() {
+        let config = CacheConfig {
+            enabled: true,
+            ttl_seconds: 60,
+            max_size: 100,
+            ..Default::default()
+        };
+        let cache = ChatCache::new(&config).await.unwrap();
+
+        let request = test_request("gpt-4");
+        cache.put(&request, &test_response()).await;
+        assert!(cache.get(&request).await.is_some());
+
+        cache.clear().await;
+
+        assert!(cache.get(&request).await.is_none());
+    }
+
+    #[test]
+    fn test_auth_validator() {
+        let validator = AuthValidator::new(vec!["key1".to_string()], true);
+
+        assert!(validator.validate_api_key(Some("key1")).is_ok());
+        assert!(validator.validate_api_key(Some("wrong")).is_err());
+        assert!(validator.validate_api_key(None).is_err());
+
+        let validator2 = AuthValidator::new(vec![], false);
+        assert!(validator2.validate_api_key(None).is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_cost_meter() {
+        let config = MeteringConfig {
+            enabled: true,
+            metrics: vec![
+                MetricType::RequestCount,
+                MetricType::TokenUsage,
+                MetricType::CostEstimate,
+            ],
+        };
+        let meter = CostMeter::new(&config);
+
+        let usage = TokenUsage::new(100, 50);
+        meter.record_request("openai", &usage).await;
+        meter.record_estimated_cost(1_000_000).await;
+
+        let stats = meter.stats().await;
+        assert_eq!(stats.total_requests, 1);
+        assert_eq!(stats.total_prompt_tokens, 100);
+        assert_eq!(stats.total_completion_tokens, 50);
+        assert_eq!(stats.total_tokens, 150);
+        assert_eq!(stats.provider_requests.get("openai"), Some(&1));
+        assert_eq!(stats.provider_tokens.get("openai"), Some(&150));
+        assert_eq!(stats.estimated_cost, 1_000_000);
+    }
+
+    // ===== Layer tests =====
+
+    #[tokio::test]
+    async fn test_auth_layer_rejects_missing_key() {
+        let validator = Arc::new(AuthValidator::new(vec!["secret".to_string()], true));
+        let layer = AuthLayer::new(validator);
+
+        let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+        let svc = layer.layer(inner);
+
+        let req = Request::builder()
+            .method("POST")
+            .uri("/chat")
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        let resp = svc.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+        let req = Request::builder()
+            .method("POST")
+            .uri("/chat")
+            .header("content-type", "application/json")
+            .header(header::AUTHORIZATION, "secret")
+            .body(Body::from("{}"))
+            .unwrap();
+        let resp = svc.oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(&body[..], b"ok");
+    }
+
+    #[tokio::test]
+    async fn test_rate_limit_layer_passthrough() {
+        let limiter = Arc::new(ProviderRateLimiter::from_config(&HashMap::new()));
+        let layer = RateLimitLayer::new(limiter);
+
+        let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+        let svc = layer.layer(inner);
+
+        let mut req = Request::builder()
+            .method("POST")
+            .uri("/chat")
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        req.extensions_mut()
+            .insert(ProviderName("openai".to_string()));
+
+        let resp = svc.oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(&body[..], b"ok");
+    }
+
+    #[tokio::test]
+    async fn test_cache_layer_hit() {
+        let cache = Arc::new(
+            ChatCache::new(&CacheConfig {
+                enabled: true,
+                ttl_seconds: 60,
+                max_size: 100,
+                ..Default::default()
+            })
+            .await
+            .unwrap(),
+        );
+
+        let request = test_request("gpt-4");
+        let mut response = test_response();
+        response.content = "cached-content".to_string();
+        cache.put(&request, &response).await;
+
+        let inner_calls = Arc::new(AtomicUsize::new(0));
+        let inner_calls_clone = inner_calls.clone();
+        let inner = service_fn(move |_req: Request| {
+            let calls = inner_calls_clone.clone();
+            async move {
+                calls.fetch_add(1, Ordering::Relaxed);
+                Ok::<_, Infallible>(Response::new(Body::from("uncached")))
+            }
+        });
+
+        let layer = CacheLayer::new(cache);
+        let svc = layer.layer(inner);
+
+        let req = Request::builder()
+            .method("POST")
+            .uri("/chat")
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::to_vec(&request).unwrap()))
+            .unwrap();
+        let resp = svc.oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(inner_calls.load(Ordering::Relaxed), 0);
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("cached-content"));
+    }
+
+    #[tokio::test]
+    async fn test_cache_layer_miss_forwards() {
+        let cache = Arc::new(
+            ChatCache::new(&CacheConfig {
+                enabled: true,
+                ttl_seconds: 60,
+                max_size: 100,
+                ..Default::default()
+            })
+            .await
+            .unwrap(),
+        );
+        let layer = CacheLayer::new(cache);
+
+        let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("fresh"))) });
+        let svc = layer.layer(inner);
+
+        let request = test_request("gpt-4");
+        let req = Request::builder()
+            .method("POST")
+            .uri("/chat")
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::to_vec(&request).unwrap()))
+            .unwrap();
+        let resp = svc.oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(&body[..], b"fresh");
+    }
+
+    #[tokio::test]
+    async fn test_cost_meter_layer() {
+        let meter = Arc::new(CostMeter::new(&MeteringConfig {
+            enabled: true,
+            metrics: vec![
+                MetricType::RequestCount,
+                MetricType::TokenUsage,
+                MetricType::CostEstimate,
+            ],
+        }));
+        let response = test_response();
+        let inner = service_fn(move |_req: Request| {
+            let bytes = serde_json::to_vec(&response).unwrap();
+            async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+        });
+
+        let layer = CostMeterLayer::new(meter.clone());
+        let svc = layer.layer(inner);
+
+        let request = test_request("gpt-4");
+        let req = Request::builder()
+            .method("POST")
+            .uri("/chat")
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::to_vec(&request).unwrap()))
+            .unwrap();
+        let resp = svc.oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let stats = meter.stats().await;
+        assert_eq!(stats.total_requests, 1);
+        assert_eq!(stats.provider_requests.get("openai"), Some(&1));
+        assert_eq!(stats.provider_tokens.get("openai"), Some(&30));
+        assert!(stats.estimated_cost > 0);
+    }
+
+    // ===== Sub-module tests =====
+
+    mod auth_layer_tests {
+        use super::super::AuthValidator;
+        use super::super::auth_layer::AuthLayer;
+        use axum::{
+            body::Body,
+            extract::Request,
+            http::{StatusCode, header},
+            response::Response,
+        };
+        use std::convert::Infallible;
+        use std::sync::Arc;
+        use tower::Layer;
+        use tower::ServiceExt;
+        use tower::service_fn;
+
+        #[tokio::test]
+        async fn test_auth_layer_wrong_key_rejects() {
+            let validator = Arc::new(AuthValidator::new(vec!["secret".to_string()], true));
+            let layer = AuthLayer::new(validator);
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .header(header::AUTHORIZATION, "wrong-key")
+                .body(Body::from("{}"))
+                .unwrap();
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+            let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(json["error"]["type"], "authentication_error");
+        }
+
+        #[tokio::test]
+        async fn test_auth_layer_not_required_passes_without_key() {
+            let validator = Arc::new(AuthValidator::new(vec!["secret".to_string()], false));
+            let layer = AuthLayer::new(validator);
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+        }
+
+        #[tokio::test]
+        async fn test_auth_layer_empty_keys_required_rejects_missing() {
+            let validator = Arc::new(AuthValidator::new(vec![], true));
+            let layer = AuthLayer::new(validator);
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+        }
+
+        #[tokio::test]
+        async fn test_auth_layer_empty_keys_required_accepts_any_key() {
+            let validator = Arc::new(AuthValidator::new(vec![], true));
+            let layer = AuthLayer::new(validator);
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .header(header::AUTHORIZATION, "any-key-at-all")
+                .body(Body::from("{}"))
+                .unwrap();
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(&body[..], b"ok");
+        }
+
+        #[tokio::test]
+        async fn test_auth_layer_multiple_keys_only_matching_passes() {
+            let validator = Arc::new(AuthValidator::new(
+                vec!["key-a".to_string(), "key-b".to_string()],
+                true,
+            ));
+            let layer = AuthLayer::new(validator);
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(header::AUTHORIZATION, "key-a")
+                .body(Body::from("{}"))
+                .unwrap();
+            let resp = svc.clone().oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(header::AUTHORIZATION, "key-c")
+                .body(Body::from("{}"))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+        }
+
+        #[tokio::test]
+        async fn test_auth_layer_response_body_contains_error_type() {
+            let validator = Arc::new(AuthValidator::new(vec!["real-key".to_string()], true));
+            let layer = AuthLayer::new(validator);
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(header::AUTHORIZATION, "bad-key")
+                .body(Body::from("{}"))
+                .unwrap();
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+            let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert!(
+                json["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Invalid API key")
+            );
+        }
+    }
+
+    mod cache_layer_tests {
+        use super::super::ChatCache;
+        use super::super::cache_layer::CacheLayer;
+        use super::test_request;
+        use crate::types::{ChatRequest, ChatResponse};
+        use axum::{
+            body::Body,
+            extract::Request,
+            http::{StatusCode, header::CONTENT_TYPE},
+            response::Response,
+        };
+        use gateway_config::schema::CacheConfig;
+        use std::convert::Infallible;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tower::Layer;
+        use tower::ServiceExt;
+        use tower::service_fn;
+
+        fn chat_response_json() -> String {
+            serde_json::to_string(&ChatResponse {
+                id: "resp-1".to_string(),
+                content: "cached-body".to_string(),
+                usage: crate::types::TokenUsage::new(10, 20),
+                model: "gpt-4".to_string(),
+                provider: "openai".to_string(),
+                created_at: chrono::Utc::now(),
+            })
+            .unwrap()
+        }
+
+        #[tokio::test]
+        async fn test_cache_layer_get_request_passthrough() {
+            let cache = Arc::new(
+                ChatCache::new(&CacheConfig {
+                    enabled: true,
+                    ttl_seconds: 60,
+                    max_size: 100,
+                    ..Default::default()
+                })
+                .await
+                .unwrap(),
+            );
+            let layer = CacheLayer::new(cache);
+
+            let inner_called = Arc::new(AtomicUsize::new(0));
+            let called = inner_called.clone();
+            let inner = service_fn(move |_req: Request| {
+                let c = called.clone();
+                async move {
+                    c.fetch_add(1, Ordering::Relaxed);
+                    Ok::<_, Infallible>(Response::new(Body::from("get-response")))
+                }
+            });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("GET")
+                .uri("/chat")
+                .body(Body::empty())
+                .unwrap();
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(inner_called.load(Ordering::Relaxed), 1);
+        }
+
+        #[tokio::test]
+        async fn test_cache_layer_non_json_post_passthrough() {
+            let cache = Arc::new(
+                ChatCache::new(&CacheConfig {
+                    enabled: true,
+                    ttl_seconds: 60,
+                    max_size: 100,
+                    ..Default::default()
+                })
+                .await
+                .unwrap(),
+            );
+            let layer = CacheLayer::new(cache);
+
+            let inner_called = Arc::new(AtomicUsize::new(0));
+            let called = inner_called.clone();
+            let inner = service_fn(move |_req: Request| {
+                let c = called.clone();
+                async move {
+                    c.fetch_add(1, Ordering::Relaxed);
+                    Ok::<_, Infallible>(Response::new(Body::from("text-response")))
+                }
+            });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "text/plain")
+                .body(Body::from("some text"))
+                .unwrap();
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(inner_called.load(Ordering::Relaxed), 1);
+        }
+
+        #[tokio::test]
+        async fn test_cache_layer_invalid_json_passthrough() {
+            let cache = Arc::new(
+                ChatCache::new(&CacheConfig {
+                    enabled: true,
+                    ttl_seconds: 60,
+                    max_size: 100,
+                    ..Default::default()
+                })
+                .await
+                .unwrap(),
+            );
+            let layer = CacheLayer::new(cache);
+
+            let inner_called = Arc::new(AtomicUsize::new(0));
+            let called = inner_called.clone();
+            let inner = service_fn(move |_req: Request| {
+                let c = called.clone();
+                async move {
+                    c.fetch_add(1, Ordering::Relaxed);
+                    Ok::<_, Infallible>(Response::new(Body::from("inner-response")))
+                }
+            });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from("not-valid-json"))
+                .unwrap();
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(inner_called.load(Ordering::Relaxed), 1);
+        }
+
+        #[tokio::test]
+        async fn test_cache_layer_streaming_not_cached() {
+            let cache = Arc::new(
+                ChatCache::new(&CacheConfig {
+                    enabled: true,
+                    ttl_seconds: 60,
+                    max_size: 100,
+                    ..Default::default()
+                })
+                .await
+                .unwrap(),
+            );
+            let layer = CacheLayer::new(cache.clone());
+
+            let inner = service_fn(|_req: Request| async {
+                let resp_body = chat_response_json();
+                Ok::<_, Infallible>(Response::new(Body::from(resp_body)))
+            });
+            let svc = layer.layer(inner);
+
+            let request = ChatRequest {
+                messages: vec![],
+                model: "gpt-4".to_string(),
+                max_tokens: None,
+                temperature: None,
+                stream: true,
+                provider: None,
+            };
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            assert!(cache.get(&request).await.is_none());
+        }
+
+        #[tokio::test]
+        async fn test_cache_layer_error_response_not_cached() {
+            let cache = Arc::new(
+                ChatCache::new(&CacheConfig {
+                    enabled: true,
+                    ttl_seconds: 60,
+                    max_size: 100,
+                    ..Default::default()
+                })
+                .await
+                .unwrap(),
+            );
+            let layer = CacheLayer::new(cache.clone());
+
+            let inner = service_fn(|_req: Request| async {
+                Ok::<_, Infallible>(
+                    Response::builder()
+                        .status(StatusCode::INTERNAL_SERVER_ERROR)
+                        .body(Body::from("error"))
+                        .unwrap(),
+                )
+            });
+            let svc = layer.layer(inner);
+
+            let request = test_request("gpt-4");
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+            assert!(cache.get(&request).await.is_none());
+        }
+
+        #[tokio::test]
+        async fn test_cache_layer_disabled_passthrough() {
+            let cache = Arc::new(
+                ChatCache::new(&CacheConfig {
+                    enabled: false,
+                    ttl_seconds: 60,
+                    max_size: 100,
+                    ..Default::default()
+                })
+                .await
+                .unwrap(),
+            );
+
+            let inner_calls = Arc::new(AtomicUsize::new(0));
+            let called = inner_calls.clone();
+            let inner = service_fn(move |_req: Request| {
+                let c = called.clone();
+                async move {
+                    c.fetch_add(1, Ordering::Relaxed);
+                    let resp_body = chat_response_json();
+                    Ok::<_, Infallible>(Response::new(Body::from(resp_body)))
+                }
+            });
+
+            let layer = CacheLayer::new(cache);
+            let svc = layer.layer(inner);
+
+            let request = test_request("gpt-4");
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let _ = svc.clone().oneshot(req).await.unwrap();
+            assert_eq!(inner_calls.load(Ordering::Relaxed), 1);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let _ = svc.oneshot(req).await.unwrap();
+            assert_eq!(inner_calls.load(Ordering::Relaxed), 2);
+        }
+
+        #[tokio::test]
+        async fn test_cache_layer_caches_valid_response() {
+            let cache = Arc::new(
+                ChatCache::new(&CacheConfig {
+                    enabled: true,
+                    ttl_seconds: 60,
+                    max_size: 100,
+                    ..Default::default()
+                })
+                .await
+                .unwrap(),
+            );
+            let layer = CacheLayer::new(cache.clone());
+
+            let inner_calls = Arc::new(AtomicUsize::new(0));
+            let called = inner_calls.clone();
+            let inner = service_fn(move |_req: Request| {
+                let c = called.clone();
+                async move {
+                    c.fetch_add(1, Ordering::Relaxed);
+                    let resp_body = chat_response_json();
+                    Ok::<_, Infallible>(Response::new(Body::from(resp_body)))
+                }
+            });
+            let svc = layer.layer(inner);
+
+            let request = test_request("gpt-4");
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let resp = svc.clone().oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(inner_calls.load(Ordering::Relaxed), 1);
+
+            assert!(cache.get(&request).await.is_some());
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(inner_calls.load(Ordering::Relaxed), 1);
+
+            let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert!(String::from_utf8_lossy(&body).contains("cached-body"));
+        }
+    }
+
+    mod cost_meter_layer_tests {
+        use super::super::cost_meter_layer::CostMeterLayer;
+        use super::super::{CostMeter, ProviderName};
+        use super::{test_request, test_response};
+        use axum::{
+            body::Body,
+            extract::Request,
+            http::{StatusCode, header::CONTENT_TYPE},
+            response::Response,
+        };
+        use gateway_config::schema::{MeteringConfig, MetricType};
+        use std::convert::Infallible;
+        use std::sync::Arc;
+        use tower::Layer;
+        use tower::ServiceExt;
+        use tower::service_fn;
+
+        #[tokio::test]
+        async fn test_cost_meter_layer_get_passthrough() {
+            let meter = Arc::new(CostMeter::new(&MeteringConfig {
+                enabled: true,
+                metrics: vec![MetricType::RequestCount, MetricType::TokenUsage],
+            }));
+            let layer = CostMeterLayer::new(meter.clone());
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("GET")
+                .uri("/chat")
+                .body(Body::empty())
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let stats = meter.stats().await;
+            assert_eq!(stats.total_requests, 0);
+        }
+
+        #[tokio::test]
+        async fn test_cost_meter_layer_non_json_post_passthrough() {
+            let meter = Arc::new(CostMeter::new(&MeteringConfig {
+                enabled: true,
+                metrics: vec![MetricType::RequestCount, MetricType::TokenUsage],
+            }));
+            let layer = CostMeterLayer::new(meter.clone());
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "text/plain")
+                .body(Body::from("some text"))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let stats = meter.stats().await;
+            assert_eq!(stats.total_requests, 0);
+        }
+
+        #[tokio::test]
+        async fn test_cost_meter_layer_invalid_json_passthrough() {
+            let meter = Arc::new(CostMeter::new(&MeteringConfig {
+                enabled: true,
+                metrics: vec![MetricType::RequestCount, MetricType::TokenUsage],
+            }));
+            let layer = CostMeterLayer::new(meter.clone());
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from("not-valid-chat-request"))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let stats = meter.stats().await;
+            assert_eq!(stats.total_requests, 0);
+        }
+
+        #[tokio::test]
+        async fn test_cost_meter_layer_uses_extension_provider() {
+            let meter = Arc::new(CostMeter::new(&MeteringConfig {
+                enabled: true,
+                metrics: vec![
+                    MetricType::RequestCount,
+                    MetricType::TokenUsage,
+                    MetricType::CostEstimate,
+                ],
+            }));
+            let response = test_response();
+            let inner = service_fn(move |_req: Request| {
+                let bytes = serde_json::to_vec(&response).unwrap();
+                async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+            });
+
+            let layer = CostMeterLayer::new(meter.clone());
+            let svc = layer.layer(inner);
+
+            let request = test_request("gpt-4");
+            let mut req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            req.extensions_mut()
+                .insert(ProviderName("anthropic".to_string()));
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let stats = meter.stats().await;
+            assert_eq!(stats.total_requests, 1);
+            assert_eq!(stats.provider_requests.get("anthropic"), Some(&1));
+            assert_eq!(stats.provider_requests.get("openai"), None);
+            assert!(stats.estimated_cost > 0);
+        }
+
+        #[tokio::test]
+        async fn test_cost_meter_layer_multiple_requests() {
+            let meter = Arc::new(CostMeter::new(&MeteringConfig {
+                enabled: true,
+                metrics: vec![
+                    MetricType::RequestCount,
+                    MetricType::TokenUsage,
+                    MetricType::CostEstimate,
+                ],
+            }));
+            let response = test_response();
+            let inner = service_fn(move |_req: Request| {
+                let bytes = serde_json::to_vec(&response).unwrap();
+                async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+            });
+
+            let layer = CostMeterLayer::new(meter.clone());
+            let svc = layer.layer(inner);
+
+            let request = test_request("gpt-4");
+
+            for _ in 0..2 {
+                let req = Request::builder()
+                    .method("POST")
+                    .uri("/chat")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                    .unwrap();
+                let resp = svc.clone().oneshot(req).await.unwrap();
+                assert_eq!(resp.status(), StatusCode::OK);
+            }
+
+            let stats = meter.stats().await;
+            assert_eq!(stats.total_requests, 2);
+            assert_eq!(stats.provider_requests.get("openai"), Some(&2));
+            assert_eq!(stats.provider_tokens.get("openai"), Some(&60));
+            assert!(stats.estimated_cost > 0);
+        }
+
+        #[tokio::test]
+        async fn test_cost_meter_layer_disabled_no_recording() {
+            let meter = Arc::new(CostMeter::new(&MeteringConfig {
+                enabled: false,
+                metrics: vec![MetricType::RequestCount, MetricType::TokenUsage],
+            }));
+            let response = test_response();
+            let inner = service_fn(move |_req: Request| {
+                let bytes = serde_json::to_vec(&response).unwrap();
+                async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+            });
+
+            let layer = CostMeterLayer::new(meter.clone());
+            let svc = layer.layer(inner);
+
+            let request = test_request("gpt-4");
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let stats = meter.stats().await;
+            assert_eq!(stats.total_requests, 0);
+            assert_eq!(stats.total_tokens, 0);
+            assert_eq!(stats.estimated_cost, 0);
+        }
+
+        #[tokio::test]
+        async fn test_cost_meter_layer_usage_headers_present_when_enabled() {
+            let meter = Arc::new(CostMeter::new(&MeteringConfig {
+                enabled: true,
+                metrics: vec![
+                    MetricType::RequestCount,
+                    MetricType::TokenUsage,
+                    MetricType::CostEstimate,
+                ],
+            }));
+            let response = test_response();
+            let inner = service_fn(move |_req: Request| {
+                let bytes = serde_json::to_vec(&response).unwrap();
+                async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+            });
+
+            let layer = CostMeterLayer::new(meter.clone());
+            let svc = layer.layer(inner);
+
+            let request = test_request("gpt-4");
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let headers = resp.headers();
+            assert!(headers.get("x-tributary-usage-input-tokens").is_some());
+            assert!(headers.get("x-tributary-usage-output-tokens").is_some());
+            assert!(headers.get("x-tributary-usage-total-tokens").is_some());
+            assert!(headers.get("x-tributary-cost-micros").is_some());
+
+            assert_eq!(
+                headers
+                    .get("x-tributary-usage-input-tokens")
+                    .unwrap()
+                    .to_str()
+                    .unwrap(),
+                "10"
+            );
+            assert_eq!(
+                headers
+                    .get("x-tributary-usage-output-tokens")
+                    .unwrap()
+                    .to_str()
+                    .unwrap(),
+                "20"
+            );
+            assert_eq!(
+                headers
+                    .get("x-tributary-usage-total-tokens")
+                    .unwrap()
+                    .to_str()
+                    .unwrap(),
+                "30"
+            );
+        }
+
+        #[tokio::test]
+        async fn test_cost_meter_layer_headers_absent_when_disabled() {
+            let meter = Arc::new(CostMeter::new(&MeteringConfig {
+                enabled: false,
+                metrics: vec![
+                    MetricType::RequestCount,
+                    MetricType::TokenUsage,
+                    MetricType::CostEstimate,
+                ],
+            }));
+            let response = test_response();
+            let inner = service_fn(move |_req: Request| {
+                let bytes = serde_json::to_vec(&response).unwrap();
+                async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+            });
+
+            let layer = CostMeterLayer::new(meter.clone());
+            let svc = layer.layer(inner);
+
+            let request = test_request("gpt-4");
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let headers = resp.headers();
+            assert!(headers.get("x-tributary-usage-input-tokens").is_none());
+            assert!(headers.get("x-tributary-usage-output-tokens").is_none());
+            assert!(headers.get("x-tributary-usage-total-tokens").is_none());
+            assert!(headers.get("x-tributary-cost-micros").is_none());
+        }
+
+        #[tokio::test]
+        async fn test_cost_meter_layer_cost_header_absent_without_cost_estimate_metric() {
+            let meter = Arc::new(CostMeter::new(&MeteringConfig {
+                enabled: true,
+                metrics: vec![MetricType::RequestCount, MetricType::TokenUsage],
+            }));
+            let response = test_response();
+            let inner = service_fn(move |_req: Request| {
+                let bytes = serde_json::to_vec(&response).unwrap();
+                async move { Ok::<_, Infallible>(Response::new(Body::from(bytes))) }
+            });
+
+            let layer = CostMeterLayer::new(meter.clone());
+            let svc = layer.layer(inner);
+
+            let request = test_request("gpt-4");
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                .unwrap();
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let headers = resp.headers();
+            assert!(headers.get("x-tributary-usage-input-tokens").is_some());
+            assert!(headers.get("x-tributary-cost-micros").is_none());
+        }
+    }
+
+    mod rate_limit_layer_tests {
+        use super::super::rate_limit_layer::RateLimitLayer;
+        use super::super::{KeyRateLimiter, ProviderName, ProviderRateLimiter};
+        use axum::{body::Body, extract::Request, http::StatusCode, response::Response};
+        use gateway_config::schema::{ProviderConfig, RateLimitConfig};
+        use std::collections::HashMap;
+        use std::convert::Infallible;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tower::Layer;
+        use tower::ServiceExt;
+        use tower::service_fn;
+
+        #[tokio::test]
+        async fn test_rate_limit_no_provider_extension_uses_unknown() {
+            let limiter = Arc::new(ProviderRateLimiter::from_config(&HashMap::new()));
+            let layer = RateLimitLayer::new(limiter);
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+        }
+
+        #[tokio::test]
+        async fn test_rate_limit_exhaustion_returns_429() {
+            let mut providers = HashMap::new();
+            providers.insert(
+                "openai".to_string(),
+                ProviderConfig {
+                    api_key: "test".to_string(),
+                    base_url: "https://api.openai.com/v1".to_string(),
+                    models: vec![],
+                    rate_limit: Some(RateLimitConfig {
+                        requests_per_minute: Some(1),
+                        tokens_per_minute: None,
+                    }),
+                },
+            );
+            let limiter = Arc::new(ProviderRateLimiter::from_config(&providers));
+            let layer = RateLimitLayer::new(limiter);
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let mut req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+            req.extensions_mut()
+                .insert(ProviderName("openai".to_string()));
+            let resp = svc.clone().oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let mut req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+            req.extensions_mut()
+                .insert(ProviderName("openai".to_string()));
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+
+            assert!(resp.headers().contains_key("retry-after"));
+
+            let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(json["error"]["type"], "rate_limit_exceeded");
+        }
+
+        #[tokio::test]
+        async fn test_rate_limit_different_providers_independent() {
+            let mut providers = HashMap::new();
+            providers.insert(
+                "openai".to_string(),
+                ProviderConfig {
+                    api_key: "test".to_string(),
+                    base_url: "https://api.openai.com/v1".to_string(),
+                    models: vec![],
+                    rate_limit: Some(RateLimitConfig {
+                        requests_per_minute: Some(1),
+                        tokens_per_minute: None,
+                    }),
+                },
+            );
+            let limiter = Arc::new(ProviderRateLimiter::from_config(&providers));
+            let layer = RateLimitLayer::new(limiter);
+            let inner = service_fn(|_req: Request| async { Ok::<_, Infallible>(Response::new(Body::from("ok"))) });
+            let svc = layer.layer(inner);
+
+            let mut req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+            req.extensions_mut()
+                .insert(ProviderName("openai".to_string()));
+            let resp = svc.clone().oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+
+            let mut req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+            req.extensions_mut()
+                .insert(ProviderName("anthropic".to_string()));
+            let resp = svc.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+        }
+
+        #[tokio::test]
+        async fn test_rate_limit_layer_inner_service_always_called() {
+            let mut providers = HashMap::new();
+            providers.insert(
+                "openai".to_string(),
+                ProviderConfig {
+                    api_key: "test".to_string(),
+                    base_url: "https://api.openai.com/v1".to_string(),
+                    models: vec![],
+                    rate_limit: Some(RateLimitConfig {
+                        requests_per_minute: Some(1),
+                        tokens_per_minute: None,
+                    }),
+                },
+            );
+            let limiter = Arc::new(ProviderRateLimiter::from_config(&providers));
+            let layer = RateLimitLayer::new(limiter);
+
+            let inner_called = Arc::new(AtomicBool::new(false));
+            let called = inner_called.clone();
+            let inner = service_fn(move |_req: Request| {
+                let c = called.clone();
+                async move {
+                    c.store(true, Ordering::Relaxed);
+                    Ok::<_, Infallible>(Response::new(Body::from("ok")))
+                }
+            });
+            let svc = layer.layer(inner);
+
+            let mut req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+            req.extensions_mut()
+                .insert(ProviderName("openai".to_string()));
+            let _ = svc.clone().oneshot(req).await.unwrap();
+
+            let mut req = Request::builder()
+                .method("POST")
+                .uri("/chat")
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+            req.extensions_mut()
+                .insert(ProviderName("openai".to_string()));
+            let _ = svc.oneshot(req).await.unwrap();
+
+            assert!(inner_called.load(Ordering::Relaxed));
+        }
+
+        #[tokio::test]
+        async fn test_key_rate_limiter_no_config_always_passes() {
+            let limiter = KeyRateLimiter::from_config(None);
+            assert!(limiter.check_rate_limit("any-key").await.is_ok());
+        }
+
+        #[tokio::test]
+        async fn test_key_rate_limiter_exhaustion_returns_error() {
+            let config = Some(RateLimitConfig {
+                requests_per_minute: Some(1),
+                tokens_per_minute: None,
+            });
+            let limiter = KeyRateLimiter::from_config(config.as_ref());
+
+            assert!(limiter.check_rate_limit("test-key").await.is_ok());
+
+            let err = limiter.check_rate_limit("test-key").await.unwrap_err();
+            assert!(
+                matches!(err, crate::error::GatewayError::RateLimitExceeded(_)),
+                "expected RateLimitExceeded, got: {:?}",
+                err
+            );
+        }
+
+        #[tokio::test]
+        async fn test_key_rate_limiter_shared_quota_across_keys() {
+            let config = Some(RateLimitConfig {
+                requests_per_minute: Some(1),
+                tokens_per_minute: None,
+            });
+            let limiter = KeyRateLimiter::from_config(config.as_ref());
+
+            assert!(limiter.check_rate_limit("key-a").await.is_ok());
+
+            assert!(limiter.check_rate_limit("key-b").await.is_err());
+        }
+    }
+}
