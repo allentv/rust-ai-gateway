@@ -1,9 +1,14 @@
 import { isLoggedIn } from './auth.js';
 
 const VIEWS: Record<string, string> = {
-  '/': 'view-chat', '/chat': 'view-chat', '/login': 'view-login',
-  '/keys': 'view-keys', '/users': 'view-users', '/usage': 'view-usage',
-  '/operations': 'view-operations', '/providers': 'view-providers',
+  '/': 'view-chat',
+  '/chat': 'view-chat',
+  '/login': 'view-login',
+  '/keys': 'view-keys',
+  '/users': 'view-users',
+  '/usage': 'view-usage',
+  '/operations': 'view-operations',
+  '/providers': 'view-providers',
 };
 
 export function getRoute(): string {

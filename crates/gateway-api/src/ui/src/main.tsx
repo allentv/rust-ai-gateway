@@ -49,11 +49,23 @@ function Login() {
         <form onSubmit={handleSubmit}>
           <div class="form-group">
             <label>Email</label>
-            <input name="email" type="email" required autoComplete="email" placeholder="admin@example.com" />
+            <input
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="admin@example.com"
+            />
           </div>
           <div class="form-group">
             <label>Password</label>
-            <input name="password" type="password" required autoComplete="current-password" placeholder="••••••••" />
+            <input
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              placeholder="••••••••"
+            />
           </div>
           <button type="submit" class="btn" style="width:100%;margin-top:8px" disabled={loading}>
             {loading ? 'Signing in…' : 'Sign In'}
@@ -70,42 +82,93 @@ function Header({ route }: { route: string }) {
     <header>
       <h1>Tributary Playground</h1>
       <nav>
-        <a href="#/" class={route === '/' ? 'active' : ''}>Chat</a>
-        <a href="#/keys" class={route === '/keys' ? 'active' : ''}>Keys</a>
-        <a href="#/users" class={route === '/users' ? 'active' : ''}>Users</a>
-        {isAdmin && <a href="#/usage" class={route === '/usage' ? 'active' : ''}>Usage</a>}
-        {isAdmin && <a href="#/operations" class={route === '/operations' ? 'active' : ''}>Operations</a>}
-        {isAdmin && <a href="#/providers" class={route === '/providers' ? 'active' : ''}>Providers</a>}
+        <a href="#/" class={route === '/' ? 'active' : ''}>
+          Chat
+        </a>
+        <a href="#/keys" class={route === '/keys' ? 'active' : ''}>
+          Keys
+        </a>
+        <a href="#/users" class={route === '/users' ? 'active' : ''}>
+          Users
+        </a>
+        {isAdmin && (
+          <a href="#/usage" class={route === '/usage' ? 'active' : ''}>
+            Usage
+          </a>
+        )}
+        {isAdmin && (
+          <a href="#/operations" class={route === '/operations' ? 'active' : ''}>
+            Operations
+          </a>
+        )}
+        {isAdmin && (
+          <a href="#/providers" class={route === '/providers' ? 'active' : ''}>
+            Providers
+          </a>
+        )}
       </nav>
-      <button class="btn-ghost btn-sm" onClick={() => { clearToken(); navigate('/login'); }}>Logout</button>
+      <button
+        class="btn-ghost btn-sm"
+        onClick={() => {
+          clearToken();
+          navigate('/login');
+        }}
+      >
+        Logout
+      </button>
     </header>
   );
 }
 
 function UsageDashboard() {
-  return <div class="dash-wrap"><h2>Usage Dashboard</h2><p>Coming soon</p></div>;
+  return (
+    <div class="dash-wrap">
+      <h2>Usage Dashboard</h2>
+      <p>Coming soon</p>
+    </div>
+  );
 }
 
 function OperationsDashboard() {
-  return <div class="dash-wrap"><h2>Operations</h2><p>Coming soon</p></div>;
+  return (
+    <div class="dash-wrap">
+      <h2>Operations</h2>
+      <p>Coming soon</p>
+    </div>
+  );
 }
 
 function Providers() {
-  return <div class="dash-wrap"><h2>Providers</h2><p>Coming soon</p></div>;
+  return (
+    <div class="dash-wrap">
+      <h2>Providers</h2>
+      <p>Coming soon</p>
+    </div>
+  );
 }
 
 function App() {
   const [route, setRoute] = useState(getRoute());
-  useEffect(() => { onRouteChange(() => setRoute(getRoute())); }, []);
+  useEffect(() => {
+    onRouteChange(() => setRoute(getRoute()));
+  }, []);
 
   if (route === '/login') return <Login />;
 
-  const view = route === '/keys' ? <Keys />
-    : route === '/users' ? <Users />
-    : route === '/usage' ? <UsageDashboard />
-    : route === '/operations' ? <OperationsDashboard />
-    : route === '/providers' ? <Providers />
-    : <Chat />;
+  const view =
+    route === '/keys' ? (
+      <Keys />
+    ) : route === '/users' ? (
+      <Users />
+    ) : route === '/usage' ? (
+      <UsageDashboard />
+    ) : route === '/operations' ? (
+      <OperationsDashboard />
+    ) : route === '/providers' ? (
+      <Providers />
+    ) : (
+      <Chat />
+    );
 
   return (
     <>

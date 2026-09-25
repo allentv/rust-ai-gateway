@@ -6,5 +6,5 @@ export function toast(msg: string, type = 'info'): void {
   el.textContent = msg;
   el.className = type + ' show';
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.className = '', 3000);
+  toastTimer = setTimeout(() => (el.className = ''), 3000);
 }
