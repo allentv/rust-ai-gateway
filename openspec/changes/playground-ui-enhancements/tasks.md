@@ -52,9 +52,8 @@
 - [x] 3.4 Add usage over time line chart
   - Verify: Chart displays with day/week/month granularity
 
-- [ ] 3.5 Extend `GET /v1/usage/stats` with period and model filters
+- [x] 3.5 Extend `GET /v1/usage/stats` with period and model filters
   - Verify: API returns filtered aggregate data
-  - Note: Requires core telemetry module changes (DailyUsage time-based queries). Frontend period selector is implemented; backend returns all-time stats until telemetry is extended.
 
 ## 4. Operations Dashboard
 

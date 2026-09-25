@@ -5,33 +5,55 @@ Document the frontend architecture for the Tributary playground UI — a single-
 ## Architecture
 
 ### Stack
-- **Runtime**: Preact 10.25.4 + HTM 3.1.1 (loaded from CDN, ~3KB gzipped total)
-- **No build step**: All files served as-is by `rust_embed` from `crates/gateway-api/src/ui/`
+- **Framework**: Preact 10.25.4 with JSX (via Vite)
+- **Language**: TypeScript (type safety during development)
+- **Build tool**: Vite (fast HMR, tree-shaking, minification)
+- **Package manager**: pnpm
 - **Backend**: Existing axum JSON REST APIs — no backend changes required for frontend features
+
+### Build Pipeline
+```
+TypeScript source (src/) → Vite build → Static JS/CSS (dist/) → rust-embed serves from binary
+```
+
+- **Dev**: `pnpm dev` — Vite dev server with HMR (localhost:5173)
+- **Build**: `pnpm build` — outputs to `dist/` (~19KB gzipped)
+- **Integration**: `cargo build` picks up `dist/` via `rust_embed #[folder = "dist/"]`
+- **Mise task**: `mise run ui-build` runs `cd crates/gateway-api/src/ui && pnpm build`
 
 ### File Structure
 ```
 crates/gateway-api/src/ui/
-├── index.html              # Shell: loads Preact+HTM CDN, mounts <App/>
-├── styles.css              # All CSS (dark theme, layout, components)
-└── js/
-    ├── api.js              # Auth, fetch helpers, toast, utilities
-    ├── router.js           # Hash-based SPA routing
-    ├── app.js              # Root component, mounts views by route
-    └── components/
-        ├── toast.js        # Toast notification
-        ├── login.js        # Login form
-        ├── header.js       # Navigation header
-        ├── chat.js         # Chat interface with streaming
-        ├── keys.js         # API key management
-        ├── users.js        # User listing
-        ├── usage.js        # Usage dashboard
-        ├── operations.js   # Operations dashboard
-        └── providers.js    # Provider management
+├── src/                        # TypeScript source
+│   ├── app.tsx                 # Root component, mounts views by route
+│   ├── api.ts                  # Auth, fetch helpers, toast, utilities
+│   ├── router.ts               # Hash-based SPA routing
+│   ├── global.d.ts             # Preact JSX type declarations
+│   └── components/
+│       ├── toast.tsx            # Toast notification
+│       ├── login.tsx            # Login form
+│       ├── header.tsx           # Navigation header
+│       ├── chat.tsx             # Chat interface with streaming
+│       ├── keys.tsx             # API key management
+│       ├── users.tsx            # User listing
+│       ├── usage.tsx            # Usage dashboard
+│       ├── operations.tsx       # Operations dashboard
+│       └── providers.tsx        # Provider management
+├── index.html                  # Vite entry point
+├── styles.css                  # All CSS (dark theme, layout, components)
+├── vite.config.ts              # Vite config (Preact JSX, build output)
+├── tsconfig.json               # TypeScript config
+├── package.json                # pnpm dependencies
+├── dist/                       # Build output (gitignored, served by rust-embed)
+│   ├── index.html
+│   └── assets/
+│       ├── app-[hash].js
+│       └── styles-[hash].css
+└── mod.rs                      # rust-embed serves from dist/
 ```
 
 ### Routing
-Hash-based SPA routing (`#/keys`, `#/users`, etc.). Route → view mapping in `router.js`. Auth check redirects to `/login` if no token.
+Hash-based SPA routing (`#/keys`, `#/users`, etc.). Route → view mapping in `router.ts`. Auth check redirects to `/login` if no token.
 
 ### Data Flow
 1. Component mounts → `useEffect` calls `apiJson()` (fetch + JSON)
@@ -42,12 +64,12 @@ Hash-based SPA routing (`#/keys`, `#/users`, etc.). Route → view mapping in `r
 ### Authentication
 JWT stored in `localStorage`. `apiFetch()` attaches `Authorization: Bearer` header. `getUserRole()` decodes JWT for RBAC (admin-only tabs).
 
-### CDN Dependencies
-- `https://cdn.jsdelivr.net/npm/preact@10.25.4/dist/preact.min.js` (~4KB)
-- `https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.module.js` (~1KB)
-- `https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js` (~14KB) — markdown rendering
+### Dependencies
+All dependencies are bundled via Vite (no CDN):
+- `preact` (~4KB) — UI framework
+- `marked` (~14KB) — markdown rendering
 
-If CDN is unavailable, UI shows blank page. Mitigation: bundle into binary (~19KB) for offline/airgapped deployments.
+Fully self-contained — works offline/airgapped without CDN.
 
 ### Provider Name Detection
 Model-to-provider mapping via prefix matching in `chat.js`: `gpt*` → OpenAI, `claude*` → Anthropic, `gemini*` → Google, `llama*` → Meta, `mistral*` → Mistral. Fallback: "Unknown".
@@ -66,6 +88,6 @@ New endpoints added to support UI features:
 Stubs return empty data — real implementation requires telemetry/storage integration.
 
 ## Non-Goals
-- TypeScript (no build step constraint)
 - Global state management (overkill for admin UI)
 - Server-side rendering (static files only)
+- SSR/hydration (static SPA only)

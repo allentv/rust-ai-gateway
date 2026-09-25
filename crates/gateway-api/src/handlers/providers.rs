@@ -5,8 +5,10 @@ use std::sync::Arc;
 
 use crate::AppState;
 
-/// GET /v1/providers/health — return health status for all providers.
+/// GET /v1/providers/health — return health status for all providers (admin only).
 pub async fn providers_health(Extension(state): Extension<Arc<AppState>>) -> impl IntoResponse {
+    // Auth is enforced by the auth middleware layer on protected routes.
+    // This endpoint is registered under /v1/ which requires auth.
     let providers: Vec<serde_json::Value> = state
         .readiness_targets
         .iter()

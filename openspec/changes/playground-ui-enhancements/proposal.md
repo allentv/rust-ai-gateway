@@ -1,6 +1,6 @@
 ## Why
 
-The playground UI is the primary demo surface for customer evaluations. Currently, it lacks critical features that customers expect: system prompt configuration, model parameters, response metadata, and markdown rendering. These gaps make the gateway appear incomplete during demos and reduce confidence in the product.
+The playground UI is the primary demo surface for customer evaluations. Currently, it lacks critical features that customers expect: system prompt configuration, model parameters, response metadata, and markdown rendering. These gaps make the gateway appear incomplete during demos and reduce confidence in the product. The UI is being migrated from vanilla JS to TypeScript + Vite + Preact for type safety and maintainability as features grow.
 
 ## What Changes
 
