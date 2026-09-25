@@ -1,6 +1,6 @@
 # Configuration
 
-The gateway is configured declaratively. Config schemas and validation live in `crates/gateway-config/` (see `src/schema.rs` and `src/validation/mod.rs`). Behavior is governed by the [configuration spec](../openspec/specs/configuration/spec.md).
+The gateway is configured declaratively. Config schemas and validation live in `crates/gateway-config/` (see `src/schema/` and `src/validation/mod.rs`). Behavior is governed by the [configuration spec](../openspec/specs/configuration/spec.md).
 
 ## Formats and loading
 
@@ -49,7 +49,7 @@ cargo run --bin gateway-cli -- config validate <path>
 
 ## Reference
 
-The full schema in `crates/gateway-config/src/schema.rs`:
+The full schema in `crates/gateway-config/src/schema/`:
 
 ```yaml
 server:

@@ -201,8 +201,8 @@ When adding a new provider:
 1. **Create a new file** in `crates/gateway-core/src/providers/`
 2. **Implement the `Provider` trait** from `traits.rs`
 3. **Add the provider to the `mod.rs` re-exports**
-4. **Add configuration schema** in `gateway-config/src/schema.rs`
-5. **Update validation logic** in `gateway-config/src/validation.rs`
+4. **Add configuration schema** in `gateway-config/src/schema/` (split by domain: `core.rs`, `auth.rs`, `events.rs`, `observability.rs`)
+5. **Update validation logic** in `gateway-config/src/validation/mod.rs`
 
 ### Provider Trait
 
@@ -220,8 +220,8 @@ pub trait Provider: Send + Sync {
 
 - Configuration supports both YAML and TOML formats
 - Environment variables can be referenced as `${VAR_NAME}`
-- Config validation is done in `gateway-config/src/validation.rs`
-- Schema definitions are in `gateway-config/src/schema.rs`
+- Config validation is done in `gateway-config/src/validation/mod.rs`
+- Schema definitions are in `gateway-config/src/schema/` (modular: `core.rs`, `auth.rs`, `events.rs`, `observability.rs`)
 
 ### Configuration Example
 
@@ -331,7 +331,7 @@ These are critical for this codebase — the gateway is heavily async with tokio
 ### Config Validation
 
 - Configuration must be validated at startup, not at request time
-- Use `gateway-config/src/validation.rs` for validation logic
+- Use `gateway-config/src/validation/mod.rs` for validation logic
 
 ## Performance Considerations
 
@@ -361,8 +361,8 @@ These are critical for this codebase — the gateway is heavily async with tokio
 1. Create a new file in `crates/gateway-core/src/providers/`
 2. Implement the `Provider` trait
 3. Add the provider to `mod.rs`
-4. Add configuration schema in `gateway-config/src/schema.rs`
-5. Update validation in `gateway-config/src/validation.rs`
+4. Add configuration schema in `gateway-config/src/schema/` (split by domain)
+5. Update validation in `gateway-config/src/validation/mod.rs`
 6. Add tests for the new provider
 
 #### Adding Middleware
@@ -443,8 +443,8 @@ mise run lint
 - Create a new file in `crates/gateway-core/src/providers/`
 - Implement the `Provider` trait from `traits.rs`
 - Add the provider to `mod.rs` re-exports
-- Add configuration schema in `gateway-config/src/schema.rs`
-- Update validation in `gateway-config/src/validation.rs`
+- Add configuration schema in `gateway-config/src/schema/` (split by domain)
+- Update validation in `gateway-config/src/validation/mod.rs`
 
 ### Adding Tests
 

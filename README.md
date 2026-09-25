@@ -1,27 +1,32 @@
 # Rust AI Gateway
 
-A high-throughput, low-latency proxy for AI provider APIs. Your application talks to one unified endpoint; the gateway handles routing, rate limiting, cost metering, and response caching across OpenAI, Anthropic, and other providers.
+A high-throughput, low-latency proxy for AI provider APIs. Your application talks to one unified endpoint; the gateway handles routing, rate limiting, cost metering, response caching, and event-driven plugin pipelines across OpenAI, Anthropic, and other providers.
 
 **Key capabilities:**
 
-- **Provider abstraction** — unified interface for OpenAI, Anthropic, and custom providers
+- **Provider abstraction** — unified interface for OpenAI, Anthropic, Google, and custom providers
 - **Streaming** — transparent SSE passthrough with no buffering overhead
 - **Rate limiting** — per-key and per-provider token bucket limiting via `governor`
 - **Cost metering** — track token usage and estimated cost per request, key, and provider
-- **Response caching** — deduplicate identical requests with configurable TTL
-- **Config** — declarative YAML/TOML configuration with `${ENV_VAR}` substitution
-- **Observability** — tracing and OpenTelemetry integration
+- **Response caching** — deduplicate identical requests with configurable TTL (memory or Redis)
+- **Event system** — async event bus with filtered subscriptions, webhook delivery, and priority-based plugin dispatch
+- **Plugin system** — built-in plugins for alerting, audit logging, cache warming, header injection, metrics export, and provider health monitoring
+- **User & API key management** — JWT authentication, user store, API key lifecycle, SSO merge, invitation flows
+- **Config** — declarative YAML/TOML configuration with `${ENV_VAR}` substitution and schema validation
+- **Observability** — tracing, OpenTelemetry metrics, and OTLP export
+- **Embedded UI** — Vite+TypeScript web playground for chat, key management, and user administration
 
 ## Architecture
 
-A Cargo workspace with four crates, each with a clear responsibility:
+A Cargo workspace with five crates, each with a clear responsibility:
 
 | Crate | Responsibility |
 |-------|----------------|
-| `gateway-core` | Domain types, provider trait + implementations (OpenAI, Anthropic), routing, middleware |
-| `gateway-api` | Axum HTTP server: chat completions, health/readiness probes |
-| `gateway-cli` | CLI for configuration validation and management |
-| `gateway-config` | Configuration schema definitions and validation (YAML/TOML/JSON) |
+| `gateway-core` | Domain types, provider trait + implementations (OpenAI, Anthropic, Google), routing, middleware, storage, telemetry, user/key stores |
+| `gateway-api` | Axum HTTP server: chat completions, health/readiness probes, user/key/event/usage handlers, embedded web UI |
+| `gateway-cli` | CLI for configuration validation, status, cache management, and bootstrapping |
+| `gateway-config` | Configuration schema definitions and validation (YAML/TOML/JSON) with modular schema types |
+| `gateway-events` | Event bus, filtered subscriptions, plugin system, webhook delivery, plugin registry |
 
 ## Getting Started
 
@@ -118,6 +123,22 @@ GET /health   # liveness probe
 GET /ready    # readiness probe (checks configured providers)
 ```
 
+### Management Endpoints
+
+```
+POST   /v1/auth/login          # JWT login
+POST   /v1/auth/register       # User registration
+GET    /v1/users               # List users
+GET    /v1/users/:id           # Get user
+POST   /v1/invitations         # Create invitation
+GET    /v1/keys                # List API keys
+POST   /v1/keys                # Create API key
+DELETE /v1/keys/:id            # Revoke API key
+GET    /v1/usage/stats         # Usage statistics
+GET    /v1/events/subscriptions # List event subscriptions
+POST   /v1/events/publish      # Publish event
+```
+
 ### Errors
 
 Errors return structured responses with appropriate HTTP status codes:
@@ -143,4 +164,4 @@ Errors return structured responses with appropriate HTTP status codes:
 
 ## License
 
-MIT — see the [LICENSE](LICENSE) file.
+BSL 1.1 (Business Source License) — free for non-production use; commercial license required for production/SaaS. See [LICENSE](LICENSE).

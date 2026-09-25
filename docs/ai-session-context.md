@@ -47,7 +47,7 @@ Snapshot (see the specs for normative detail): middleware is implemented and wir
 | File | Status | Lines | Description |
 |------|--------|-------|-------------|
 | `src/lib.rs` | ✅ | ~5 | Module declarations, re-exports `schema`, `validation` |
-| `src/schema.rs` | ✅ | ~150 | All config types: `GatewayConfig`, `ServerConfig`, `ProviderConfig`, `RateLimitConfig`, `RoutingConfig`, `CacheConfig`, `TelemetryConfig`, `MeteringConfig` (derived Default), `MetricType` |
+| `src/schema/` | ✅ | ~150 | Config types split by domain: `core.rs` (GatewayConfig, ServerConfig, ProviderConfig, etc.), `auth.rs`, `events.rs`, `observability.rs` |
 | `src/validation/mod.rs` | ✅ | ~120 | Config loading (YAML/TOML/JSON), env var resolution (`${VAR}`), validation. References tests module. |
 | `src/validation/tests.rs` | ✅ | ~350 | 25 comprehensive tests: env var resolution, validate rules, load from YAML/TOML/JSON, auto-detect format, error cases, env resolution in config loading |
 
@@ -150,7 +150,7 @@ pub trait Provider: Send + Sync {
 
 Each maps to an HTTP status code via `From<GatewayError> for (StatusCode, Json<Value>)`.
 
-### Config types (`gateway-config/src/schema.rs`)
+### Config types (`gateway-config/src/schema/`)
 
 `GatewayConfig` → `ServerConfig` (host, port, workers), `providers: HashMap<String, ProviderConfig>`, `RoutingConfig` (default_provider, fallback_providers), `CacheConfig` (enabled, ttl_seconds, max_size), `TelemetryConfig`, `MeteringConfig`
 
