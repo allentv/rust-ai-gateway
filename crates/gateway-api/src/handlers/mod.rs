@@ -2,6 +2,7 @@ pub mod auth;
 pub mod cache;
 pub mod chat;
 pub mod errors;
+pub mod events;
 pub mod health;
 pub mod invitations;
 pub mod keys;
@@ -21,6 +22,7 @@ pub(crate) mod tests {
     };
     use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, ProviderRateLimiter};
     use gateway_core::router::Router as CoreRouter;
+    use gateway_events::{EventBus, PluginManager, PluginRegistry, SubscriptionStore};
     use serde_json::Value;
     use std::collections::HashMap;
     use std::sync::Arc;
@@ -53,6 +55,7 @@ pub(crate) mod tests {
             auth: AuthConfig::default(),
             storage: StorageConfig::default(),
             usage_telemetry: Default::default(),
+            events: Default::default(),
         }
     }
 
@@ -60,6 +63,8 @@ pub(crate) mod tests {
         let router = CoreRouter::new(config).expect("Failed to create test router");
         let (_, _, instruments) =
             gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
+        let event_bus = EventBus::new(1024);
+        let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
         Arc::new(AppState {
             router: Arc::new(router),
             rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -85,6 +90,10 @@ pub(crate) mod tests {
             usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
                 &config.usage_telemetry,
             )),
+            event_bus,
+            plugin_manager,
+            plugin_registry: Arc::new(PluginRegistry::new()),
+            subscription_store: Arc::new(SubscriptionStore::new()),
             password_auth_disabled: false,
             config: config.clone(),
         })
@@ -95,6 +104,8 @@ pub(crate) mod tests {
         let router = CoreRouter::new(&config).expect("Failed to create empty router");
         let (_, _, instruments) =
             gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
+        let event_bus = EventBus::new(1024);
+        let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
         Arc::new(AppState {
             router: Arc::new(router),
             rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -116,6 +127,10 @@ pub(crate) mod tests {
             usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
                 &config.usage_telemetry,
             )),
+            event_bus,
+            plugin_manager,
+            plugin_registry: Arc::new(PluginRegistry::new()),
+            subscription_store: Arc::new(SubscriptionStore::new()),
             password_auth_disabled: false,
             config: config.clone(),
         })
@@ -126,6 +141,8 @@ pub(crate) mod tests {
         let router = CoreRouter::new(&config).expect("Failed to create router");
         let (_, _, instruments) =
             gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
+        let event_bus = EventBus::new(1024);
+        let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
         Arc::new(AppState {
             router: Arc::new(router),
             rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
@@ -147,6 +164,10 @@ pub(crate) mod tests {
             usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
                 &config.usage_telemetry,
             )),
+            event_bus,
+            plugin_manager,
+            plugin_registry: Arc::new(PluginRegistry::new()),
+            subscription_store: Arc::new(SubscriptionStore::new()),
             password_auth_disabled: false,
             config: config.clone(),
         })

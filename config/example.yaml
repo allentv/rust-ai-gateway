@@ -161,3 +161,70 @@ storage:
   # database_path: "gateway.db"
   # Maximum number of connections in the pool (default: 5)
   # max_connections: 5
+
+# Events and plugin configuration
+events:
+  # Enable the internal event bus (default: true)
+  enabled: true
+  # Maximum events buffered in the broadcast channel (default: 1024)
+  capacity: 1024
+
+  # Built-in plugins — execute in priority order (lower = earlier)
+  plugins:
+    - name: "header-injection"
+      enabled: true
+      priority: 100
+      subscribe_to:
+        - "RequestReceived"
+      config:
+        headers: []
+        # - name: "X-Gateway-Version"
+        #   value: "1.0.0"
+        # - name: "X-Deployment-Env"
+        #   value: "${DEPLOYMENT_ENV}"
+
+    - name: "audit-logger"
+      enabled: true
+      priority: 100
+      subscribe_to:
+        - "RequestReceived"
+        - "RequestForwarded"
+        - "ResponseReceived"
+        - "ResponseSent"
+        - "ErrorOccurred"
+
+    - name: "metrics-exporter"
+      enabled: true
+      priority: 200
+      subscribe_to:
+        - "RequestReceived"
+        - "ResponseReceived"
+        - "ErrorOccurred"
+        - "CacheHit"
+        - "CacheMiss"
+      config:
+        export_interval: 60
+
+    - name: "alerting"
+      enabled: true
+      priority: 300
+      subscribe_to:
+        - "ErrorOccurred"
+        - "RateLimitExceeded"
+        - "ProviderHealthChanged"
+      config:
+        # webhook_url: "${ALERT_WEBHOOK_URL}"
+        error_rate_threshold: 0.1
+        latency_threshold_ms: 5000
+
+    - name: "provider-health-monitor"
+      enabled: true
+      priority: 400
+      subscribe_to:
+        - "ProviderHealthChanged"
+
+    - name: "cache-warmer"
+      enabled: false
+      priority: 500
+      subscribe_to:
+        - "ConfigReloaded"

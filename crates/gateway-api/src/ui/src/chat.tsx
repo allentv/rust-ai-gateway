@@ -1,13 +1,21 @@
-import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { apiFetch, apiJson } from './api.js';
 import { esc } from './utils.js';
+
 
 interface Message {
   role: 'user' | 'assistant' | 'system';
   content: string;
   latency?: string;
   provider?: string;
+  streaming?: boolean;
+}
+
+const PROVIDER_MAP: Record<string, string> = { 'gpt': 'OpenAI', 'claude': 'Anthropic', 'gemini': 'Google', 'llama': 'Meta', 'mistral': 'Mistral' };
+
+function renderMarkdown(content: string): string {
+  if (typeof marked === 'undefined' || typeof DOMPurify === 'undefined') return esc(content);
+  return DOMPurify.sanitize((marked as { parse: (s: string) => string }).parse(content));
 }
 
 export function Chat() {
@@ -39,8 +47,7 @@ export function Chat() {
     if (!text || isStreaming) return;
     setInput('');
     setUsage(null);
-    const userMsg: Message = { role: 'user', content: text };
-    const newMessages = [...messages, userMsg];
+    const newMessages = [...messages, { role: 'user' as const, content: text }];
     setMessages(newMessages);
     setIsStreaming(true);
 
@@ -74,15 +81,14 @@ export function Chat() {
             const delta = JSON.parse(data).choices?.[0]?.delta;
             if (delta?.content) {
               fullText += delta.content;
-              setMessages(prev => [...prev.slice(0, -1), { role: 'assistant', content: fullText, streaming: true } as Message]);
+              setMessages(prev => [...prev.slice(0, -1), { role: 'assistant', content: fullText, streaming: true }]);
             }
           } catch { /* skip malformed */ }
         }
       }
 
       const latency = ((Date.now() - startTime) / 1000).toFixed(1);
-      const providerMap: Record<string, string> = { 'gpt': 'OpenAI', 'claude': 'Anthropic', 'gemini': 'Google', 'llama': 'Meta', 'mistral': 'Mistral' };
-      const provider = Object.entries(providerMap).find(([k]) => model.toLowerCase().startsWith(k))?.[1] || 'Unknown';
+      const provider = Object.entries(PROVIDER_MAP).find(([k]) => model.toLowerCase().startsWith(k))?.[1] || 'Unknown';
       setMessages(prev => [...prev.slice(0, -1), { role: 'assistant', content: fullText, latency, provider }]);
 
       const hdr = (name: string) => resp.headers.get('x-tributary-' + name);
@@ -101,52 +107,64 @@ export function Chat() {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
   }
 
-  const renderMarkdown = (content: string): string => {
-    if (typeof marked === 'undefined' || typeof DOMPurify === 'undefined') return esc(content);
-    return DOMPurify.sanitize((marked as { parse: (s: string) => string }).parse(content));
-  };
+  return (
+    <div class="chat-wrap">
+      <div class="model-bar">
+        <label>Model:</label>
+        <select value={model} onChange={e => setModel((e.target as HTMLSelectElement).value)}>
+          {models.map(m => <option value={m}>{m}</option>)}
+        </select>
+        <button class="btn btn-sm btn-outline" onClick={() => { setMessages([]); setUsage(null); }}>Clear Chat</button>
+      </div>
 
-  return h('div', { class: 'chat-wrap' },
-    h('div', { class: 'model-bar' },
-      h('label', { style: 'font-size:13px;color:var(--text-dim)' }, 'Model:'),
-      h('select', { value: model, onChange: (e: Event) => setModel((e.target as HTMLSelectElement).value) },
-        ...models.map(m => h('option', { value: m }, m))
-      ),
-      h('button', { class: 'btn btn-sm btn-outline', onClick: () => { setMessages([]); setUsage(null); } }, 'Clear Chat'),
-    ),
-    h('div', { class: 'form-group' },
-      h('label', { style: 'font-size:13px;color:var(--text-dim)' }, 'System Prompt'),
-      h('textarea', { value: systemPrompt, onInput: (e: Event) => setSystemPrompt((e.target as HTMLTextAreaElement).value), placeholder: 'Optional system prompt…', rows: 2, style: 'resize:vertical;min-height:40px;font-size:13px' }),
-    ),
-    h('div', { class: 'param-bar' },
-      h('label', null, `Temperature: ${temperature}`,
-        h('input', { type: 'range', min: 0, max: 2, step: 0.1, value: temperature, onInput: (e: Event) => setTemperature(parseFloat((e.target as HTMLInputElement).value)) })
-      ),
-      h('label', null, 'Max Tokens: ',
-        h('input', { type: 'number', value: maxTokens, onInput: (e: Event) => setMaxTokens((e.target as HTMLInputElement).value), placeholder: 'auto', min: 1, style: 'width:80px' })
-      ),
-    ),
-    h('div', { class: 'messages', ref: messagesRef },
-      ...messages.map((m, i) => h('div', { class: `msg ${m.role}`, key: i },
-        h('div', null,
-          h('div', { class: 'label' }, m.role === 'user' ? 'You' : m.role === 'system' ? 'System' : 'Assistant'),
-          h('div', { class: 'bubble', dangerouslySetInnerHTML: { __html: m.role === 'assistant' ? renderMarkdown(m.content) : esc(m.content) } }),
-          m.latency && h('div', { class: 'footer' },
-            m.provider && h('span', null, `Provider: ${m.provider}`),
-            h('span', null, `Latency: ${m.latency}s`),
-          ),
-        )
-      ))
-    ),
-    usage && h('div', { class: 'usage-bar' },
-      h('span', null, 'Input: ', h('span', { class: 'val' }, usage.input)),
-      h('span', null, 'Output: ', h('span', { class: 'val' }, usage.output)),
-      h('span', null, 'Total: ', h('span', { class: 'val' }, usage.total)),
-      h('span', null, 'Cost: ', h('span', { class: 'val' }, usage.cost && usage.cost !== '0' ? '$' + (parseInt(usage.cost) / 1e6).toFixed(6) : '—')),
-    ),
-    h('div', { class: 'chat-input' },
-      h('textarea', { value: input, onInput: (e: Event) => setInput((e.target as HTMLTextAreaElement).value), onKeyDown: handleKeyDown, placeholder: 'Type a message…', rows: 1, style: 'resize:none;min-height:48px;max-height:160px' }),
-      h('button', { class: 'btn', onClick: sendChat, disabled: isStreaming }, isStreaming ? '…' : 'Send'),
-    ),
+      <div class="form-group">
+        <label>System Prompt</label>
+        <textarea value={systemPrompt} onInput={e => setSystemPrompt((e.target as HTMLTextAreaElement).value)}
+          placeholder="Optional system prompt…" rows={2} style="resize:vertical;min-height:40px;font-size:13px" />
+      </div>
+
+      <div class="param-bar">
+        <label>Temperature: {temperature}
+          <input type="range" min={0} max={2} step={0.1} value={temperature}
+            onInput={e => setTemperature(parseFloat((e.target as HTMLInputElement).value))} />
+        </label>
+        <label>Max Tokens:
+          <input type="number" value={maxTokens} onInput={e => setMaxTokens((e.target as HTMLInputElement).value)}
+            placeholder="auto" min={1} style="width:80px" />
+        </label>
+      </div>
+
+      <div class="messages" ref={messagesRef}>
+        {messages.map((m, i) => (
+          <div class={`msg ${m.role}`} key={i}>
+            <div>
+              <div class="label">{m.role === 'user' ? 'You' : m.role === 'system' ? 'System' : 'Assistant'}</div>
+              <div class="bubble" dangerouslySetInnerHTML={{ __html: m.role === 'assistant' ? renderMarkdown(m.content) : esc(m.content) }} />
+              {m.latency && (
+                <div class="footer">
+                  {m.provider && <span>Provider: {m.provider}</span>}
+                  <span>Latency: {m.latency}s</span>
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {usage && (
+        <div class="usage-bar">
+          <span>Input: <span class="val">{usage.input}</span></span>
+          <span>Output: <span class="val">{usage.output}</span></span>
+          <span>Total: <span class="val">{usage.total}</span></span>
+          <span>Cost: <span class="val">{usage.cost && usage.cost !== '0' ? '$' + (parseInt(usage.cost) / 1e6).toFixed(6) : '—'}</span></span>
+        </div>
+      )}
+
+      <div class="chat-input">
+        <textarea value={input} onInput={e => setInput((e.target as HTMLTextAreaElement).value)}
+          onKeyDown={handleKeyDown} placeholder="Type a message…" rows={1} />
+        <button class="btn" onClick={sendChat} disabled={isStreaming}>{isStreaming ? '…' : 'Send'}</button>
+      </div>
+    </div>
   );
 }
