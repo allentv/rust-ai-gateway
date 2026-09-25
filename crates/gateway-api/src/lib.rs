@@ -5,7 +5,7 @@ use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimit
 use gateway_core::router::Router;
 use gateway_core::storage::StorageBackend;
 use gateway_core::telemetry::GatewayInstruments;
-use gateway_events::{EventBus, PluginManager, SubscriptionStore};
+use gateway_events::{EventBus, PluginManager, PluginRegistry, SubscriptionStore};
 
 pub mod handlers;
 pub mod middleware;
@@ -47,6 +47,8 @@ pub struct AppState {
     pub event_bus: EventBus,
     /// Plugin manager for event-driven plugins
     pub plugin_manager: Arc<PluginManager>,
+    /// Plugin registry for priority-ordered dispatch
+    pub plugin_registry: Arc<PluginRegistry>,
     /// Webhook subscription store
     pub subscription_store: Arc<SubscriptionStore>,
     /// Whether password-based login is disabled (SSO enabled)

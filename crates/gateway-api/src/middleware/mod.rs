@@ -122,6 +122,7 @@ mod tests {
             )),
             event_bus: event_bus.clone(),
             plugin_manager: Arc::new(gateway_events::PluginManager::new(event_bus)),
+            plugin_registry: Arc::new(gateway_events::PluginRegistry::new()),
             subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
             password_auth_disabled: false,
             config,

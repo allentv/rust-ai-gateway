@@ -28,6 +28,12 @@ pub trait Plugin: Send + Sync {
     /// Semver-compatible version string.
     fn version(&self) -> &str;
 
+    /// Execution priority (lower = earlier). Plugins with equal priority
+    /// execute in registration order.
+    fn priority(&self) -> u32 {
+        1000 // default priority
+    }
+
     /// The set of [`EventType`]s this plugin wants to receive.
     fn subscribed_events(&self) -> Vec<EventType>;
 

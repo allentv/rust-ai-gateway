@@ -20,7 +20,7 @@ pub(crate) mod tests {
     };
     use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, ProviderRateLimiter};
     use gateway_core::router::Router as CoreRouter;
-    use gateway_events::{EventBus, PluginManager, SubscriptionStore};
+    use gateway_events::{EventBus, PluginManager, PluginRegistry, SubscriptionStore};
     use serde_json::Value;
     use std::collections::HashMap;
     use std::sync::Arc;
@@ -90,6 +90,7 @@ pub(crate) mod tests {
             )),
             event_bus,
             plugin_manager,
+            plugin_registry: Arc::new(PluginRegistry::new()),
             subscription_store: Arc::new(SubscriptionStore::new()),
             password_auth_disabled: false,
             config: config.clone(),
@@ -126,6 +127,7 @@ pub(crate) mod tests {
             )),
             event_bus,
             plugin_manager,
+            plugin_registry: Arc::new(PluginRegistry::new()),
             subscription_store: Arc::new(SubscriptionStore::new()),
             password_auth_disabled: false,
             config: config.clone(),
@@ -162,6 +164,7 @@ pub(crate) mod tests {
             )),
             event_bus,
             plugin_manager,
+            plugin_registry: Arc::new(PluginRegistry::new()),
             subscription_store: Arc::new(SubscriptionStore::new()),
             password_auth_disabled: false,
             config: config.clone(),
