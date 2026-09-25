@@ -139,5 +139,5 @@
 - [ ] 7.5 Test provider management CRUD
   - Verify: Add, edit, remove, health check work end-to-end
 
-- [ ] 7.6 Update playground-ui spec with new requirements
+- [x] 7.6 Update playground-ui spec with new requirements
   - Verify: Spec reflects implemented features

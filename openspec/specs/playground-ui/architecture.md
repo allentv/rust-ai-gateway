@@ -43,10 +43,27 @@ Hash-based SPA routing (`#/keys`, `#/users`, etc.). Route → view mapping in `r
 JWT stored in `localStorage`. `apiFetch()` attaches `Authorization: Bearer` header. `getUserRole()` decodes JWT for RBAC (admin-only tabs).
 
 ### CDN Dependencies
-- `https://cdn.jsdelivr.net/npm/preact@10.25.4/dist/preact.min.js`
-- `https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.module.js`
+- `https://cdn.jsdelivr.net/npm/preact@10.25.4/dist/preact.min.js` (~4KB)
+- `https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.module.js` (~1KB)
+- `https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js` (~14KB) — markdown rendering
 
-If CDN is unavailable, UI shows blank page. Mitigation: bundle Preact+HTM into binary (~14KB) for offline/airgapped deployments.
+If CDN is unavailable, UI shows blank page. Mitigation: bundle into binary (~19KB) for offline/airgapped deployments.
+
+### Provider Name Detection
+Model-to-provider mapping via prefix matching in `chat.js`: `gpt*` → OpenAI, `claude*` → Anthropic, `gemini*` → Google, `llama*` → Meta, `mistral*` → Mistral. Fallback: "Unknown".
+
+## Backend API Extensions
+
+New endpoints added to support UI features:
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/v1/keys/:id/requests` | GET | Last 10 requests for a key (stub) |
+| `/v1/errors/stats` | GET | Error rate and recent errors (stub) |
+| `/v1/providers/health` | GET | Health status for all providers |
+| `/v1/providers/:name/health` | POST | Trigger live health check (reqwest probe) |
+
+Stubs return empty data — real implementation requires telemetry/storage integration.
 
 ## Non-Goals
 - TypeScript (no build step constraint)
