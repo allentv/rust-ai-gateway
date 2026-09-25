@@ -29,6 +29,22 @@ pub struct UsageStats {
     pub daily: Vec<DailyUsage>,
     /// Per-feature usage (if feature tracking is configured).
     pub features: HashMap<String, FeatureUsage>,
+    /// Total requests across all providers.
+    pub total_requests: u64,
+    /// Total tokens across all providers.
+    pub total_tokens: u64,
+    /// Total cost in micros (placeholder: 0 until cost tracking wired).
+    pub total_cost: u64,
+    /// Per-model breakdown (model name → request/token/cost totals).
+    pub by_model: HashMap<String, ModelUsage>,
+}
+
+/// Per-model usage breakdown.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModelUsage {
+    pub requests: u64,
+    pub tokens: u64,
+    pub cost: u64,
 }
 
 /// Per-provider usage totals.
@@ -229,11 +245,29 @@ impl UsageTelemetry {
             })
             .collect();
 
+        // Compute totals
+        let total_requests: u64 = provider_usage.values().map(|p| p.request_count).sum();
+        let total_tokens: u64 = provider_usage.values().map(|p| p.total_tokens).sum();
+
+        // by_model: aggregate from daily data (provider names used as model proxy)
+        let mut by_model: HashMap<String, ModelUsage> = HashMap::new();
+        for day in &daily {
+            for (provider, usage) in &day.providers {
+                let entry = by_model.entry(provider.clone()).or_default();
+                entry.requests += usage.request_count;
+                entry.tokens += usage.total_tokens;
+            }
+        }
+
         UsageStats {
             enabled: self.enabled,
             provider_usage,
             daily,
             features,
+            total_requests,
+            total_tokens,
+            total_cost: 0,
+            by_model,
         }
     }
 
