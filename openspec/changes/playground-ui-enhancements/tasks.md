@@ -81,33 +81,62 @@
 - [ ] 4.8 Add auto-refresh (30s) and manual refresh button
   - Verify: Statistics update automatically
 
-## 5. Backend API Extensions
+## 5. Provider Management UI
 
-- [ ] 5.1 Add `GET /v1/keys/:id/requests` endpoint
+- [ ] 5.1 Add "Providers" tab to navigation
+  - Verify: Tab visible for admin users only
+
+- [ ] 5.2 Add provider list display
+  - Verify: Providers shown with name, base URL, model count, status
+
+- [ ] 5.3 Add expandable model list per provider
+  - Verify: Models shown when provider row expanded
+
+- [ ] 5.4 Add "Add Provider" button and form
+  - Verify: Form opens, validates, sends POST /v1/providers
+
+- [ ] 5.5 Add "Edit" button per provider
+  - Verify: Form opens with pre-filled data, sends PUT /v1/providers/{name}
+
+- [ ] 5.6 Add "Remove" button with confirmation
+  - Verify: Confirmation dialog, sends DELETE /v1/providers/{name}
+
+- [ ] 5.7 Add "Check Health" button per provider
+  - Verify: Health check performed, status updates
+
+- [ ] 5.8 Add enable/disable toggle per provider
+  - Verify: Toggle updates provider enabled state
+
+## 6. Backend API Extensions
+
+- [ ] 6.1 Add `GET /v1/keys/:id/requests` endpoint
   - Verify: Returns last 10 requests for a key
 
-- [ ] 5.2 Add `GET /v1/errors/stats` endpoint
+- [ ] 6.2 Add `GET /v1/errors/stats` endpoint
   - Verify: Returns error rate and breakdown
 
-- [ ] 5.3 Add `GET /v1/providers/health` endpoint
+- [ ] 6.3 Add `GET /v1/providers/health` endpoint
   - Verify: Returns health status for each provider
 
-- [ ] 5.4 Add `POST /v1/providers/:name/health` endpoint
+- [ ] 6.4 Add `POST /v1/providers/:name/health` endpoint
   - Verify: Triggers health check and returns result
 
-## 6. Polish and Testing
+## 7. Polish and Testing
 
-- [ ] 6.1 Test markdown rendering with various content
+- [ ] 7.1 Test markdown rendering with various content
   - Verify: Code blocks, lists, links render correctly
 
-- [ ] 6.2 Test parameter controls with edge cases
+- [ ] 7.2 Test parameter controls with edge cases
   - Verify: Temperature 0 and 2 work, max tokens respected
 
-- [ ] 6.3 Test dashboard responsiveness
+- [ ] 7.3 Test dashboard responsiveness
   - Verify: Layout works on different screen sizes
 
-- [ ] 6.4 Test RBAC for dashboards
-  - Verify: Non-admin users cannot access Usage/Operations tabs
+- [ ] 7.4 Test RBAC for dashboards
+  - Verify: Non-admin users cannot access Usage/Operations/Providers tabs
 
-- [ ] 6.5 Update playground-ui spec with new requirements
+- [ ] 7.5 Test provider management CRUD
+  - Verify: Add, edit, remove, health check work end-to-end
+
+- [ ] 7.6 Update playground-ui spec with new requirements
   - Verify: Spec reflects implemented features

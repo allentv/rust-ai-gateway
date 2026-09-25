@@ -17,6 +17,7 @@ The playground UI is the primary demo surface for customer evaluations. Currentl
 ### New Capabilities
 - `playground-ui/chat-enhancements`: System prompt, parameters, provider visibility, latency, markdown rendering, conversation management
 - `playground-ui/usage-dashboard`: Aggregate usage statistics with time-series visualization
+- `playground-ui/provider-management`: List, add, edit, remove, health check, enable/disable providers (UI for `provider-abstraction` API)
 
 ### Modified Capabilities
 - `playground-ui/api-key-management`: Add rate limit configuration per key
