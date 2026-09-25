@@ -1,10 +1,12 @@
 pub mod auth;
 pub mod cache;
 pub mod chat;
+pub mod errors;
 pub mod health;
 pub mod invitations;
 pub mod keys;
 pub mod models;
+pub mod providers;
 pub mod readiness;
 pub mod usage;
 pub mod users;
