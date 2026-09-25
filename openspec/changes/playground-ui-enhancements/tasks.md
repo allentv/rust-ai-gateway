@@ -49,7 +49,7 @@
 - [x] 3.3 Add usage by model breakdown table
   - Verify: Table shows per-model statistics
 
-- [ ] 3.4 Add usage over time line chart
+- [x] 3.4 Add usage over time line chart
   - Verify: Chart displays with day/week/month granularity
 
 - [ ] 3.5 Extend `GET /v1/usage/stats` with period and model filters
@@ -66,16 +66,16 @@
 - [x] 4.3 Add cache clear button
   - Verify: Cache cleared, stats reset
 
-- [ ] 4.4 Add error rate monitoring display
+- [x] 4.4 Add error rate monitoring display
   - Verify: Error rate and breakdown shown
 
-- [ ] 4.5 Add recent errors list
+- [x] 4.5 Add recent errors list
   - Verify: Last 10 errors displayed with metadata
 
 - [x] 4.6 Add provider health status display
   - Verify: Each provider shows health status
 
-- [ ] 4.7 Add manual health check button
+- [x] 4.7 Add manual health check button
   - Verify: Health check performed on click
 
 - [x] 4.8 Add auto-refresh (30s) and manual refresh button
@@ -89,7 +89,7 @@
 - [x] 5.2 Add provider list display
   - Verify: Providers shown with name, base URL, model count, status
 
-- [ ] 5.3 Add expandable model list per provider
+- [x] 5.3 Add expandable model list per provider
   - Verify: Models shown when provider row expanded
 
 - [x] 5.4 Add "Add Provider" button and form
@@ -109,16 +109,16 @@
 
 ## 6. Backend API Extensions
 
-- [ ] 6.1 Add `GET /v1/keys/:id/requests` endpoint
+- [x] 6.1 Add `GET /v1/keys/:id/requests` endpoint
   - Verify: Returns last 10 requests for a key
 
-- [ ] 6.2 Add `GET /v1/errors/stats` endpoint
+- [x] 6.2 Add `GET /v1/errors/stats` endpoint
   - Verify: Returns error rate and breakdown
 
-- [ ] 6.3 Add `GET /v1/providers/health` endpoint
+- [x] 6.3 Add `GET /v1/providers/health` endpoint
   - Verify: Returns health status for each provider
 
-- [ ] 6.4 Add `POST /v1/providers/:name/health` endpoint
+- [x] 6.4 Add `POST /v1/providers/:name/health` endpoint
   - Verify: Triggers health check and returns result
 
 ## 7. Polish and Testing
