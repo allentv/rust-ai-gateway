@@ -30,7 +30,11 @@ pub async fn usage_stats(
             "day" => now - chrono::Duration::days(1),
             "week" => now - chrono::Duration::days(7),
             "month" => now - chrono::Duration::days(30),
-            _ => now - chrono::Duration::days(365 * 10), // effectively all
+            _ => {
+                return Json(serde_json::json!({
+                    "error": format!("Invalid period '{}'. Valid: day, week, month", period)
+                }));
+            }
         };
         stats.daily.retain(|d| {
             chrono::NaiveDate::parse_from_str(&d.date, "%Y-%m-%d")
@@ -41,6 +45,7 @@ pub async fn usage_stats(
         // Recompute totals from filtered daily data
         stats.total_requests = stats.daily.iter().map(|d| d.total_requests).sum();
         stats.total_tokens = stats.daily.iter().map(|d| d.total_tokens).sum();
+        stats.total_cost = stats.daily.iter().map(|d| d.total_tokens).sum(); // placeholder: same as tokens until cost tracking wired
 
         // Recompute by_model from filtered daily data
         let mut by_model = std::collections::HashMap::new();

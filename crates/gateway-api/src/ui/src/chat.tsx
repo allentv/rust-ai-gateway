@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { apiFetch, apiJson } from './api.js';
 import { esc } from './utils.js';
+import styles from './chat.module.css';
 
 
 interface Message {
@@ -108,8 +109,8 @@ export function Chat() {
   }
 
   return (
-    <div class="chat-wrap">
-      <div class="model-bar">
+    <div class={styles.wrap}>
+      <div class={styles.modelBar}>
         <label>Model:</label>
         <select value={model} onChange={e => setModel((e.target as HTMLSelectElement).value)}>
           {models.map(m => <option value={m}>{m}</option>)}
@@ -123,7 +124,7 @@ export function Chat() {
           placeholder="Optional system prompt…" rows={2} style="resize:vertical;min-height:40px;font-size:13px" />
       </div>
 
-      <div class="param-bar">
+      <div class={styles.paramBar}>
         <label>Temperature: {temperature}
           <input type="range" min={0} max={2} step={0.1} value={temperature}
             onInput={e => setTemperature(parseFloat((e.target as HTMLInputElement).value))} />
@@ -134,7 +135,7 @@ export function Chat() {
         </label>
       </div>
 
-      <div class="messages" ref={messagesRef}>
+      <div class={styles.messages} ref={messagesRef}>
         {messages.map((m, i) => (
           <div class={`msg ${m.role}`} key={i}>
             <div>
@@ -152,7 +153,7 @@ export function Chat() {
       </div>
 
       {usage && (
-        <div class="usage-bar">
+        <div class={styles.usageBar}>
           <span>Input: <span class="val">{usage.input}</span></span>
           <span>Output: <span class="val">{usage.output}</span></span>
           <span>Total: <span class="val">{usage.total}</span></span>
@@ -160,7 +161,7 @@ export function Chat() {
         </div>
       )}
 
-      <div class="chat-input">
+      <div class={styles.chatInput}>
         <textarea value={input} onInput={e => setInput((e.target as HTMLTextAreaElement).value)}
           onKeyDown={handleKeyDown} placeholder="Type a message…" rows={1} />
         <button class="btn" onClick={sendChat} disabled={isStreaming}>{isStreaming ? '…' : 'Send'}</button>

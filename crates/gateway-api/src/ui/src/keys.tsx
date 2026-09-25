@@ -2,6 +2,7 @@ import { useState, useEffect } from 'preact/hooks';
 import { apiJson } from './api.js';
 import { toast } from './toast.js';
 import { esc, formatDate } from './utils.js';
+import styles from './keys.module.css';
 
 interface Key {
   id: string; label: string; key_prefix: string;
@@ -43,7 +44,7 @@ export function Keys() {
   }
 
   return (
-    <div class="keys-wrap">
+    <div class={styles.wrap}>
       <div class="card">
         <h3>Create API Key</h3>
         <div class="card-row">
@@ -61,7 +62,7 @@ export function Keys() {
           {loading ? 'Creating…' : 'Create Key'}
         </button>
         {revealKey && (
-          <div class="key-reveal">
+          <div class={styles.reveal}>
             <div class="label">Copy now — not shown again.</div>
             <code>{revealKey}</code>
             <button class="btn btn-sm btn-outline" onClick={() => navigator.clipboard.writeText(revealKey).then(() => toast('Copied', 'success'))}>Copy</button>

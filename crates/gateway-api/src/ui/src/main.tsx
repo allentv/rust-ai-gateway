@@ -5,6 +5,7 @@ import { getRoute, onRouteChange, navigate } from './router.js';
 import { Chat } from './chat.js';
 import { Keys } from './keys.js';
 import { Users } from './users.js';
+import styles from './login.module.css';
 
 function Login() {
   const [error, setError] = useState('');
@@ -39,12 +40,12 @@ function Login() {
   }
 
   return (
-    <div class="login-wrap">
-      <div class="login-card">
-        <div class="logo">▲</div>
+    <div class={styles.wrap}>
+      <div class={styles.card}>
+        <div class={styles.logo}>▲</div>
         <h2>Tributary Playground</h2>
-        <p class="subtitle">Sign in to manage your gateway</p>
-        {error && <div class="error-msg">{error}</div>}
+        <p class={styles.subtitle}>Sign in to manage your gateway</p>
+        {error && <div class={styles.error}>{error}</div>}
         <form onSubmit={handleSubmit}>
           <div class="form-group">
             <label>Email</label>

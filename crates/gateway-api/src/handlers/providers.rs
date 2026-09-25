@@ -1,5 +1,6 @@
 use axum::Json;
 use axum::extract::{Extension, Path};
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use std::sync::Arc;
 
@@ -35,9 +36,11 @@ pub async fn provider_health_check(
     let provider = state.readiness_targets.iter().find(|(n, _, _)| n == &name);
     match provider {
         Some((name, base_url, api_key)) => {
-            // Attempt a lightweight health check (GET models endpoint)
-            let client = reqwest::Client::new();
             let url = format!("{}/models", base_url.trim_end_matches('/'));
+            let client = reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(5))
+                .build()
+                .unwrap_or_default();
             let start = std::time::Instant::now();
             let result = client
                 .get(&url)
@@ -54,14 +57,20 @@ pub async fn provider_health_check(
                 Err(_) => "unhealthy",
             };
 
-            Json(serde_json::json!({
-                "name": name,
-                "status": status,
-                "latency_ms": latency
-            }))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "name": name,
+                    "status": status,
+                    "latency_ms": latency
+                })),
+            )
+                .into_response()
         }
-        None => Json(serde_json::json!({
-            "error": format!("Provider '{}' not found", name)
-        })),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": format!("Provider '{}' not found", name) })),
+        )
+            .into_response(),
     }
 }
