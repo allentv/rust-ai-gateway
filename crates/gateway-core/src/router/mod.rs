@@ -239,6 +239,7 @@ mod tests {
             auth: Default::default(),
             storage: Default::default(),
             usage_telemetry: Default::default(),
+            events: Default::default(),
         }
     }
 

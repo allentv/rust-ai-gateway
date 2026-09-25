@@ -4,13 +4,14 @@ members = [
     "crates/gateway-api",
     "crates/gateway-cli",
     "crates/gateway-config",
+    "crates/gateway-events",
     "crates/mock-provider",
 ]
 resolver = "2"
 
 [workspace.dependencies]
 tokio = { version = "1", features = ["full"] }
-axum = { version = "0.7", features = ["macros"] }
+axum = { version = "0.7", features = ["macros", "ws"] }
 reqwest = { version = "0.12", features = ["stream", "json", "rustls-tls"], default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -21,6 +22,7 @@ anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 async-trait = "0.1"
+parking_lot = "0.12"
 clap = { version = "4", features = ["derive"] }
 tower = "0.4"
 tower-http = { version = "0.5", features = ["cors", "trace"] }

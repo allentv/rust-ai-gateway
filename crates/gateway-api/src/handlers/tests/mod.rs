@@ -1,0 +1,164 @@
+// Shared test helpers for gateway-api handler tests
+
+use crate::AppState;
+use axum::response::Response;
+use gateway_config::schema::{
+    AuthConfig, CacheConfig, GatewayConfig, MeteringConfig, ProviderConfig, RoutingConfig, ServerConfig, StorageConfig,
+};
+use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, ProviderRateLimiter};
+use gateway_core::router::Router as CoreRouter;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+pub(crate) fn test_config() -> GatewayConfig {
+    let mut providers = HashMap::new();
+    providers.insert(
+        "openai".to_string(),
+        ProviderConfig {
+            api_key: "test-key".to_string(),
+            base_url: "https://api.openai.com/v1".to_string(),
+            models: vec!["gpt-4".to_string(), "gpt-3.5-turbo".to_string()],
+            rate_limit: None,
+        },
+    );
+    GatewayConfig {
+        server: ServerConfig {
+            host: "127.0.0.1".to_string(),
+            port: 0,
+            workers: 1,
+        },
+        providers,
+        routing: RoutingConfig {
+            default_provider: "openai".to_string(),
+            fallback_providers: vec![],
+        },
+        cache: CacheConfig::default(),
+        telemetry: Default::default(),
+        metering: MeteringConfig::default(),
+        auth: AuthConfig::default(),
+        storage: StorageConfig::default(),
+        usage_telemetry: Default::default(),
+        events: Default::default(),
+    }
+}
+
+pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
+    let router = CoreRouter::new(config).expect("Failed to create test router");
+    let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
+    let event_bus = gateway_events::EventBus::new(256);
+    Arc::new(AppState {
+        router: Arc::new(router),
+        rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+            config.auth.rate_limit.as_ref(),
+        )),
+        cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
+        auth: Arc::new(AuthValidator::new(
+            config.auth.api_keys.clone(),
+            config.auth.required,
+        )),
+        cost_meter: Arc::new(CostMeter::new(&config.metering)),
+        instruments: Arc::new(instruments),
+        readiness_targets: config
+            .providers
+            .iter()
+            .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
+            .collect(),
+        storage: None,
+        auth_manager: None,
+        key_store: None,
+        jwt: None,
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
+        event_bus: event_bus.clone(),
+        plugin_manager: Arc::new(gateway_events::PluginManager::new(event_bus)),
+        subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
+        password_auth_disabled: false,
+        config: config.clone(),
+    })
+}
+
+pub(crate) async fn empty_router_state() -> Arc<AppState> {
+    let config = test_config();
+    let router = CoreRouter::new(&config).expect("Failed to create empty router");
+    let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
+    let event_bus = gateway_events::EventBus::new(256);
+    Arc::new(AppState {
+        router: Arc::new(router),
+        rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+            config.auth.rate_limit.as_ref(),
+        )),
+        cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
+        auth: Arc::new(AuthValidator::new(
+            config.auth.api_keys.clone(),
+            config.auth.required,
+        )),
+        cost_meter: Arc::new(CostMeter::new(&config.metering)),
+        instruments: Arc::new(instruments),
+        readiness_targets: vec![],
+        storage: None,
+        auth_manager: None,
+        key_store: None,
+        jwt: None,
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
+        event_bus: event_bus.clone(),
+        plugin_manager: Arc::new(gateway_events::PluginManager::new(event_bus)),
+        subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
+        password_auth_disabled: false,
+        config: config.clone(),
+    })
+}
+
+pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, String)>) -> Arc<AppState> {
+    let config = test_config();
+    let router = CoreRouter::new(&config).expect("Failed to create router");
+    let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
+    let event_bus = gateway_events::EventBus::new(256);
+    Arc::new(AppState {
+        router: Arc::new(router),
+        rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+            config.auth.rate_limit.as_ref(),
+        )),
+        cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
+        auth: Arc::new(AuthValidator::new(
+            config.auth.api_keys.clone(),
+            config.auth.required,
+        )),
+        cost_meter: Arc::new(CostMeter::new(&config.metering)),
+        instruments: Arc::new(instruments),
+        readiness_targets: targets,
+        storage: None,
+        auth_manager: None,
+        key_store: None,
+        jwt: None,
+        usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+            &config.usage_telemetry,
+        )),
+        event_bus: event_bus.clone(),
+        plugin_manager: Arc::new(gateway_events::PluginManager::new(event_bus)),
+        subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
+        password_auth_disabled: false,
+        config: config.clone(),
+    })
+}
+
+pub(crate) async fn body_json(resp: Response) -> Value {
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+mod chat_tests;
+mod events_tests;
+mod health_tests;
+mod models_tests;
+#[cfg(feature = "openapi")]
+mod openapi_tests;
+mod readiness_tests;
