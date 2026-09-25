@@ -12,6 +12,15 @@ Provide an embedded web playground for interacting with the gateway via chat and
 - The `/ui` route MUST NOT require API key authentication (the UI itself is public; the API calls it makes are authenticated).
 - A request to `/ui` MUST return the index page; `/ui/*` routes MUST serve static assets (JS, CSS, images).
 
+### Requirement: Build pipeline
+- The playground UI MUST use TypeScript for type safety during development.
+- The playground UI MUST use Vite as the build tool (fast HMR, tree-shaking, minification).
+- The playground UI MUST use pnpm as the package manager.
+- The build output (dist/) MUST be served by `rust_embed` from the gateway binary.
+- A mise task (`ui-build`) MUST be provided to build the UI.
+- The UI source code MUST be in `crates/gateway-api/src/ui/src/`.
+- The build output MUST be in `crates/gateway-api/src/ui/dist/`.
+
 #### Scenario: Access playground
 - **WHEN** a user navigates to `http://localhost:8080/ui`
 - **THEN** the gateway returns the playground HTML page
