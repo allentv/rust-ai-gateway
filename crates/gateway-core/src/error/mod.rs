@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn test_provider_with_source_constructor() {
-        let source = std::io::Error::new(std::io::ErrorKind::Other, "io error");
+        let source = std::io::Error::other("io error");
         let err = GatewayError::provider_with_source("anthropic", "api failed", Box::new(source));
         match &err {
             GatewayError::Provider {

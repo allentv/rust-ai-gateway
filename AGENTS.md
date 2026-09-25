@@ -264,12 +264,12 @@ These are critical for this codebase — the gateway is heavily async with tokio
 - Prefer `std::sync::Mutex` for quick non-awaiting operations (faster, no async overhead).
 
 ### Clone Before Await
-- Clone `Arc` data before `.await` points — references across suspension make futures `!Send`.
+- Holding `!Send` values (like `std::sync::MutexGuard`) or non-`Sync` borrows across `.await` makes futures `!Send`. Clone `Arc` data before `.await` to avoid this.
 - Clone only what you need, not the entire `Arc<T>` contents.
 
 ### Graceful Shutdown
 - Use `tokio_util::sync::CancellationToken` for cooperative shutdown, not `AtomicBool` flags.
-- Drop a `JoinHandle` does **not** cancel the task — it detaches. Use `CancellationToken` + `select!`.
+- Dropping a `JoinHandle` does **not** cancel the task — it detaches. Use `CancellationToken` + `select!`.
 
 ## Numeric & Memory Safety
 
@@ -448,11 +448,8 @@ mise run lint
 
 ### Adding Tests
 
-- **Always put tests in separate files** — never write inline test modules
-- For a single file `foo.rs`, convert it to `foo/mod.rs` + `foo/tests.rs`
-- For an existing module directory `bar/mod.rs`, add `bar/tests.rs`
-- Use `#[cfg(test)] mod tests;` at the bottom of the source file
-- Use `use super::*;` at the top of the test file
+- **Add tests in an inline `#[cfg(test)] mod tests` block at the bottom of the source file**
+- Use `use super::*;` at the top of the test module
 - Use descriptive test names
 - Test edge cases and error conditions
 - Ensure tests are independent and isolated

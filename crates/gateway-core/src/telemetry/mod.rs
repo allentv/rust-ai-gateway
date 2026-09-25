@@ -87,10 +87,7 @@ mod tests {
 
     #[test]
     fn test_trace_error_display() {
-        let inner: Box<dyn std::error::Error + Send + Sync> = Box::new(std::io::Error::new(
-            std::io::ErrorKind::Other,
-            "test trace error",
-        ));
+        let inner: Box<dyn std::error::Error + Send + Sync> = Box::new(std::io::Error::other("test trace error"));
         let err = TelemetryError::Trace(opentelemetry::trace::TraceError::Other(inner));
         let msg = err.to_string();
         assert!(
