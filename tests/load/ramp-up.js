@@ -1,5 +1,5 @@
 // Ramp-up load test — 1→50 RPS over 2 minutes, hold 1 minute, ramp down
-// Usage: k6 run --out prometheus-remote-write=http://otel-collector:9090/metrics tests/load/ramp-up.js
+// Usage: k6 run --out prometheus-remote-write=http://otel-collector:9090/api/v1/write tests/load/ramp-up.js
 
 import http from 'k6/http';
 import { check } from 'k6';

@@ -1,5 +1,5 @@
 // Constant rate load test — 10 RPS for 60 seconds
-// Usage: k6 run --out prometheus-remote-write=http://otel-collector:9090/metrics tests/load/constant-rate.js
+// Usage: k6 run --out prometheus-remote-write=http://otel-collector:9090/api/v1/write tests/load/constant-rate.js
 
 import http from 'k6/http';
 import { check, sleep } from 'k6';

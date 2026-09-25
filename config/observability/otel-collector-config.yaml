@@ -23,9 +23,9 @@ exporters:
     const_labels:
       source: otel-collector
 
-  # Logs → Loki via OTLP HTTP push
+  # Logs → Loki via push API (exporter appends /loki/api/v1/push)
   loki:
-    endpoint: http://loki:3100/loki/api/v1/push
+    endpoint: http://loki:3100
 
   # Traces → Tempo via OTLP gRPC
   otlp/tempo:

@@ -1,5 +1,5 @@
 // Spike load test — baseline 5 RPS, spike to 100 RPS for 30s, return to baseline
-// Usage: k6 run --out prometheus-remote-write=http://otel-collector:9090/metrics tests/load/spike.js
+// Usage: k6 run --out prometheus-remote-write=http://otel-collector:9090/api/v1/write tests/load/spike.js
 
 import http from 'k6/http';
 import { check } from 'k6';

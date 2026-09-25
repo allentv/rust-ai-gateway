@@ -20,7 +20,7 @@ data:
         endpoint: 0.0.0.0:8889
         namespace: gateway
       loki:
-        endpoint: http://loki-svc:3100/loki/api/v1/push
+        endpoint: http://loki-svc:3100
       otlp/tempo:
         endpoint: tempo-svc:4317
         tls:

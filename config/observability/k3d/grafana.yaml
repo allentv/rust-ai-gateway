@@ -30,12 +30,33 @@ spec:
               value: /var/lib/grafana/dashboards/gateway.json
           ports:
             - containerPort: 3000
+          volumeMounts:
+            - name: grafana-datasources
+              mountPath: /etc/grafana/provisioning/datasources
+              readOnly: true
+            - name: grafana-dashboards-provider
+              mountPath: /etc/grafana/provisioning/dashboards
+              readOnly: true
+            - name: gateway-dashboard
+              mountPath: /var/lib/grafana/dashboards/gateway.json
+              subPath: gateway.json
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /api/health
               port: 3000
             initialDelaySeconds: 5
             periodSeconds: 10
+      volumes:
+        - name: grafana-datasources
+          configMap:
+            name: grafana-datasources
+        - name: grafana-dashboards-provider
+          configMap:
+            name: grafana-dashboards-provider
+        - name: gateway-dashboard
+          configMap:
+            name: grafana-gateway-dashboard
 ---
 apiVersion: v1
 kind: Service
