@@ -40,8 +40,8 @@
 
 - [x] 5.1 Wire `PluginRegistry` into `AppState` (add field, initialize in startup.rs)
 - [x] 5.2 Register built-in plugins in startup.rs
-- [ ] 5.3 Add `plugins` section to example config (config/example.yaml)
-- [ ] 5.4 Update AGENTS.md in gateway-events with plugin module documentation
+- [x] 5.3 Add `plugins` section to example config (config/example.yaml)
+- [x] 5.4 Update AGENTS.md in gateway-events with plugin module documentation
 
 ## 6. Verification
 

@@ -1,6 +1,6 @@
 # gateway-events — Crate Context
 
-Internal event bus system for the Rust AI Gateway. Provides pub/sub event delivery, plugin lifecycle management, webhook delivery, and subscription storage.
+Internal event bus system for the Rust AI Gateway. Provides pub/sub event delivery, plugin lifecycle management, priority-ordered plugin dispatch, webhook delivery, and subscription storage.
 
 ## Crate Structure
 
@@ -13,9 +13,19 @@ gateway-events/
     ├── bus/tests.rs            # Bus tests: roundtrip, fan-out, filtered, lagging
     ├── types.rs                # EventType enum (12 variants), GatewayEvent enum, EventContext, PluginConfig
     ├── types/tests.rs          # Event type coverage, serialization roundtrip, PascalCase serde
-    ├── plugin.rs               # Plugin trait (async), PluginError enum
+    ├── plugin.rs               # Plugin trait (async, Send+Sync), PluginError enum, priority()
     ├── plugin_manager.rs       # PluginManager: register, dispatch, shutdown_all
     ├── plugin_manager/tests.rs # Plugin registration, filtering, init failure, shutdown
+    ├── registry.rs             # PluginRegistry: priority-ordered dispatch pipeline
+    ├── registry/tests.rs       # Registry tests: priority ordering, error isolation, get_by_name
+    ├── plugins/                # Built-in plugins
+    │   ├── mod.rs              # create_builtin_plugins() factory, re-exports
+    │   ├── header_injection.rs # Inject static/env/request/computed headers
+    │   ├── audit_logger.rs     # Log all events for compliance
+    │   ├── metrics_exporter.rs # Record event counts via atomic counters
+    │   ├── alerting.rs         # Alert on errors and rate limit exceeded
+    │   ├── provider_health_monitor.rs # Track provider health state changes
+    │   └── cache_warmer.rs     # No-op placeholder for future cache warming
     ├── webhook.rs              # WebhookDeliverer: HTTP POST with retry, filtered delivery
     ├── webhook/tests.rs        # Webhook delivery tests with mock HTTP server
     ├── subscription.rs         # SubscriptionStore: in-memory CRUD for webhook subscriptions
@@ -54,8 +64,27 @@ Key dependencies: `tokio` (broadcast channels), `serde`, `serde_json`, `async-tr
 - Metadata envelope: `event_type`, `timestamp` (DateTime<Utc>), `trace_id`, `metadata` (HashMap<String, Value>)
 
 ### Plugin (`plugin.rs`)
-- Async trait: `name()`, `version()`, `subscribed_events()`, `init(config)`, `handle_event(event)`, `shutdown()`
+- Async trait: `name()`, `version()`, `priority()`, `subscribed_events()`, `init(config)`, `handle_event(event)`, `shutdown()`
+- `priority()` returns `u32` (lower = earlier execution, default: 1000)
 - `PluginError` enum: `InitFailed`, `HandlerFailed`, `ShutdownFailed`
+- Trait bound: `Send + Sync` for concurrent access
+
+### PluginRegistry (`registry.rs`)
+- `PluginRegistry::new()` — empty registry
+- `PluginRegistry::register(plugin, priority)` — insert sorted by priority (stable sort preserves registration order for ties)
+- `PluginRegistry::dispatch(event)` — execute subscribed plugins sequentially in priority order; errors logged but do not stop pipeline
+- `PluginRegistry::get_by_name(name)` — lookup by plugin name
+- `PluginRegistry::list()` — return names of all registered plugins
+- Used in `AppState` for built-in plugin dispatch
+
+### Built-in Plugins (`plugins/`)
+- `create_builtin_plugins()` — factory returning 6 built-in plugins as `(String, Arc<dyn Plugin>)` pairs
+- **header-injection** (priority 100): inject headers on RequestReceived (static, env var, request header, computed)
+- **audit-logger** (priority 100): log all events for compliance
+- **metrics-exporter** (priority 200): record event counts via atomic counters
+- **alerting** (priority 300): alert on ErrorOccurred, RateLimitExceeded, ProviderHealthChanged
+- **provider-health-monitor** (priority 400): track provider health state in a HashMap
+- **cache-warmer** (priority 500): no-op placeholder for future cache warming
 
 ### PluginManager (`plugin_manager.rs`)
 - `PluginManager::new(bus)` — creates manager with event bus reference
@@ -82,16 +111,21 @@ Key dependencies: `tokio` (broadcast channels), `serde`, `serde_json`, `async-tr
 pub use bus::EventBus;
 pub use bus::FilteredSubscriber;
 pub use plugin_manager::PluginManager;
+pub use registry::PluginRegistry;
 pub use subscription::SubscriptionStore;
 pub use webhook::WebhookDeliverer;
 ```
 
 ## Tests
 
-301 workspace tests total. This crate contributes ~32 tests across 5 test files:
+~388 workspace tests total. This crate contributes ~67 tests across 8 test files:
 - `bus/tests.rs` — 7 tests (roundtrip, fan-out, subscriber count, no-subscriber safety, filtered subscriber)
 - `types/tests.rs` — 15 tests (event_type coverage for all 12 variants, serialization roundtrip, PascalCase serde)
+- `plugin.rs` — 10 tests (error display, mock plugin, Send+Sync, object safety)
 - `plugin_manager/tests.rs` — 4 tests (register+dispatch, filtered dispatch, init failure, shutdown)
+- `registry/tests.rs` — 7 tests (register, priority ordering, get_by_name, dispatch, error isolation)
+- `plugins/mod.rs` — 3 tests (builtin creation, unique names, valid subscriptions)
+- `plugins/*.rs` — 14 tests (2+ per plugin: name/priority, event handling)
 - `webhook/tests.rs` — 2 tests (matching event delivery, non-matching filter)
 - `subscription/tests.rs` — 4 tests (create+get, list, delete, nonexistent)
 
