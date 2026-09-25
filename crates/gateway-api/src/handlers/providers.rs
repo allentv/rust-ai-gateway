@@ -1,0 +1,65 @@
+use axum::Json;
+use axum::extract::{Extension, Path};
+use axum::response::IntoResponse;
+use std::sync::Arc;
+
+use crate::AppState;
+
+/// GET /v1/providers/health — return health status for all providers.
+pub async fn providers_health(Extension(state): Extension<Arc<AppState>>) -> impl IntoResponse {
+    let providers: Vec<serde_json::Value> = state
+        .readiness_targets
+        .iter()
+        .map(|(name, base_url, _)| {
+            serde_json::json!({
+                "name": name,
+                "base_url": base_url,
+                "status": "unknown",
+                "last_check": null,
+                "latency_ms": null
+            })
+        })
+        .collect();
+
+    Json(serde_json::json!({ "providers": providers }))
+}
+
+/// POST /v1/providers/:name/health — trigger a health check for one provider.
+pub async fn provider_health_check(
+    Extension(state): Extension<Arc<AppState>>,
+    Path(name): Path<String>,
+) -> impl IntoResponse {
+    // Find the provider
+    let provider = state.readiness_targets.iter().find(|(n, _, _)| n == &name);
+    match provider {
+        Some((name, base_url, api_key)) => {
+            // Attempt a lightweight health check (GET models endpoint)
+            let client = reqwest::Client::new();
+            let url = format!("{}/models", base_url.trim_end_matches('/'));
+            let start = std::time::Instant::now();
+            let result = client
+                .get(&url)
+                .header("Authorization", format!("Bearer {}", api_key))
+                .timeout(std::time::Duration::from_secs(5))
+                .send()
+                .await;
+            let latency = start.elapsed().as_millis() as u64;
+
+            let status = match result {
+                Ok(resp) if resp.status().is_success() => "healthy",
+                Ok(resp) if resp.status().is_server_error() => "unhealthy",
+                Ok(_) => "degraded",
+                Err(_) => "unhealthy",
+            };
+
+            Json(serde_json::json!({
+                "name": name,
+                "status": status,
+                "latency_ms": latency
+            }))
+        }
+        None => Json(serde_json::json!({
+            "error": format!("Provider '{}' not found", name)
+        })),
+    }
+}

@@ -1,52 +1,52 @@
 ## 1. Chat Interface Enhancements
 
-- [ ] 1.1 Add system prompt textarea above message input
+- [x] 1.1 Add system prompt textarea above message input
   - Verify: System prompt appears in chat view, persists across messages
 
-- [ ] 1.2 Add temperature slider (0-2, default 1.0)
+- [x] 1.2 Add temperature slider (0-2, default 1.0)
   - Verify: Slider visible, value sent in request body
 
-- [ ] 1.3 Add max tokens input (default null)
+- [x] 1.3 Add max tokens input (default null)
   - Verify: Input visible, value sent in request body when set
 
-- [ ] 1.4 Display provider name in message footer
+- [x] 1.4 Display provider name in message footer
   - Verify: "Provider: OpenAI" shown after response
 
-- [ ] 1.5 Display response latency in message footer
+- [x] 1.5 Display response latency in message footer
   - Verify: "Latency: 1.2s" shown after response
 
-- [ ] 1.6 Add markdown rendering for assistant responses
+- [x] 1.6 Add markdown rendering for assistant responses
   - Verify: Code blocks render with syntax highlighting
 
-- [ ] 1.7 Add "Clear Chat" button
+- [x] 1.7 Add "Clear Chat" button
   - Verify: Messages cleared, system prompt preserved
 
 ## 2. API Key Management Enhancements
 
-- [ ] 2.1 Add rate limit field to key creation form
+- [x] 2.1 Add rate limit field to key creation form
   - Verify: Rate limit sent in creation request
 
-- [ ] 2.2 Add metadata field to key creation form
+- [x] 2.2 Add metadata field to key creation form
   - Verify: Metadata JSON stored and displayed
 
-- [ ] 2.3 Add rate limit display in key list table
+- [x] 2.3 Add rate limit display in key list table
   - Verify: Rate limit shown per key
 
-- [ ] 2.4 Add edit button for rate limit and metadata
+- [x] 2.4 Add edit button for rate limit and metadata
   - Verify: Changes reflected in list after edit
 
-- [ ] 2.5 Add expandable key row with request history
+- [x] 2.5 Add expandable key row with request history
   - Verify: Last 10 requests displayed when expanded
 
 ## 3. Usage Dashboard
 
-- [ ] 3.1 Add "Usage" tab to navigation
+- [x] 3.1 Add "Usage" tab to navigation
   - Verify: Tab visible for admin users only
 
-- [ ] 3.2 Add usage statistics cards (today/week/month)
+- [x] 3.2 Add usage statistics cards (today/week/month)
   - Verify: Requests, tokens, cost displayed per period
 
-- [ ] 3.3 Add usage by model breakdown table
+- [x] 3.3 Add usage by model breakdown table
   - Verify: Table shows per-model statistics
 
 - [ ] 3.4 Add usage over time line chart
@@ -57,13 +57,13 @@
 
 ## 4. Operations Dashboard
 
-- [ ] 4.1 Add "Operations" tab to navigation
+- [x] 4.1 Add "Operations" tab to navigation
   - Verify: Tab visible for admin users only
 
-- [ ] 4.2 Add cache statistics display
+- [x] 4.2 Add cache statistics display
   - Verify: Hit rate, hits, misses, size displayed
 
-- [ ] 4.3 Add cache clear button
+- [x] 4.3 Add cache clear button
   - Verify: Cache cleared, stats reset
 
 - [ ] 4.4 Add error rate monitoring display
@@ -72,39 +72,39 @@
 - [ ] 4.5 Add recent errors list
   - Verify: Last 10 errors displayed with metadata
 
-- [ ] 4.6 Add provider health status display
+- [x] 4.6 Add provider health status display
   - Verify: Each provider shows health status
 
 - [ ] 4.7 Add manual health check button
   - Verify: Health check performed on click
 
-- [ ] 4.8 Add auto-refresh (30s) and manual refresh button
+- [x] 4.8 Add auto-refresh (30s) and manual refresh button
   - Verify: Statistics update automatically
 
 ## 5. Provider Management UI
 
-- [ ] 5.1 Add "Providers" tab to navigation
+- [x] 5.1 Add "Providers" tab to navigation
   - Verify: Tab visible for admin users only
 
-- [ ] 5.2 Add provider list display
+- [x] 5.2 Add provider list display
   - Verify: Providers shown with name, base URL, model count, status
 
 - [ ] 5.3 Add expandable model list per provider
   - Verify: Models shown when provider row expanded
 
-- [ ] 5.4 Add "Add Provider" button and form
+- [x] 5.4 Add "Add Provider" button and form
   - Verify: Form opens, validates, sends POST /v1/providers
 
-- [ ] 5.5 Add "Edit" button per provider
+- [x] 5.5 Add "Edit" button per provider
   - Verify: Form opens with pre-filled data, sends PUT /v1/providers/{name}
 
-- [ ] 5.6 Add "Remove" button with confirmation
+- [x] 5.6 Add "Remove" button with confirmation
   - Verify: Confirmation dialog, sends DELETE /v1/providers/{name}
 
-- [ ] 5.7 Add "Check Health" button per provider
+- [x] 5.7 Add "Check Health" button per provider
   - Verify: Health check performed, status updates
 
-- [ ] 5.8 Add enable/disable toggle per provider
+- [x] 5.8 Add enable/disable toggle per provider
   - Verify: Toggle updates provider enabled state
 
 ## 6. Backend API Extensions
