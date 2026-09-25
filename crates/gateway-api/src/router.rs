@@ -6,7 +6,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::AppState;
 use crate::handlers;
-use crate::middleware::{auth, cache, cost_meter, rate_limit};
+use crate::middleware::{auth, cache, cost_meter, event_publish, rate_limit};
 use crate::ui;
 
 /// Build the axum Router with all routes and middleware layers.
@@ -74,11 +74,32 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             "/v1/keys/:id",
             get(handlers::keys::get_key).delete(handlers::keys::revoke_key),
         )
+        // Event management
+        .route("/events", get(handlers::events::list_event_types))
+        .route(
+            "/events/subscribe",
+            post(handlers::events::create_subscription),
+        )
+        .route(
+            "/events/subscribe/:id",
+            axum::routing::delete(handlers::events::delete_subscription),
+        )
+        .route(
+            "/events/subscriptions",
+            get(handlers::events::list_subscriptions),
+        )
+        // Event streaming
+        .route("/events/stream", get(handlers::events::sse_stream))
+        .route("/events/ws", get(handlers::events::ws_stream))
         // Playground UI
         .route("/ui", get(ui::serve_ui))
         .route("/ui/*path", get(ui::serve_ui_path))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            event_publish,
+        ))
         .layer(axum::middleware::from_fn_with_state(state.clone(), cache))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
