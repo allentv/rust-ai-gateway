@@ -14,7 +14,7 @@ pub async fn start_config_watcher(
     config_path: &str,
     state: Arc<AppState>,
 ) -> anyhow::Result<(gateway_config::ConfigWatcher, tokio::task::JoinHandle<()>)> {
-    let mut config_watcher = gateway_config::ConfigWatcher::new(config_path)
+    let config_watcher = gateway_config::ConfigWatcher::new(config_path)
         .await
         .map_err(|e| anyhow::anyhow!("Failed to start config watcher: {}", e))?;
     let mut reload_rx = config_watcher.reload_signal();
