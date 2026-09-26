@@ -96,7 +96,7 @@ mod tests {
         let event_bus = gateway_events::EventBus::new(256);
         Arc::new(crate::AppState {
             router: Rebuildable::new(router),
-            rate_limiter: Arc::new(gateway_core::middleware::ProviderRateLimiter::from_config(
+            rate_limiter: Rebuildable::new(gateway_core::middleware::ProviderRateLimiter::from_config(
                 &config.providers,
             )),
             key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
@@ -107,7 +107,7 @@ mod tests {
                     .await
                     .unwrap(),
             ),
-            auth: Arc::new(gateway_core::middleware::AuthValidator::new(
+            auth: Rebuildable::new(gateway_core::middleware::AuthValidator::new(
                 config.auth.api_keys.clone(),
                 config.auth.required,
             )),

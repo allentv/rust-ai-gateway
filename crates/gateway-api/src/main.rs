@@ -74,12 +74,9 @@ async fn main() -> Result<()> {
                 Ok(()) => {
                     tracing::info!("State rebuilt successfully from new config");
                     // Emit ConfigReloaded event
-                    event_bus
-                        .publish(gateway_events::GatewayEvent::ConfigReloaded {
-                            timestamp: chrono::Utc::now(),
-                        })
-                        .await
-                        .ok();
+                    event_bus.publish(gateway_events::types::GatewayEvent::ConfigReloaded {
+                        timestamp: chrono::Utc::now(),
+                    });
                 }
                 Err(e) => {
                     tracing::error!("Failed to rebuild state from new config: {}", e);
