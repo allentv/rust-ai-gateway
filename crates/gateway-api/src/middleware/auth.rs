@@ -78,7 +78,12 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, mut request
     } else {
         // Legacy AuthValidator fallback.
         if let Some(header) = &auth_header {
-            match state.auth.validate_api_key(Some(header.as_str())) {
+            match state
+                .auth
+                .read()
+                .await
+                .validate_api_key(Some(header.as_str()))
+            {
                 Ok(Some(validated)) => {
                     request.extensions_mut().insert(validated);
                     true

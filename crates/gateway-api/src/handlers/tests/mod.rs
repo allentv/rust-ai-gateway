@@ -1,6 +1,7 @@
 // Shared test helpers for gateway-api handler tests
 
 use crate::AppState;
+use gateway_core::hot_reload::Rebuildable;
 use axum::response::Response;
 use gateway_config::schema::{
     AuthConfig, CacheConfig, GatewayConfig, MeteringConfig, ProviderConfig, RoutingConfig, ServerConfig, StorageConfig,
@@ -48,13 +49,13 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
     let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
     let event_bus = gateway_events::EventBus::new(256);
     Arc::new(AppState {
-        router: Arc::new(router),
-        rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
-        key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+        router: Rebuildable::new(router),
+        rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
             config.auth.rate_limit.as_ref(),
         )),
         cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
-        auth: Arc::new(AuthValidator::new(
+        auth: Rebuildable::new(AuthValidator::new(
             config.auth.api_keys.clone(),
             config.auth.required,
         )),
@@ -86,13 +87,13 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
     let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
     let event_bus = gateway_events::EventBus::new(256);
     Arc::new(AppState {
-        router: Arc::new(router),
-        rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
-        key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+        router: Rebuildable::new(router),
+        rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
             config.auth.rate_limit.as_ref(),
         )),
         cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
-        auth: Arc::new(AuthValidator::new(
+        auth: Rebuildable::new(AuthValidator::new(
             config.auth.api_keys.clone(),
             config.auth.required,
         )),
@@ -120,13 +121,13 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
     let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
     let event_bus = gateway_events::EventBus::new(256);
     Arc::new(AppState {
-        router: Arc::new(router),
-        rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
-        key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+        router: Rebuildable::new(router),
+        rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
             config.auth.rate_limit.as_ref(),
         )),
         cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
-        auth: Arc::new(AuthValidator::new(
+        auth: Rebuildable::new(AuthValidator::new(
             config.auth.api_keys.clone(),
             config.auth.required,
         )),

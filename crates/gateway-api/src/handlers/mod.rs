@@ -20,6 +20,7 @@ pub(crate) mod tests {
         AuthConfig, CacheConfig, GatewayConfig, MeteringConfig, ProviderConfig, RoutingConfig, ServerConfig,
         StorageConfig,
     };
+    use gateway_core::hot_reload::Rebuildable;
     use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, ProviderRateLimiter};
     use gateway_core::router::Router as CoreRouter;
     use gateway_events::{EventBus, PluginManager, PluginRegistry, SubscriptionStore};
@@ -66,13 +67,13 @@ pub(crate) mod tests {
         let event_bus = EventBus::new(1024);
         let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
         Arc::new(AppState {
-            router: Arc::new(router),
-            rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
-            key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+            router: Rebuildable::new(router),
+            rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+            key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
                 config.auth.rate_limit.as_ref(),
             )),
             cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
-            auth: Arc::new(AuthValidator::new(
+            auth: Rebuildable::new(AuthValidator::new(
                 config.auth.api_keys.clone(),
                 config.auth.required,
             )),
@@ -107,13 +108,13 @@ pub(crate) mod tests {
         let event_bus = EventBus::new(1024);
         let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
         Arc::new(AppState {
-            router: Arc::new(router),
-            rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
-            key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+            router: Rebuildable::new(router),
+            rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+            key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
                 config.auth.rate_limit.as_ref(),
             )),
             cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
-            auth: Arc::new(AuthValidator::new(
+            auth: Rebuildable::new(AuthValidator::new(
                 config.auth.api_keys.clone(),
                 config.auth.required,
             )),
@@ -144,13 +145,13 @@ pub(crate) mod tests {
         let event_bus = EventBus::new(1024);
         let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
         Arc::new(AppState {
-            router: Arc::new(router),
-            rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
-            key_rate_limiter: Arc::new(gateway_core::middleware::KeyRateLimiter::from_config(
+            router: Rebuildable::new(router),
+            rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+            key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
                 config.auth.rate_limit.as_ref(),
             )),
             cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
-            auth: Arc::new(AuthValidator::new(
+            auth: Rebuildable::new(AuthValidator::new(
                 config.auth.api_keys.clone(),
                 config.auth.required,
             )),

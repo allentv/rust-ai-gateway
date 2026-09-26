@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use gateway_config::schema::GatewayConfig;
+use gateway_core::hot_reload::Rebuildable;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_core::router::Router;
 use gateway_core::storage::StorageBackend;
@@ -15,18 +16,22 @@ pub mod router;
 pub mod startup;
 pub mod ui;
 
-/// Shared application state for the gateway API
+/// Shared application state for the gateway API.
+///
+/// Fields wrapped in [`Rebuildable`] can be atomically swapped by the config
+/// watcher without restarting the server. All other fields are set once at
+/// startup and never change.
 pub struct AppState {
-    /// The request router that dispatches to providers
-    pub router: Arc<Router>,
-    /// Per-provider rate limiter
-    pub rate_limiter: Arc<ProviderRateLimiter>,
-    /// Per-key rate limiter
-    pub key_rate_limiter: Arc<KeyRateLimiter>,
+    /// The request router that dispatches to providers (rebuilt on config change)
+    pub router: Rebuildable<Router>,
+    /// Per-provider rate limiter (rebuilt on config change)
+    pub rate_limiter: Rebuildable<ProviderRateLimiter>,
+    /// Per-key rate limiter (rebuilt on config change)
+    pub key_rate_limiter: Rebuildable<KeyRateLimiter>,
     /// Response cache
     pub cache: Arc<ChatCache>,
-    /// API key auth validator
-    pub auth: Arc<AuthValidator>,
+    /// API key auth validator (rebuilt on config change)
+    pub auth: Rebuildable<AuthValidator>,
     /// Cost / token usage meter
     pub cost_meter: Arc<CostMeter>,
     /// OpenTelemetry instruments for recording metrics
@@ -53,6 +58,6 @@ pub struct AppState {
     pub subscription_store: Arc<SubscriptionStore>,
     /// Whether password-based login is disabled (SSO enabled)
     pub password_auth_disabled: bool,
-    /// Gateway configuration
+    /// Gateway configuration (rebuilt on config change)
     pub config: GatewayConfig,
 }

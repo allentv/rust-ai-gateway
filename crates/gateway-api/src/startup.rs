@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use gateway_config::schema::GatewayConfig;
+use gateway_core::hot_reload::Rebuildable;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_events::{EventBus, PluginManager, PluginRegistry, SubscriptionStore};
 
@@ -153,15 +154,15 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
     let subscription_store = Arc::new(SubscriptionStore::new());
 
     Ok(Arc::new(AppState {
-        router: Arc::new(router),
-        rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
-        key_rate_limiter: Arc::new(KeyRateLimiter::from_config(config.auth.rate_limit.as_ref())),
+        router: Rebuildable::new(router),
+        rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Rebuildable::new(KeyRateLimiter::from_config(config.auth.rate_limit.as_ref())),
         cache: Arc::new(
             ChatCache::new(&config.cache)
                 .await
                 .expect("Failed to create cache"),
         ),
-        auth: Arc::new(AuthValidator::new(
+        auth: Rebuildable::new(AuthValidator::new(
             config.auth.api_keys.clone(),
             config.auth.required,
         )),

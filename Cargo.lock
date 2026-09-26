@@ -1087,6 +1087,7 @@ dependencies = [
  "opentelemetry-otlp",
  "opentelemetry-semantic-conventions",
  "opentelemetry_sdk",
+ "parking_lot",
  "rand 0.8.8",
  "reqwest",
  "serde",
