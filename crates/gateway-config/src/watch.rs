@@ -356,6 +356,59 @@ storage:
     }
 
     #[tokio::test]
+    async fn test_config_watcher_keeps_old_config_on_validation_failure() {
+        let mut file = create_temp_config(VALID_CONFIG);
+        let watcher = ConfigWatcher::new(file.path()).await.unwrap();
+        let mut rx = watcher.reload_signal();
+
+        // Consume initial value
+        let _ = rx.borrow_and_update();
+
+        // Write config that parses but fails validation (empty providers)
+        let bad_validation_config = r#"
+server:
+  host: "127.0.0.1"
+  port: 8080
+providers: {}
+routing:
+  default_provider: "nonexistent"
+  fallback_providers: []
+cache:
+  enabled: false
+  ttl_seconds: 300
+  max_size: 1000
+telemetry:
+  enabled: false
+metering:
+  enabled: false
+auth:
+  api_keys: []
+  required: false
+events:
+  enabled: false
+  capacity: 1000
+storage:
+  backend: "sqlite"
+  database_path: "gateway.db"
+  max_connections: 5
+"#;
+        file.write_all(bad_validation_config.as_bytes()).unwrap();
+        file.flush().unwrap();
+
+        // Wait a bit for the watcher to process
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+
+        // Config should still be the old valid one
+        let config = rx.borrow().clone();
+        assert_eq!(
+            config.server.port, 8080,
+            "Should keep old valid config when validation fails"
+        );
+
+        watcher.stop().await;
+    }
+
+    #[tokio::test]
     async fn test_config_watcher_stop() {
         let file = create_temp_config(VALID_CONFIG);
         let watcher = ConfigWatcher::new(file.path()).await.unwrap();
