@@ -17,6 +17,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.96.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+      - name: Build UI
+        run: cd crates/gateway-api/src/ui && pnpm install --frozen-lockfile && pnpm build
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: cargo build --workspace --locked
@@ -29,6 +35,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.96.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+      - name: Build UI
+        run: cd crates/gateway-api/src/ui && pnpm install --frozen-lockfile && pnpm build
       - uses: Swatinem/rust-cache@v2
       - name: Test
         run: cargo test --workspace
@@ -42,6 +54,12 @@ jobs:
         with:
           toolchain: 1.96.0
           components: clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+      - name: Build UI
+        run: cd crates/gateway-api/src/ui && pnpm install --frozen-lockfile && pnpm build
       - uses: Swatinem/rust-cache@v2
       - name: Clippy
         run: cargo clippy --workspace -- -D warnings
