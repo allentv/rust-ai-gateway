@@ -8,7 +8,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use gateway_api::{
     router::build_router,
-    startup::{init_state, shutdown_signal},
+    startup::{init_state, shutdown_signal, start_config_watcher},
 };
 
 #[derive(Parser)]
@@ -41,7 +41,6 @@ async fn main() -> Result<()> {
 
     let state = init_state(&config).await?;
 
-    // Spawn vendor telemetry sender if configured.
     if config.usage_telemetry.vendor_endpoint.enabled {
         gateway_core::usage_telemetry::vendor_sender::spawn(
             &config.usage_telemetry.vendor_endpoint,
@@ -50,41 +49,7 @@ async fn main() -> Result<()> {
         );
     }
 
-    // Start config watcher for hot-reload
-    let mut config_watcher = gateway_config::ConfigWatcher::new(&cli.config)
-        .await
-        .expect("Failed to start config watcher");
-    let mut reload_rx = config_watcher.reload_signal();
-
-    // Spawn config reload task
-    let state_for_reload = state.clone();
-    let event_bus = state.event_bus.clone();
-    let reload_handle = tokio::spawn(async move {
-        while reload_rx.changed().await.is_ok() {
-            let new_config = reload_rx.borrow().clone();
-            tracing::info!("Config file changed, rebuilding state...");
-
-            match gateway_core::hot_reload::rebuild_all(
-                &state_for_reload.rate_limiter,
-                &state_for_reload.key_rate_limiter,
-                &state_for_reload.auth,
-                &state_for_reload.router,
-                &new_config,
-            ) {
-                Ok(()) => {
-                    tracing::info!("State rebuilt successfully from new config");
-                    // Emit ConfigReloaded event
-                    event_bus.publish(gateway_events::types::GatewayEvent::ConfigReloaded {
-                        timestamp: chrono::Utc::now(),
-                    });
-                }
-                Err(e) => {
-                    tracing::error!("Failed to rebuild state from new config: {}", e);
-                    tracing::info!("Keeping previous configuration");
-                }
-            }
-        }
-    });
+    let (_watcher, _reload_handle) = start_config_watcher(&cli.config, state.clone()).await?;
 
     let app = build_router(state);
     let addr: SocketAddr = format!("{}:{}", config.server.host, config.server.port)
@@ -97,10 +62,6 @@ async fn main() -> Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
-
-    // Stop config watcher
-    config_watcher.stop().await;
-    let _ = reload_handle.await;
 
     tracing::info!("Server shut down gracefully");
     Ok(())
