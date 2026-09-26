@@ -27,11 +27,11 @@
 2. **New `gateway-config` module `watch` with `ConfigWatcher` struct.**
    `ConfigWatcher::new(path)` starts a background `tokio::spawn` task that polls mtime. It exposes `watcher.reload_signal() -> tokio::sync::watch::Receiver<GatewayConfig>` so consumers subscribe without polling. The watcher owns the config path and the current `Arc<GatewayConfig>`. Reload logic: read file → parse → validate → if valid, update `watch::Sender`; if invalid, log error and keep previous config.
 
-3. **`AppState` holds `watch::Receiver<GatewayConfig>` instead of `Arc<GatewayConfig>`.**
-   Middleware reads `state.config.borrow().clone()` (cheap `Arc` clone on the inner `GatewayConfig`). This avoids `RwLock` contention — `watch::Receiver` is lock-free for reads. `Router`, `AuthValidator`, `ProviderRateLimiter`, `KeyRateLimiter`, `ChatCache` all read from the receiver on each request.
+3. **`AppState` keeps `config: GatewayConfig` and wraps derived state in `Rebuildable<T>`.**
+   `Rebuildable<T>` uses `tokio::sync::RwLock<T>` internally, allowing the config watcher to swap derived state atomically via `replace()`. Callers use `state.router.read().await` to get a `RwLockReadGuard<T>` which is `Send` (can cross `.await` points). This approach was chosen over `watch::Receiver<GatewayConfig>` because the derived types (`Router` with `Box<dyn Provider>`, rate limiters with `governor` buckets) can't be cheaply cloned or reconstructed per-request.
 
-4. **Derived state rebuild in `gateway-core` via `RebuildFromConfig` trait.**
-   Each construct that depends on config (rate limiters, cache, auth, router) implements `RebuildFromConfig` with a method `fn rebuild(&self, config: &GatewayConfig)`. The watch loop calls `rebuild` on each `Arc<T>` after a successful config load. Internally, each type swaps its inner state atomically (e.g., `RwLock` for rate limiter tables, `swap` for auth key sets).
+4. **Derived state rebuild via `rebuild_all()` function in `gateway-core::hot_reload`.**
+   A single `rebuild_all()` function takes references to all `Rebuildable<T>` fields and a `&GatewayConfig`, then rebuilds each construct independently (rate limiters, auth, router). Each construct is rebuilt from scratch via its existing `from_config()` / `new()` constructors. The watch loop calls `rebuild_all()` after a successful config load. Brief inconsistency between rebuilds is acceptable — requests see either old or new state, never corruption.
 
 5. **Stop signal via `tokio::sync::watch` channel.**
    `ConfigWatcher::stop()` sends a shutdown signal; the background task returns. The `gateway-api` main function uses `tokio::select!` on the shutdown signal (e.g., `ctrl_c`) and the watcher's stop.
@@ -46,10 +46,11 @@
 ## Migration Plan
 
 1. Add `watch` module to `gateway-config` with `ConfigWatcher` (mtime poll + `watch::Receiver`).
-2. Add `RebuildFromConfig` trait to `gateway-core`; implement for `ProviderRateLimiter`, `KeyRateLimiter`, `ChatCache`, `AuthValidator`, `Router`.
-3. Modify `AppState` to hold `watch::Receiver<GatewayConfig>` and update all reads.
-4. Wire `ConfigWatcher` into `gateway-api` main with `tokio::select!` shutdown.
-5. Rollback: revert the changes; `AppState` holds `Arc<GatewayConfig>` as before.
+2. Add `hot_reload` module to `gateway-core` with `Rebuildable<T>` wrapper and `rebuild_all()` function.
+3. Wrap `router`, `rate_limiter`, `key_rate_limiter`, `auth` fields in `Rebuildable<T>` in `AppState`.
+4. Update all callers to use `.read().await` for `Rebuildable<T>` fields.
+5. Wire `ConfigWatcher` into `gateway-api` main.rs with background reload task.
+6. Rollback: revert the changes; `AppState` holds `Arc<T>` as before.
 
 ## Open Questions
 
