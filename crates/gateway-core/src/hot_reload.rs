@@ -55,14 +55,19 @@ impl<T> Rebuildable<T> {
 /// Called by the config watcher after a successful config load. Each construct
 /// is rebuilt independently — brief inconsistency between rebuilds is
 /// acceptable (requests see either old or new state, never corruption).
+///
+/// The configured rate-limit cache backend (if any) is carried across reloads
+/// via `cache_instances`, so a reload never silently degrades a distributed
+/// limiter back to the in-memory governor path.
 pub fn rebuild_all(
     rate_limiter: &Rebuildable<ProviderRateLimiter>,
     key_rate_limiter: &Rebuildable<KeyRateLimiter>,
     auth: &Rebuildable<AuthValidator>,
     router: &Rebuildable<Router>,
+    cache_instances: &crate::cache::CacheInstances,
     config: &GatewayConfig,
 ) -> Result<(), GatewayError> {
-    let new_rate_limiter = ProviderRateLimiter::from_config(&config.providers);
+    let new_rate_limiter = ProviderRateLimiter::with_backend(&config.providers, cache_instances.rate_limit());
     rate_limiter.replace(new_rate_limiter);
     info!("Provider rate limiters rebuilt");
 
@@ -79,4 +84,136 @@ pub fn rebuild_all(
     info!("Router rebuilt from new config");
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gateway_config::schema::{ProviderConfig, RateLimitConfig, RoutingConfig, ServerConfig};
+    use std::collections::HashMap;
+
+    fn epoch_minute() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+            / 60
+    }
+
+    /// Config valid for `Router::new`, with `openai` limited to 1 rpm and a
+    /// `rate_limit` cache instance configured.
+    fn test_config() -> GatewayConfig {
+        let mut providers = HashMap::new();
+        providers.insert(
+            "openai".to_string(),
+            ProviderConfig {
+                api_key: "test-key".to_string(),
+                base_url: "https://api.openai.com/v1".to_string(),
+                models: vec!["gpt-4".to_string(), "gpt-3.5-turbo".to_string()],
+                rate_limit: Some(RateLimitConfig {
+                    requests_per_minute: Some(1),
+                    tokens_per_minute: None,
+                }),
+            },
+        );
+        providers.insert(
+            "anthropic".to_string(),
+            ProviderConfig {
+                api_key: "test-key".to_string(),
+                base_url: "https://api.anthropic.com".to_string(),
+                models: vec!["claude-3-opus-20240229".to_string()],
+                rate_limit: None,
+            },
+        );
+
+        let mut config = GatewayConfig {
+            server: ServerConfig {
+                host: "0.0.0.0".to_string(),
+                port: 8080,
+                workers: 4,
+            },
+            providers,
+            routing: RoutingConfig {
+                default_provider: "openai".to_string(),
+                fallback_providers: vec!["anthropic".to_string()],
+            },
+            cache: Default::default(),
+            telemetry: Default::default(),
+            metering: Default::default(),
+            auth: Default::default(),
+            storage: Default::default(),
+            usage_telemetry: Default::default(),
+            events: Default::default(),
+        };
+        config.cache.instances.insert(
+            "rate_limit".to_string(),
+            gateway_config::schema::CacheInstanceConfig {
+                ttl_seconds: 60,
+                ..Default::default()
+            },
+        );
+        config
+    }
+
+    /// Task 3.2: a limiter backed by a `rate_limit` instance must keep that
+    /// backend across `rebuild_all`, and must still reject over-limit calls.
+    ///
+    /// `Rebuildable::replace` uses `blocking_write`, which must not run inside
+    /// an async context, so `rebuild_all` stays outside `block_on`.
+    #[test]
+    fn rebuild_all_carries_rate_limit_backend() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime");
+
+        // Retry if the fixed 60s window rolls over mid-test (rare); each
+        // attempt uses fresh limiter/backend state.
+        for _ in 0..3 {
+            let window = epoch_minute();
+            let config = test_config();
+            let instances = rt
+                .block_on(crate::cache::CacheInstances::from_config(&config.cache))
+                .expect("registry from test config");
+
+            let limiter = ProviderRateLimiter::with_backend(&config.providers, instances.rate_limit());
+            let rate_limiter = Rebuildable::new(limiter);
+            let key_rate_limiter = Rebuildable::new(KeyRateLimiter::from_config(None));
+            let auth = Rebuildable::new(AuthValidator::new(vec![], false));
+            let router = Rebuildable::new(Router::new(&config).expect("test router"));
+
+            rebuild_all(
+                &rate_limiter,
+                &key_rate_limiter,
+                &auth,
+                &router,
+                &instances,
+                &config,
+            )
+            .expect("rebuild_all");
+
+            let (has_backend, first, second) = rt.block_on(async {
+                let rebuilt = rate_limiter.read().await;
+                let has_backend = rebuilt.backend().is_some();
+                let first = rebuilt.check_rate_limit("openai").await;
+                let second = rebuilt.check_rate_limit("openai").await;
+                (has_backend, first, second)
+            });
+            if epoch_minute() != window {
+                continue;
+            }
+
+            assert!(
+                has_backend,
+                "rebuilt limiter must keep the configured rate_limit backend"
+            );
+            assert!(first.is_ok(), "first call must be allowed");
+            assert!(
+                second.is_err(),
+                "over-limit call must still be rejected after rebuild"
+            );
+            return;
+        }
+        panic!("rate-limit window rolled over repeatedly");
+    }
 }

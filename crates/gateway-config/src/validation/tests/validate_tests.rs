@@ -1,5 +1,6 @@
 use super::super::*;
 use super::valid_config;
+use crate::schema::CacheInstanceConfig;
 
 // ── Telemetry config tests ──
 
@@ -131,5 +132,148 @@ fn test_validate_cache_zero_ttl_when_disabled() {
     config.cache.enabled = false;
     config.cache.ttl_seconds = 0;
     // Should be OK when cache is disabled
+    assert!(validate(&config).is_ok());
+}
+
+// ── Cache instance validation tests ──
+
+#[test]
+fn test_validate_cache_instances_absent_flat_only_ok() {
+    // Flat-only YAML: no `instances` key → empty map, flat values unchanged.
+    let config = valid_config();
+    assert!(config.cache.instances.is_empty());
+    assert!(config.cache.enabled);
+    assert_eq!(config.cache.backend, "memory");
+    assert_eq!(config.cache.ttl_seconds, 3600);
+    assert_eq!(config.cache.max_size, 10_000);
+    assert!(config.cache.url.is_none());
+    assert!(validate(&config).is_ok());
+}
+
+#[test]
+fn test_validate_cache_instance_redis_without_url_rejected() {
+    let mut config = valid_config();
+    config.cache.instances.insert(
+        "redis-cache".to_string(),
+        CacheInstanceConfig {
+            backend: "redis".into(),
+            ..Default::default()
+        },
+    );
+    let err = validate(&config).unwrap_err();
+    assert!(matches!(err, ConfigError::Validation(_)));
+    assert!(
+        err.to_string()
+            .contains("Cache instance 'redis-cache': url is required for backend 'redis'")
+    );
+}
+
+#[test]
+fn test_validate_cache_instance_valkey_without_url_rejected() {
+    let mut config = valid_config();
+    config.cache.instances.insert(
+        "valkey-cache".to_string(),
+        CacheInstanceConfig {
+            backend: "valkey".into(),
+            ..Default::default()
+        },
+    );
+    let err = validate(&config).unwrap_err();
+    assert!(matches!(err, ConfigError::Validation(_)));
+    assert!(
+        err.to_string()
+            .contains("Cache instance 'valkey-cache': url is required for backend 'valkey'")
+    );
+}
+
+#[test]
+fn test_validate_cache_instance_response_zero_ttl_rejected() {
+    let mut config = valid_config();
+    config.cache.instances.insert(
+        "response".to_string(),
+        CacheInstanceConfig {
+            backend: "memory".into(),
+            ttl_seconds: 0,
+            ..Default::default()
+        },
+    );
+    let err = validate(&config).unwrap_err();
+    assert!(matches!(err, ConfigError::Validation(_)));
+    assert!(
+        err.to_string()
+            .contains("Cache instance 'response' TTL must be non-zero when caching is enabled")
+    );
+}
+
+#[test]
+fn test_validate_cache_instance_memory_no_url_ok() {
+    let mut config = valid_config();
+    config.cache.instances.insert(
+        "session".to_string(),
+        CacheInstanceConfig {
+            backend: "memory".into(),
+            ..Default::default()
+        },
+    );
+    assert!(validate(&config).is_ok());
+}
+
+#[test]
+fn test_validate_cache_instance_redis_with_url_ok() {
+    let mut config = valid_config();
+    config.cache.instances.insert(
+        "response".to_string(),
+        CacheInstanceConfig {
+            backend: "redis".into(),
+            url: Some("redis://localhost:6379".into()),
+            ttl_seconds: 120,
+            ..Default::default()
+        },
+    );
+    assert!(validate(&config).is_ok());
+}
+
+#[test]
+fn test_validate_cache_instance_non_response_zero_ttl_ok() {
+    // ttl_seconds: 0 is only rejected for the reserved `response` instance.
+    let mut config = valid_config();
+    config.cache.instances.insert(
+        "rate_limit".to_string(),
+        CacheInstanceConfig {
+            ttl_seconds: 0,
+            ..Default::default()
+        },
+    );
+    config.cache.instances.insert(
+        "session".to_string(),
+        CacheInstanceConfig {
+            ttl_seconds: 0,
+            ..Default::default()
+        },
+    );
+    assert!(validate(&config).is_ok());
+}
+
+#[test]
+fn test_validate_cache_instance_disabled_ignored() {
+    // Disabled instances are treated as unconfigured: no url/ttl rules apply.
+    let mut config = valid_config();
+    config.cache.instances.insert(
+        "rate_limit".to_string(),
+        CacheInstanceConfig {
+            backend: "redis".into(),
+            enabled: false,
+            url: None,
+            ..Default::default()
+        },
+    );
+    config.cache.instances.insert(
+        "response".to_string(),
+        CacheInstanceConfig {
+            enabled: false,
+            ttl_seconds: 0,
+            ..Default::default()
+        },
+    );
     assert!(validate(&config).is_ok());
 }

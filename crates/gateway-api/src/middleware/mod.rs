@@ -52,7 +52,9 @@ mod tests {
     use axum::extract::Extension;
     use axum::http::{Request, StatusCode};
     use axum::routing::get;
+    use gateway_core::cache::{CacheInstances, SessionCache};
     use gateway_core::hot_reload::Rebuildable;
+    use gateway_core::middleware::ChatCache;
     use std::collections::HashMap;
     use tower::ServiceExt;
 
@@ -94,19 +96,19 @@ mod tests {
         let router = gateway_core::router::Router::new(&config).expect("router");
         let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).unwrap();
         let event_bus = gateway_events::EventBus::new(256);
+        let cache_instances = Arc::new(CacheInstances::from_config(&config.cache).await.unwrap());
         Arc::new(crate::AppState {
             router: Rebuildable::new(router),
-            rate_limiter: Rebuildable::new(gateway_core::middleware::ProviderRateLimiter::from_config(
+            rate_limiter: Rebuildable::new(gateway_core::middleware::ProviderRateLimiter::with_backend(
                 &config.providers,
+                cache_instances.rate_limit(),
             )),
             key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
                 config.auth.rate_limit.as_ref(),
             )),
-            cache: Arc::new(
-                gateway_core::middleware::ChatCache::new(&config.cache)
-                    .await
-                    .unwrap(),
-            ),
+            cache: Arc::new(ChatCache::from_backend(cache_instances.response().clone())),
+            session: Arc::new(SessionCache::new(cache_instances.session())),
+            cache_instances,
             auth: Rebuildable::new(gateway_core::middleware::AuthValidator::new(
                 config.auth.api_keys.clone(),
                 config.auth.required,

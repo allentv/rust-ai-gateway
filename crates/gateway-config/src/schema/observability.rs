@@ -44,6 +44,14 @@ pub struct CacheConfig {
     /// Key prefix for namespacing entries in a shared backend.
     #[serde(default)]
     pub key_prefix: String,
+
+    /// Named cache instances for per-subsystem backends.
+    ///
+    /// Reserved names: `response`, `rate_limit`, `session`. When an instance
+    /// is present it is used wholesale for that subsystem (the flat fields
+    /// above only apply to `response` when no `response` instance is defined).
+    #[serde(default)]
+    pub instances: HashMap<String, CacheInstanceConfig>,
 }
 
 impl Default for CacheConfig {
@@ -58,6 +66,65 @@ impl Default for CacheConfig {
             database: 0,
             pool_size: default_pool_size(),
             key_prefix: "chat:".into(),
+            instances: HashMap::new(),
+        }
+    }
+}
+
+/// Configuration for a single named cache instance (`cache.instances.<name>`).
+///
+/// Each instance selects its own backend and tuning. See [`CacheConfig`] for
+/// the meaning of the individual fields.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CacheInstanceConfig {
+    /// Backend type: `"memory"` (default), `"redis"`, or `"valkey"`.
+    #[serde(default = "default_backend")]
+    pub backend: String,
+
+    /// Whether the instance is active. Disabled instances are treated as
+    /// unconfigured (`rate_limit`/`session`) or a disabled no-op (`response`).
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+
+    /// Time-to-live in seconds. `0` means no expiry.
+    #[serde(default)]
+    pub ttl_seconds: u64,
+
+    /// Maximum number of entries (in-memory) or maximum weight.
+    #[serde(default = "default_max_size")]
+    pub max_size: u64,
+
+    /// Backend connection URL (required for redis/valkey backends).
+    pub url: Option<String>,
+
+    /// Backend password (supports `${ENV_VAR}` substitution).
+    pub password: Option<String>,
+
+    /// Backend database number (default 0).
+    #[serde(default)]
+    pub database: u32,
+
+    /// Connection pool size (default 5).
+    #[serde(default = "default_pool_size")]
+    pub pool_size: u32,
+
+    /// Key prefix for namespacing entries in a shared backend.
+    #[serde(default)]
+    pub key_prefix: String,
+}
+
+impl Default for CacheInstanceConfig {
+    fn default() -> Self {
+        Self {
+            backend: default_backend(),
+            enabled: true,
+            ttl_seconds: 0,
+            max_size: default_max_size(),
+            url: None,
+            password: None,
+            database: 0,
+            pool_size: default_pool_size(),
+            key_prefix: String::new(),
         }
     }
 }
@@ -295,6 +362,7 @@ mod tests {
             database: 1,
             pool_size: 10,
             key_prefix: "prefix:".into(),
+            instances: HashMap::new(),
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let decoded: CacheConfig = serde_json::from_str(&json).unwrap();
@@ -425,5 +493,105 @@ mod tests {
         assert_eq!(cfg.backend, "mysql");
         assert_eq!(cfg.max_connections, 5); // default
         assert_eq!(cfg.database_path, "gateway.db"); // default
+    }
+
+    // ── CacheInstanceConfig ────────────────────────────────────────
+
+    #[test]
+    fn cache_instance_config_defaults() {
+        let cfg = CacheInstanceConfig::default();
+        assert_eq!(cfg.backend, "memory");
+        assert!(cfg.enabled);
+        assert_eq!(cfg.ttl_seconds, 0);
+        assert_eq!(cfg.max_size, 10_000);
+        assert!(cfg.url.is_none());
+        assert!(cfg.password.is_none());
+        assert_eq!(cfg.database, 0);
+        assert_eq!(cfg.pool_size, 5);
+        assert_eq!(cfg.key_prefix, "");
+    }
+
+    #[test]
+    fn cache_config_flat_only_yaml_instances_empty() {
+        let yaml = r#"
+enabled: true
+backend: "redis"
+ttl_seconds: 600
+max_size: 50000
+url: "redis://localhost:6379"
+database: 2
+pool_size: 8
+key_prefix: "flat:"
+"#;
+        let cfg: CacheConfig = serde_yaml::from_str(yaml).unwrap();
+        assert!(cfg.instances.is_empty());
+        // Flat values parse unchanged.
+        assert!(cfg.enabled);
+        assert_eq!(cfg.backend, "redis");
+        assert_eq!(cfg.ttl_seconds, 600);
+        assert_eq!(cfg.max_size, 50_000);
+        assert_eq!(cfg.url.as_deref(), Some("redis://localhost:6379"));
+        assert_eq!(cfg.database, 2);
+        assert_eq!(cfg.pool_size, 8);
+        assert_eq!(cfg.key_prefix, "flat:");
+    }
+
+    #[test]
+    fn cache_config_instances_yaml_round_trip() {
+        let yaml = r#"
+enabled: true
+ttl_seconds: 3600
+instances:
+  response:
+    backend: "memory"
+    ttl_seconds: 120
+    max_size: 1000
+    key_prefix: "resp:"
+  rate_limit:
+    backend: "redis"
+    url: "redis://localhost:6379"
+    password: "secret"
+    database: 3
+    pool_size: 10
+    enabled: false
+    ttl_seconds: 45
+    max_size: 500
+    key_prefix: "rl:"
+"#;
+        let cfg: CacheConfig = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(cfg.instances.len(), 2);
+
+        let resp = &cfg.instances["response"];
+        assert_eq!(resp.backend, "memory");
+        assert!(resp.enabled); // default
+        assert_eq!(resp.ttl_seconds, 120);
+        assert_eq!(resp.max_size, 1000);
+        assert_eq!(resp.key_prefix, "resp:");
+        assert!(resp.url.is_none());
+        assert_eq!(resp.pool_size, 5); // default
+
+        let rl = &cfg.instances["rate_limit"];
+        assert_eq!(rl.backend, "redis");
+        assert!(!rl.enabled);
+        assert_eq!(rl.ttl_seconds, 45);
+        assert_eq!(rl.max_size, 500);
+        assert_eq!(rl.url.as_deref(), Some("redis://localhost:6379"));
+        assert_eq!(rl.password.as_deref(), Some("secret"));
+        assert_eq!(rl.database, 3);
+        assert_eq!(rl.pool_size, 10);
+        assert_eq!(rl.key_prefix, "rl:");
+
+        // Round-trip preserves every per-instance field.
+        let serialized = serde_yaml::to_string(&cfg).unwrap();
+        let decoded: CacheConfig = serde_yaml::from_str(&serialized).unwrap();
+        assert_eq!(decoded.instances.len(), 2);
+        assert_eq!(decoded.instances["response"].ttl_seconds, 120);
+        assert_eq!(decoded.instances["response"].max_size, 1000);
+        assert_eq!(
+            decoded.instances["rate_limit"].url.as_deref(),
+            Some("redis://localhost:6379")
+        );
+        assert!(!decoded.instances["rate_limit"].enabled);
+        assert_eq!(decoded.instances["rate_limit"].key_prefix, "rl:");
     }
 }

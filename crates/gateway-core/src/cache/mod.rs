@@ -6,11 +6,16 @@
 
 pub mod backend;
 pub mod factory;
+pub mod instances;
 pub mod memory;
 
 #[cfg(feature = "redis")]
 pub mod redis;
 
-pub use backend::{CacheBackend, CacheError, CacheInstanceConfig, CacheStats};
+pub mod session;
+
+pub use backend::{CacheBackend, CacheError, CacheInstanceConfig, CacheStats, DynCacheBackend};
 pub use factory::CacheFactory;
+pub use instances::CacheInstances;
 pub use memory::MemoryCache;
+pub use session::SessionCache;
