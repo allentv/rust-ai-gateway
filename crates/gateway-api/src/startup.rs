@@ -1,10 +1,54 @@
 use std::sync::Arc;
 
 use gateway_config::schema::GatewayConfig;
+use gateway_core::hot_reload::Rebuildable;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_events::{EventBus, PluginManager, PluginRegistry, SubscriptionStore};
 
 use crate::AppState;
+
+/// Start the config file watcher and spawn a background task that rebuilds
+/// gateway state when the config file changes. Returns the watcher handle
+/// (must be kept alive) and the reload task join handle.
+pub async fn start_config_watcher(
+    config_path: &str,
+    state: Arc<AppState>,
+) -> anyhow::Result<(gateway_config::ConfigWatcher, tokio::task::JoinHandle<()>)> {
+    let config_watcher = gateway_config::ConfigWatcher::new(config_path)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to start config watcher: {}", e))?;
+    let mut reload_rx = config_watcher.reload_signal();
+
+    let state_for_reload = state.clone();
+    let event_bus = state.event_bus.clone();
+    let reload_handle = tokio::spawn(async move {
+        while reload_rx.changed().await.is_ok() {
+            let new_config = reload_rx.borrow().clone();
+            tracing::info!("Config file changed, rebuilding state...");
+
+            match gateway_core::hot_reload::rebuild_all(
+                &state_for_reload.rate_limiter,
+                &state_for_reload.key_rate_limiter,
+                &state_for_reload.auth,
+                &state_for_reload.router,
+                &new_config,
+            ) {
+                Ok(()) => {
+                    tracing::info!("State rebuilt successfully from new config");
+                    event_bus.publish(gateway_events::types::GatewayEvent::ConfigReloaded {
+                        timestamp: chrono::Utc::now(),
+                    });
+                }
+                Err(e) => {
+                    tracing::error!("Failed to rebuild state from new config: {}", e);
+                    tracing::info!("Keeping previous configuration");
+                }
+            }
+        }
+    });
+
+    Ok((config_watcher, reload_handle))
+}
 
 /// Initialize all gateway state from config: router, rate limiters, cache, storage.
 pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>> {
@@ -153,15 +197,15 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
     let subscription_store = Arc::new(SubscriptionStore::new());
 
     Ok(Arc::new(AppState {
-        router: Arc::new(router),
-        rate_limiter: Arc::new(ProviderRateLimiter::from_config(&config.providers)),
-        key_rate_limiter: Arc::new(KeyRateLimiter::from_config(config.auth.rate_limit.as_ref())),
+        router: Rebuildable::new(router),
+        rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+        key_rate_limiter: Rebuildable::new(KeyRateLimiter::from_config(config.auth.rate_limit.as_ref())),
         cache: Arc::new(
             ChatCache::new(&config.cache)
                 .await
                 .expect("Failed to create cache"),
         ),
-        auth: Arc::new(AuthValidator::new(
+        auth: Rebuildable::new(AuthValidator::new(
             config.auth.api_keys.clone(),
             config.auth.required,
         )),

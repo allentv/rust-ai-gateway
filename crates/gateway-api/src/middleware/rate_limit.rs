@@ -22,7 +22,12 @@ pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, reque
         .unwrap_or_default();
 
     if let Some(key) = request.extensions().get::<ValidatedApiKey>()
-        && let Err(err) = state.key_rate_limiter.check_rate_limit(&key.key_id).await
+        && let Err(err) = state
+            .key_rate_limiter
+            .read()
+            .await
+            .check_rate_limit(&key.key_id)
+            .await
     {
         tracing::warn!("Rate limit exceeded for key '{}': {}", key.key_id, err);
         state.event_bus.publish(GatewayEvent::RateLimitExceeded {
@@ -52,16 +57,17 @@ pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, reque
                 .unwrap();
         }
     };
+    let router_guard = state.router.read().await;
     let provider = serde_json::from_slice::<ChatRequest>(&bytes)
         .ok()
         .and_then(|chat| {
-            state
-                .router
+            router_guard
                 .resolve_provider(&chat)
                 .ok()
                 .map(|s| s.to_string())
         })
-        .unwrap_or_else(|| state.router.default_provider_name().to_string());
+        .unwrap_or_else(|| router_guard.default_provider_name().to_string());
+    drop(router_guard);
 
     let mut request = Request::from_parts(parts, Body::from(bytes));
     // Re-insert request_id into the new request parts.
@@ -85,7 +91,13 @@ pub(crate) async fn rate_limit(Extension(state): Extension<Arc<AppState>>, reque
         ],
     );
 
-    match state.rate_limiter.check_rate_limit(&provider).await {
+    match state
+        .rate_limiter
+        .read()
+        .await
+        .check_rate_limit(&provider)
+        .await
+    {
         Ok(()) => response,
         Err(err) => {
             tracing::warn!("Rate limit exceeded for provider '{}': {}", provider, err);

@@ -59,7 +59,7 @@ async fn handle_non_streaming(
 ) -> Result<Response, (StatusCode, Json<Value>)> {
     let provider = request.provider.as_deref().unwrap_or("unknown").to_string();
 
-    let response = match state.router.route(request).await {
+    let response = match state.router.read().await.route(request).await {
         Ok(resp) => resp,
         Err(err) => {
             state.instruments.error_count.add(
@@ -98,7 +98,7 @@ async fn handle_non_streaming(
 
 /// Handle streaming chat completion requests via SSE
 async fn handle_streaming(state: Arc<AppState>, request: ChatRequest) -> Result<Response, (StatusCode, Json<Value>)> {
-    let stream = state.router.route_stream(request).await?;
+    let stream = state.router.read().await.route_stream(request).await?;
 
     let cost_meter = state.cost_meter.clone();
     let instruments = state.instruments.clone();

@@ -19,7 +19,7 @@ use crate::AppState;
     )
 )]
 pub async fn list_models(Extension(state): Extension<Arc<AppState>>) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    let models = state.router.available_models_with_providers();
+    let models = state.router.read().await.available_models_with_providers();
 
     let data: Vec<Value> = models
         .iter()

@@ -8,7 +8,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use gateway_api::{
     router::build_router,
-    startup::{init_state, shutdown_signal},
+    startup::{init_state, shutdown_signal, start_config_watcher},
 };
 
 #[derive(Parser)]
@@ -41,7 +41,6 @@ async fn main() -> Result<()> {
 
     let state = init_state(&config).await?;
 
-    // Spawn vendor telemetry sender if configured.
     if config.usage_telemetry.vendor_endpoint.enabled {
         gateway_core::usage_telemetry::vendor_sender::spawn(
             &config.usage_telemetry.vendor_endpoint,
@@ -49,6 +48,8 @@ async fn main() -> Result<()> {
             config.usage_telemetry.flush_interval_secs,
         );
     }
+
+    let (_watcher, _reload_handle) = start_config_watcher(&cli.config, state.clone()).await?;
 
     let app = build_router(state);
     let addr: SocketAddr = format!("{}:{}", config.server.host, config.server.port)
