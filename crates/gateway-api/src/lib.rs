@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use gateway_config::schema::GatewayConfig;
+use gateway_core::cache::{CacheInstances, SessionCache};
 use gateway_core::hot_reload::Rebuildable;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_core::router::Router;
@@ -30,6 +31,11 @@ pub struct AppState {
     pub key_rate_limiter: Rebuildable<KeyRateLimiter>,
     /// Response cache
     pub cache: Arc<ChatCache>,
+    /// Named cache backend instances (`response`, `rate_limit`, `session`)
+    /// built once at startup from `cache.instances`
+    pub cache_instances: Arc<CacheInstances>,
+    /// Session cache — a no-op unless a `session` instance is configured
+    pub session: Arc<SessionCache>,
     /// API key auth validator (rebuilt on config change)
     pub auth: Rebuildable<AuthValidator>,
     /// Cost / token usage meter

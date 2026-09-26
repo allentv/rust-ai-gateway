@@ -6,6 +6,7 @@ use axum::response::Response;
 use gateway_config::schema::{
     AuthConfig, CacheConfig, GatewayConfig, MeteringConfig, ProviderConfig, RoutingConfig, ServerConfig, StorageConfig,
 };
+use gateway_core::cache::{CacheInstances, SessionCache};
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, ProviderRateLimiter};
 use gateway_core::router::Router as CoreRouter;
 use serde_json::Value;
@@ -48,13 +49,19 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
     let router = CoreRouter::new(config).expect("Failed to create test router");
     let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
     let event_bus = gateway_events::EventBus::new(256);
+    let cache_instances = Arc::new(CacheInstances::from_config(&config.cache).await.unwrap());
     Arc::new(AppState {
         router: Rebuildable::new(router),
-        rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+        rate_limiter: Rebuildable::new(ProviderRateLimiter::with_backend(
+            &config.providers,
+            cache_instances.rate_limit(),
+        )),
         key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
             config.auth.rate_limit.as_ref(),
         )),
-        cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
+        cache: Arc::new(ChatCache::from_backend(cache_instances.response().clone())),
+        session: Arc::new(SessionCache::new(cache_instances.session())),
+        cache_instances,
         auth: Rebuildable::new(AuthValidator::new(
             config.auth.api_keys.clone(),
             config.auth.required,
@@ -86,13 +93,19 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
     let router = CoreRouter::new(&config).expect("Failed to create empty router");
     let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
     let event_bus = gateway_events::EventBus::new(256);
+    let cache_instances = Arc::new(CacheInstances::from_config(&config.cache).await.unwrap());
     Arc::new(AppState {
         router: Rebuildable::new(router),
-        rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+        rate_limiter: Rebuildable::new(ProviderRateLimiter::with_backend(
+            &config.providers,
+            cache_instances.rate_limit(),
+        )),
         key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
             config.auth.rate_limit.as_ref(),
         )),
-        cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
+        cache: Arc::new(ChatCache::from_backend(cache_instances.response().clone())),
+        session: Arc::new(SessionCache::new(cache_instances.session())),
+        cache_instances,
         auth: Rebuildable::new(AuthValidator::new(
             config.auth.api_keys.clone(),
             config.auth.required,
@@ -120,13 +133,19 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
     let router = CoreRouter::new(&config).expect("Failed to create router");
     let (_, _, instruments) = gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
     let event_bus = gateway_events::EventBus::new(256);
+    let cache_instances = Arc::new(CacheInstances::from_config(&config.cache).await.unwrap());
     Arc::new(AppState {
         router: Rebuildable::new(router),
-        rate_limiter: Rebuildable::new(ProviderRateLimiter::from_config(&config.providers)),
+        rate_limiter: Rebuildable::new(ProviderRateLimiter::with_backend(
+            &config.providers,
+            cache_instances.rate_limit(),
+        )),
         key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
             config.auth.rate_limit.as_ref(),
         )),
-        cache: Arc::new(ChatCache::new(&config.cache).await.unwrap()),
+        cache: Arc::new(ChatCache::from_backend(cache_instances.response().clone())),
+        session: Arc::new(SessionCache::new(cache_instances.session())),
+        cache_instances,
         auth: Rebuildable::new(AuthValidator::new(
             config.auth.api_keys.clone(),
             config.auth.required,

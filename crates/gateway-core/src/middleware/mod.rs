@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use bytes::Bytes;
 use governor::clock::Clock;
@@ -9,7 +10,7 @@ use governor::{Quota, RateLimiter};
 use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
 
-use crate::cache::{CacheBackend, CacheError, CacheFactory, CacheStats};
+use crate::cache::{CacheBackend, CacheError, CacheStats};
 use crate::error::GatewayError;
 use crate::types::{ChatRequest, ChatResponse, TokenUsage};
 
@@ -42,36 +43,72 @@ pub use rate_limit_layer::RateLimitLayer;
 
 // ===== Rate Limiter =====
 
-/// Per-provider rate limiter using the governor crate
+/// Per-provider rate limiter using the governor crate.
+///
+/// When constructed via [`ProviderRateLimiter::with_backend`] with a cache
+/// backend, checks count fixed 60-second windows in that backend (enabling
+/// distributed rate limiting across gateway instances); otherwise the
+/// in-memory governor path runs.
 pub struct ProviderRateLimiter {
     limiters: HashMap<String, governor::DefaultDirectRateLimiter>,
+    backend: Option<crate::cache::DynCacheBackend>,
+    /// Provider -> configured `requests_per_minute` (backend path only).
+    rpm: HashMap<String, u64>,
 }
 
 impl ProviderRateLimiter {
-    /// Create rate limiters from provider configurations
+    /// Create rate limiters from provider configurations (in-memory governor path).
     pub fn from_config(providers: &HashMap<String, gateway_config::schema::ProviderConfig>) -> Self {
+        Self::with_backend(providers, None)
+    }
+
+    /// Create rate limiters, optionally backed by a cache backend.
+    ///
+    /// The governor map is always built (cheap, and kept for parity), but
+    /// when `backend` is `Some` [`Self::check_rate_limit`] uses fixed 60-second
+    /// window counters in the backend instead.
+    pub fn with_backend(
+        providers: &HashMap<String, gateway_config::schema::ProviderConfig>,
+        backend: Option<crate::cache::DynCacheBackend>,
+    ) -> Self {
         let mut limiters = HashMap::new();
+        let mut rpm = HashMap::new();
 
         for (name, config) in providers {
             if let Some(rate_limit) = &config.rate_limit
-                && let Some(rpm) = rate_limit.requests_per_minute
-                && let Some(non_zero) = NonZeroU32::new(rpm)
+                && let Some(requests) = rate_limit.requests_per_minute
+                && let Some(non_zero) = NonZeroU32::new(requests)
             {
                 let quota = Quota::per_minute(non_zero);
                 let limiter = RateLimiter::direct(quota);
                 limiters.insert(name.clone(), limiter);
+                rpm.insert(name.clone(), u64::from(requests));
                 info!(
                     "Rate limiter initialized for provider '{}': {} req/min",
-                    name, rpm
+                    name, requests
                 );
             }
         }
 
-        Self { limiters }
+        Self {
+            limiters,
+            backend,
+            rpm,
+        }
+    }
+
+    /// The cache backend used for rate-limit counters, if configured.
+    ///
+    /// Returns an `Arc` clone; `None` means the governor path is active.
+    pub fn backend(&self) -> Option<crate::cache::DynCacheBackend> {
+        self.backend.clone()
     }
 
     /// Check if a request is allowed for the given provider
     pub async fn check_rate_limit(&self, provider: &str) -> Result<(), GatewayError> {
+        if let Some(backend) = &self.backend {
+            return self.check_rate_limit_backend(backend, provider).await;
+        }
         if let Some(limiter) = self.limiters.get(provider) {
             match limiter.check() {
                 Ok(()) => {
@@ -91,6 +128,68 @@ impl ProviderRateLimiter {
         } else {
             Ok(()) // No rate limiter configured for this provider
         }
+    }
+
+    /// Backend-backed check: fixed 60-second window counters.
+    ///
+    /// Backend errors are logged and failed open — a cache outage must not
+    /// take the gateway down.
+    async fn check_rate_limit_backend(
+        &self,
+        backend: &crate::cache::DynCacheBackend,
+        provider: &str,
+    ) -> Result<(), GatewayError> {
+        let Some(limit) = self.rpm.get(provider) else {
+            return Ok(()); // No rate limit configured for this provider
+        };
+
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        // Backends apply their own `key_prefix` internally; the key is plain.
+        let epoch_minute = now_secs / 60;
+        let key = format!("{}:{}", provider, epoch_minute);
+
+        let count = match backend.increment(&key).await {
+            Ok(count) => count,
+            Err(e) => {
+                warn!(
+                    "Rate limit backend increment failed for provider '{}': {}; failing open",
+                    provider, e
+                );
+                return Ok(());
+            }
+        };
+
+        // `increment` creates the window counter without expiry; attach the
+        // 60s TTL on the first hit of each window.
+        if count == 1
+            && let Err(e) = backend
+                .set(
+                    &key,
+                    Bytes::from(count.to_string()),
+                    Some(Duration::from_secs(60)),
+                )
+                .await
+        {
+            warn!(
+                "Rate limit backend failed to attach window TTL for provider '{}': {}",
+                provider, e
+            );
+        }
+
+        if count > *limit {
+            warn!("Rate limit exceeded for provider '{}'", provider);
+            return Err(GatewayError::RateLimitExceeded(format!(
+                "Rate limit exceeded for provider '{}'. Retry after {}s",
+                provider,
+                60 - (now_secs % 60)
+            )));
+        }
+
+        debug!("Rate limit check passed for provider '{}'", provider);
+        Ok(())
     }
 }
 
@@ -145,9 +244,10 @@ impl KeyRateLimiter {
 
 /// Chat response cache backed by a pluggable [`CacheBackend`].
 ///
-/// Wraps a backend created by [`CacheFactory`] from configuration, so the
-/// same facade can sit on top of in-memory (moka), Redis/Valkey, or a custom
-/// backend without callers changing.
+/// Wraps the backend resolved for the `response` cache instance by
+/// [`crate::cache::CacheInstances`], so the same facade can sit on top of
+/// in-memory (moka), Redis/Valkey, or a custom backend without callers
+/// changing.
 pub struct ChatCache {
     backend: Arc<dyn CacheBackend>,
 }
@@ -155,23 +255,14 @@ pub struct ChatCache {
 impl ChatCache {
     /// Create a new chat cache from configuration.
     ///
-    /// The backend is selected by `config.backend` and built by
-    /// [`CacheFactory::create`]. Legacy flat configs (no `backend` field)
-    /// default to the in-memory backend.
+    /// The backend is resolved by
+    /// [`CacheInstances::response_backend`](crate::cache::CacheInstances::response_backend):
+    /// an `instances.response` entry wins wholesale, otherwise the legacy
+    /// flat `CacheConfig` fields select the backend (in-memory by default).
     pub async fn new(config: &gateway_config::schema::CacheConfig) -> Result<Self, CacheError> {
-        let instance = crate::cache::CacheInstanceConfig {
-            backend: config.backend.clone(),
-            enabled: config.enabled,
-            ttl_seconds: config.ttl_seconds,
-            max_size: config.max_size,
-            url: config.url.clone(),
-            password: config.password.clone(),
-            database: config.database,
-            pool_size: config.pool_size,
-            key_prefix: config.key_prefix.clone(),
-        };
-        let backend = CacheFactory::create(&instance).await?;
-        Ok(Self { backend })
+        crate::cache::CacheInstances::response_backend(config)
+            .await
+            .map(|backend| Self { backend })
     }
 
     /// Wrap an already-constructed backend (used by tests and custom wiring).
@@ -1786,6 +1877,139 @@ mod tests {
             assert!(limiter.check_rate_limit("key-a").await.is_ok());
 
             assert!(limiter.check_rate_limit("key-b").await.is_err());
+        }
+    }
+
+    mod rate_limit_backend_tests {
+        use super::super::ProviderRateLimiter;
+        use crate::cache::MemoryCache;
+        use crate::cache::backend::{CacheBackend, CacheError, CacheInstanceConfig, CacheStats, DynCacheBackend};
+        use crate::error::GatewayError;
+        use bytes::Bytes;
+        use gateway_config::schema::{ProviderConfig, RateLimitConfig};
+        use std::collections::HashMap;
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        fn epoch_minute() -> u64 {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
+                / 60
+        }
+
+        fn provider(rpm: Option<u32>) -> HashMap<String, ProviderConfig> {
+            let mut providers = HashMap::new();
+            providers.insert(
+                "openai".to_string(),
+                ProviderConfig {
+                    api_key: "test".to_string(),
+                    base_url: "https://api.openai.com/v1".to_string(),
+                    models: vec![],
+                    rate_limit: rpm.map(|requests_per_minute| RateLimitConfig {
+                        requests_per_minute: Some(requests_per_minute),
+                        tokens_per_minute: None,
+                    }),
+                },
+            );
+            providers
+        }
+
+        fn memory_backend() -> DynCacheBackend {
+            Arc::new(MemoryCache::new(&CacheInstanceConfig {
+                ttl_seconds: 60,
+                ..Default::default()
+            }))
+        }
+
+        /// Test-only backend whose `increment` always errors.
+        #[derive(Debug)]
+        struct FailingBackend;
+
+        #[async_trait::async_trait]
+        impl CacheBackend for FailingBackend {
+            async fn get(&self, _key: &str) -> Result<Option<Bytes>, CacheError> {
+                Ok(None)
+            }
+
+            async fn set(&self, _key: &str, _value: Bytes, _ttl: Option<Duration>) -> Result<(), CacheError> {
+                Ok(())
+            }
+
+            async fn delete(&self, _key: &str) -> Result<bool, CacheError> {
+                Ok(false)
+            }
+
+            async fn exists(&self, _key: &str) -> Result<bool, CacheError> {
+                Ok(false)
+            }
+
+            async fn increment(&self, _key: &str) -> Result<u64, CacheError> {
+                Err(CacheError::OperationFailed(
+                    "backend unavailable".to_string(),
+                ))
+            }
+
+            async fn clear(&self) -> Result<(), CacheError> {
+                Ok(())
+            }
+
+            fn stats(&self) -> CacheStats {
+                CacheStats::default()
+            }
+        }
+
+        #[test]
+        fn from_config_has_no_backend() {
+            let limiter = ProviderRateLimiter::from_config(&provider(Some(60)));
+            assert!(limiter.backend().is_none());
+        }
+
+        #[tokio::test]
+        async fn backend_allows_exactly_rpm_then_rejects_in_window() {
+            // Retry if the fixed 60s window rolls over mid-test (rare).
+            for _ in 0..3 {
+                let window = epoch_minute();
+                let limiter = ProviderRateLimiter::with_backend(&provider(Some(2)), Some(memory_backend()));
+                assert!(limiter.backend().is_some());
+
+                let first = limiter.check_rate_limit("openai").await;
+                let second = limiter.check_rate_limit("openai").await;
+                let third = limiter.check_rate_limit("openai").await;
+
+                if epoch_minute() != window {
+                    continue;
+                }
+                assert!(first.is_ok(), "first call must be allowed");
+                assert!(second.is_ok(), "second call must be allowed");
+                let err = third.expect_err("third call exceeds rpm=2 in the same window");
+                assert!(
+                    matches!(err, GatewayError::RateLimitExceeded(_)),
+                    "expected RateLimitExceeded, got: {err:?}"
+                );
+                return;
+            }
+            panic!("rate-limit window rolled over repeatedly");
+        }
+
+        #[tokio::test]
+        async fn backend_allows_provider_without_configured_rpm() {
+            let limiter = ProviderRateLimiter::with_backend(&provider(None), Some(memory_backend()));
+            for _ in 0..5 {
+                assert!(limiter.check_rate_limit("openai").await.is_ok());
+                assert!(limiter.check_rate_limit("unknown").await.is_ok());
+            }
+        }
+
+        #[tokio::test]
+        async fn backend_error_fails_open() {
+            let limiter = ProviderRateLimiter::with_backend(&provider(Some(1)), Some(Arc::new(FailingBackend)));
+            // Every increment errors; requests must still be allowed (fail
+            // open), even past the configured limit.
+            for _ in 0..3 {
+                assert!(limiter.check_rate_limit("openai").await.is_ok());
+            }
         }
     }
 }

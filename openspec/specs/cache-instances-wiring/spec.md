@@ -3,7 +3,7 @@
 ## Purpose
 Wire separate `CacheBackend` instances to distinct subsystems (response cache, rate-limit state, session cache) so each operates independently with its own backend type and configuration. Depends on the `pluggable-cache` spec providing the `CacheBackend` trait and `CacheFactory`.
 
-## Status: Planned (blocked on pluggable-cache)
+## Status: Implemented
 
 ## Requirements
 

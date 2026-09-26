@@ -93,6 +93,35 @@ cache:
   # Key prefix for namespacing entries in a shared backend (default: "chat:")
   key_prefix: "chat:"
 
+  # Named cache instances (optional) — one backend per subsystem.
+  # Precedence: the flat fields above are defaults for `response` ONLY when no
+  # `instances.response` entry exists. When `instances.response` is present it
+  # is used wholesale and the flat fields above are ignored for it (no
+  # per-field merge). `rate_limit` and `session` are unconfigured when absent
+  # or `enabled: false` (falls back to the built-in governor rate limiter and
+  # a no-op session cache respectively).
+  # When several instances share one Redis URL, give each a distinct
+  # `key_prefix` so their keys never collide.
+  #
+  # instances:
+  #   # Overrides the flat fields above for the response cache
+  #   response:
+  #     backend: memory
+  #     ttl_seconds: 3600
+  #     max_size: 10000
+  #     key_prefix: "chat:"
+  #   # Distributed rate-limit counters (keys are "{provider}:{epoch_minute}";
+  #   # the backend applies this prefix itself)
+  #   rate_limit:
+  #     backend: redis
+  #     url: "${REDIS_URL}"
+  #     key_prefix: "rl:"
+  #   # Internal session cache (10-minute expiry)
+  #   session:
+  #     backend: memory
+  #     ttl_seconds: 600
+  #     key_prefix: "sess:"
+
 # Usage telemetry — anonymized, aggregated usage tracking
 usage_telemetry:
   # Enable usage telemetry collection (default: true)
