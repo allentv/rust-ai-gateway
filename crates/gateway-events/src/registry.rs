@@ -118,8 +118,8 @@ impl std::fmt::Debug for PluginRegistry {
 mod tests {
     use super::*;
     use crate::plugin::PluginError;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct TestPlugin {
         name: String,
