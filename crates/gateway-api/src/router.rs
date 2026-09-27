@@ -105,6 +105,11 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         // Event streaming
         .route("/events/stream", get(handlers::events::sse_stream))
         .route("/events/ws", get(handlers::events::ws_stream))
+        // Governance — OPA health
+        .route(
+            "/v1/governance/opa/health",
+            get(handlers::governance::opa_health),
+        )
         // MCP Gateway — public tool listing/calling
         .route("/v1/mcp/tools/list", post(handlers::mcp::list_tools))
         .route("/v1/mcp/tools/call", post(handlers::mcp::call_tool))

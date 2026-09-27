@@ -3,6 +3,7 @@ pub mod cache;
 pub mod chat;
 pub mod errors;
 pub mod events;
+pub mod governance;
 pub mod health;
 pub mod invitations;
 pub mod keys;
