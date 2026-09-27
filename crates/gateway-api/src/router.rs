@@ -104,18 +104,11 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         .route("/events/stream", get(handlers::events::sse_stream))
         .route("/events/ws", get(handlers::events::ws_stream))
         // MCP Gateway
-        .route(
-            "/v1/mcp/tools/list",
-            post(handlers::mcp::list_tools),
-        )
-        .route(
-            "/v1/mcp/tools/call",
-            post(handlers::mcp::call_tool),
-        )
+        .route("/v1/mcp/tools/list", post(handlers::mcp::list_tools))
+        .route("/v1/mcp/tools/call", post(handlers::mcp::call_tool))
         .route(
             "/v1/mcp/servers",
-            get(handlers::mcp::list_servers)
-                .post(handlers::mcp::register_server),
+            get(handlers::mcp::list_servers).post(handlers::mcp::register_server),
         )
         .route(
             "/v1/mcp/servers/:id",

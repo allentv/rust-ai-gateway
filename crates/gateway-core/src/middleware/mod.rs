@@ -1191,8 +1191,8 @@ mod tests {
                 temperature: None,
                 stream: true,
                 provider: None,
-            tools: None,
-            tool_calls: None,
+                tools: None,
+                tool_calls: None,
             };
 
             let req = Request::builder()

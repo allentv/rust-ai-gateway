@@ -109,10 +109,10 @@ pub async fn call_tool(
             (status, body)
         })?;
 
-    state.instruments.mcp_tool_calls.add(
-        1,
-        &[opentelemetry::KeyValue::new("tool", req.name.clone())],
-    );
+    state
+        .instruments
+        .mcp_tool_calls
+        .add(1, &[opentelemetry::KeyValue::new("tool", req.name.clone())]);
 
     Ok((StatusCode::OK, Json(result)))
 }
@@ -163,8 +163,8 @@ pub async fn remove_server(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gateway_core::mcp::types::{McpTool, ToolRule};
     use gateway_core::mcp::McpRegistry;
+    use gateway_core::mcp::types::{McpTool, ToolRule};
     use serde_json::json;
 
     #[tokio::test]
@@ -184,8 +184,7 @@ mod tests {
                 denied: None,
             },
         );
-        let governance =
-            gateway_core::mcp::ToolGovernance::from_config(key_rules, std::collections::HashMap::new());
+        let governance = gateway_core::mcp::ToolGovernance::from_config(key_rules, std::collections::HashMap::new());
         let registry = McpRegistry::with_governance(governance);
 
         // No servers registered, so tool not found (governance passes, but tool doesn't exist)
@@ -206,8 +205,7 @@ mod tests {
                 denied: Some(vec!["admin".into()]),
             },
         );
-        let governance =
-            gateway_core::mcp::ToolGovernance::from_config(key_rules, std::collections::HashMap::new());
+        let governance = gateway_core::mcp::ToolGovernance::from_config(key_rules, std::collections::HashMap::new());
         let registry = McpRegistry::with_governance(governance);
 
         let err = registry
