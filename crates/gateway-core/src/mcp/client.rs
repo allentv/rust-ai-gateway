@@ -1,17 +1,35 @@
+use std::time::Duration;
+
 use super::types::{McpError, McpTool, ToolResult};
 
+/// Default number of retry attempts for transient failures.
+const DEFAULT_MAX_RETRIES: u32 = 3;
+/// Base delay for exponential backoff (doubled each retry).
+const BASE_RETRY_DELAY: Duration = Duration::from_millis(200);
+
 /// HTTP-based MCP client using JSON-RPC 2.0 protocol.
+/// Retries transient transport errors with exponential backoff.
 pub struct McpClient {
     http: reqwest::Client,
+    max_retries: u32,
 }
 
 impl McpClient {
     pub fn new() -> Self {
         Self {
             http: reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(30))
+                .timeout(Duration::from_secs(30))
                 .build()
                 .expect("failed to build HTTP client"),
+            max_retries: DEFAULT_MAX_RETRIES,
+        }
+    }
+
+    /// Create a client with custom retry count.
+    pub fn with_max_retries(max_retries: u32) -> Self {
+        Self {
+            max_retries,
+            ..Self::new()
         }
     }
 
@@ -68,7 +86,9 @@ impl McpClient {
         })
     }
 
-    /// Send a JSON-RPC 2.0 request and parse the result.
+    /// Send a JSON-RPC 2.0 request with retry logic.
+    /// Retries on transient transport errors (connection refused, timeouts).
+    /// Does NOT retry on protocol errors or HTTP 4xx (client errors).
     async fn json_rpc_request(
         &self,
         url: &str,
@@ -83,41 +103,77 @@ impl McpClient {
             "params": params,
         });
 
-        let mut request = self.http.post(url).json(&request_body);
+        let mut last_err = None;
 
-        if let Some(key) = api_key {
-            request = request.header("Authorization", format!("Bearer {key}"));
+        for attempt in 0..=self.max_retries {
+            if attempt > 0 {
+                let delay = BASE_RETRY_DELAY * 2u32.pow(attempt - 1);
+                tracing::debug!(
+                    url = %url,
+                    method = %method,
+                    attempt = attempt,
+                    delay_ms = delay.as_millis() as u64,
+                    "Retrying MCP request"
+                );
+                tokio::time::sleep(delay).await;
+            }
+
+            let mut request = self.http.post(url).json(&request_body);
+
+            if let Some(key) = api_key {
+                request = request.header("Authorization", format!("Bearer {key}"));
+            }
+
+            let response = match request.send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    let is_transient = e.is_connect() || e.is_timeout() || e.is_request();
+                    last_err = Some(McpError::Transport(e.to_string()));
+                    if is_transient && attempt < self.max_retries {
+                        continue;
+                    }
+                    return Err(McpError::Transport(e.to_string()));
+                }
+            };
+
+            let status = response.status();
+            let body: serde_json::Value = match response.json().await {
+                Ok(v) => v,
+                Err(e) => {
+                    last_err = Some(McpError::Transport(format!(
+                        "failed to parse response: {e}"
+                    )));
+                    continue;
+                }
+            };
+
+            if !status.is_success() {
+                // 4xx errors are not retryable
+                if status.is_client_error() {
+                    return Err(McpError::Transport(format!("HTTP {status}: {body}")));
+                }
+                // 5xx errors are retryable
+                last_err = Some(McpError::Transport(format!("HTTP {status}: {body}")));
+                continue;
+            }
+
+            // Check for JSON-RPC error
+            if let Some(error) = body.get("error") {
+                let message = error
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("unknown error");
+                return Err(McpError::Protocol(message.to_string()));
+            }
+
+            let result = body
+                .get("result")
+                .ok_or_else(|| McpError::Protocol("missing 'result' in response".into()))?;
+
+            return Ok(result.clone());
         }
 
-        let response = request
-            .send()
-            .await
-            .map_err(|e| McpError::Transport(e.to_string()))?;
-
-        let status = response.status();
-        let body: serde_json::Value = response
-            .json()
-            .await
-            .map_err(|e| McpError::Transport(format!("failed to parse response: {e}")))?;
-
-        if !status.is_success() {
-            return Err(McpError::Transport(format!("HTTP {status}: {body}")));
-        }
-
-        // Check for JSON-RPC error
-        if let Some(error) = body.get("error") {
-            let message = error
-                .get("message")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown error");
-            return Err(McpError::Protocol(message.to_string()));
-        }
-
-        let result = body
-            .get("result")
-            .ok_or_else(|| McpError::Protocol("missing 'result' in response".into()))?;
-
-        Ok(result.clone())
+        Err(last_err.unwrap_or_else(|| McpError::Transport("all retries exhausted".into())))
     }
 }
 
@@ -134,7 +190,12 @@ mod tests {
     #[test]
     fn mcp_client_creates() {
         let client = McpClient::new();
-        // Just verify it doesn't panic
         drop(client);
+    }
+
+    #[test]
+    fn mcp_client_with_retries() {
+        let client = McpClient::with_max_retries(5);
+        assert_eq!(client.max_retries, 5);
     }
 }

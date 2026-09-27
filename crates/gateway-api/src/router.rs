@@ -8,6 +8,7 @@ use crate::AppState;
 use crate::handlers;
 use crate::middleware::{auth, cache, cost_meter, event_publish, rate_limit};
 use crate::ui;
+use handlers::mcp::require_admin_key;
 
 /// Build the axum Router with all routes and middleware layers.
 pub fn build_router(state: Arc<AppState>) -> axum::Router {
@@ -103,16 +104,20 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         // Event streaming
         .route("/events/stream", get(handlers::events::sse_stream))
         .route("/events/ws", get(handlers::events::ws_stream))
-        // MCP Gateway
+        // MCP Gateway — public tool listing/calling
         .route("/v1/mcp/tools/list", post(handlers::mcp::list_tools))
         .route("/v1/mcp/tools/call", post(handlers::mcp::call_tool))
-        .route(
+        .route("/v1/mcp/servers", get(handlers::mcp::list_servers))
+        // MCP server management — admin-only (register/delete)
+        .nest(
             "/v1/mcp/servers",
-            get(handlers::mcp::list_servers).post(handlers::mcp::register_server),
-        )
-        .route(
-            "/v1/mcp/servers/:id",
-            axum::routing::delete(handlers::mcp::remove_server),
+            axum::Router::new()
+                .route("", post(handlers::mcp::register_server))
+                .route("/:id", axum::routing::delete(handlers::mcp::remove_server))
+                .route_layer(axum::middleware::from_fn_with_state(
+                    state.clone(),
+                    require_admin_key,
+                )),
         )
         // Playground UI
         .route("/ui", get(ui::serve_ui))

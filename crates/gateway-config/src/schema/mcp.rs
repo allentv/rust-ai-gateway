@@ -45,6 +45,32 @@ pub struct McpConfig {
     /// Tool governance rules.
     #[serde(default)]
     pub governance: McpGovernanceConfig,
+    /// Tool list cache TTL in seconds (default: 300).
+    #[serde(default)]
+    pub cache_ttl_secs: Option<u64>,
+    /// Reconnection interval for failed servers in seconds (default: 60).
+    #[serde(default)]
+    pub reconnect_interval_secs: Option<u64>,
+    /// API keys allowed to manage MCP servers (register/remove).
+    #[serde(default)]
+    pub admin_keys: Vec<String>,
+}
+
+impl McpConfig {
+    /// Tool list cache TTL in seconds. Defaults to 300 if not set.
+    pub fn cache_ttl(&self) -> u64 {
+        self.cache_ttl_secs.unwrap_or(300)
+    }
+
+    /// Reconnection interval for failed servers in seconds. Defaults to 60 if not set.
+    pub fn reconnect_interval(&self) -> u64 {
+        self.reconnect_interval_secs.unwrap_or(60)
+    }
+
+    /// Check if the given API key is an admin key for MCP server management.
+    pub fn is_admin_key(&self, key: &str) -> bool {
+        self.admin_keys.iter().any(|k| k == key)
+    }
 }
 
 fn default_mcp_enabled() -> bool {
@@ -138,5 +164,31 @@ mod tests {
         let json = json!({});
         let config: McpConfig = serde_json::from_value(json).unwrap();
         assert!(!config.enabled);
+    }
+
+    #[test]
+    fn new_fields_default_when_missing() {
+        let config = McpConfig::default();
+        assert_eq!(config.cache_ttl(), 300);
+        assert_eq!(config.reconnect_interval(), 60);
+        assert!(config.admin_keys.is_empty());
+        assert!(!config.is_admin_key("anything"));
+    }
+
+    #[test]
+    fn new_fields_roundtrip() {
+        let json = json!({
+            "enabled": true,
+            "cache_ttl_secs": 600,
+            "reconnect_interval_secs": 30,
+            "admin_keys": ["gw_admin_key_1", "gw_admin_key_2"]
+        });
+        let config: McpConfig = serde_json::from_value(json).unwrap();
+        assert_eq!(config.cache_ttl(), 600);
+        assert_eq!(config.reconnect_interval(), 30);
+        assert_eq!(config.admin_keys.len(), 2);
+        assert!(config.is_admin_key("gw_admin_key_1"));
+        assert!(config.is_admin_key("gw_admin_key_2"));
+        assert!(!config.is_admin_key("not_an_admin"));
     }
 }
