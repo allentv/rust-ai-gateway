@@ -108,6 +108,7 @@ pub(crate) mod tests {
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
             mcp_config_enabled: false,
             password_auth_disabled: false,
+            governance_engine: None,
             config: config.clone(),
         })
     }
@@ -153,6 +154,7 @@ pub(crate) mod tests {
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
             mcp_config_enabled: false,
             password_auth_disabled: false,
+            governance_engine: None,
             config: config.clone(),
         })
     }
@@ -198,6 +200,7 @@ pub(crate) mod tests {
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
             mcp_config_enabled: false,
             password_auth_disabled: false,
+            governance_engine: None,
             config: config.clone(),
         })
     }
