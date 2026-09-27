@@ -83,6 +83,8 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
         event_bus: event_bus.clone(),
         plugin_manager: Arc::new(gateway_events::PluginManager::new(event_bus)),
         subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
+            mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
+            mcp_config_enabled: false,
         password_auth_disabled: false,
         config: config.clone(),
     })
@@ -123,6 +125,8 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
         event_bus: event_bus.clone(),
         plugin_manager: Arc::new(gateway_events::PluginManager::new(event_bus)),
         subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
+            mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
+            mcp_config_enabled: false,
         password_auth_disabled: false,
         config: config.clone(),
     })
@@ -163,6 +167,8 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
         event_bus: event_bus.clone(),
         plugin_manager: Arc::new(gateway_events::PluginManager::new(event_bus)),
         subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
+            mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
+            mcp_config_enabled: false,
         password_auth_disabled: false,
         config: config.clone(),
     })

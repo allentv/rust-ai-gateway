@@ -37,6 +37,18 @@ pub enum GatewayError {
 
     #[error("Internal error: {0}")]
     Internal(String),
+
+    #[error("MCP error: {0}")]
+    Mcp(String),
+
+    #[error("MCP server '{0}' not found")]
+    McpServerNotFound(String),
+
+    #[error("MCP tool '{0}' not found")]
+    McpToolNotFound(String),
+
+    #[error("Tool access denied: {0}")]
+    ToolAccessDenied(String),
 }
 
 impl GatewayError {
@@ -82,6 +94,10 @@ impl GatewayError {
             GatewayError::StreamClosed => axum::http::StatusCode::BAD_GATEWAY,
             GatewayError::Provider { .. } => axum::http::StatusCode::BAD_GATEWAY,
             GatewayError::Internal(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            GatewayError::Mcp(_) => axum::http::StatusCode::BAD_GATEWAY,
+            GatewayError::McpServerNotFound(_) => axum::http::StatusCode::NOT_FOUND,
+            GatewayError::McpToolNotFound(_) => axum::http::StatusCode::NOT_FOUND,
+            GatewayError::ToolAccessDenied(_) => axum::http::StatusCode::FORBIDDEN,
         }
     }
 
@@ -99,6 +115,10 @@ impl GatewayError {
             GatewayError::StreamClosed => "stream_closed",
             GatewayError::Provider { .. } => "provider_error",
             GatewayError::Internal(_) => "internal_error",
+            GatewayError::Mcp(_) => "mcp_error",
+            GatewayError::McpServerNotFound(_) => "mcp_server_not_found",
+            GatewayError::McpToolNotFound(_) => "mcp_tool_not_found",
+            GatewayError::ToolAccessDenied(_) => "tool_access_denied",
         }
     }
 
@@ -136,6 +156,10 @@ impl From<GatewayError> for (axum::http::StatusCode, axum::Json<serde_json::Valu
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                 "internal_error",
             ),
+            GatewayError::Mcp(_) => (axum::http::StatusCode::BAD_GATEWAY, "mcp_error"),
+            GatewayError::McpServerNotFound(_) => (axum::http::StatusCode::NOT_FOUND, "mcp_server_not_found"),
+            GatewayError::McpToolNotFound(_) => (axum::http::StatusCode::NOT_FOUND, "mcp_tool_not_found"),
+            GatewayError::ToolAccessDenied(_) => (axum::http::StatusCode::FORBIDDEN, "tool_access_denied"),
         };
 
         let body = serde_json::json!({
@@ -146,6 +170,19 @@ impl From<GatewayError> for (axum::http::StatusCode, axum::Json<serde_json::Valu
         });
 
         (status, axum::Json(body))
+    }
+}
+
+impl From<crate::mcp::McpError> for GatewayError {
+    fn from(err: crate::mcp::McpError) -> Self {
+        match err {
+            crate::mcp::McpError::ServerNotFound(id) => Self::McpServerNotFound(id),
+            crate::mcp::McpError::ToolNotFound(name) => Self::McpToolNotFound(name),
+            crate::mcp::McpError::AccessDenied(msg) => Self::ToolAccessDenied(msg),
+            crate::mcp::McpError::Transport(msg) => Self::Mcp(msg),
+            crate::mcp::McpError::Protocol(msg) => Self::Mcp(msg),
+            crate::mcp::McpError::ServerError { server, message } => Self::Mcp(format!("server '{server}': {message}")),
+        }
     }
 }
 

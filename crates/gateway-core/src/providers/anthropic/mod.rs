@@ -409,6 +409,8 @@ mod tests {
             temperature: None,
             stream: false,
             provider: None,
+            tools: None,
+            tool_calls: None,
         }
     }
 

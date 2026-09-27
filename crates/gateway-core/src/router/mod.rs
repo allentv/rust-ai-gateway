@@ -240,6 +240,7 @@ mod tests {
             storage: Default::default(),
             usage_telemetry: Default::default(),
             events: Default::default(),
+            mcp: Default::default(),
         }
     }
 
@@ -311,6 +312,8 @@ mod tests {
             temperature: None,
             stream: false,
             provider: None,
+            tools: None,
+            tool_calls: None,
         };
         let result = router.route(request).await;
         assert!(!matches!(result, Err(GatewayError::ProviderNotFound(_))));
@@ -331,6 +334,8 @@ mod tests {
             temperature: None,
             stream: false,
             provider: Some("anthropic".to_string()),
+            tools: None,
+            tool_calls: None,
         };
         let result = router.route(request).await;
         assert!(!matches!(result, Err(GatewayError::ProviderNotFound(_))));
@@ -351,6 +356,8 @@ mod tests {
             temperature: None,
             stream: false,
             provider: None,
+            tools: None,
+            tool_calls: None,
         };
         let result = router.route(request).await;
         assert!(!matches!(result, Err(GatewayError::ProviderNotFound(_))));
@@ -371,6 +378,8 @@ mod tests {
             temperature: None,
             stream: false,
             provider: None,
+            tools: None,
+            tool_calls: None,
         };
         let result = router.route(request).await;
         match result {

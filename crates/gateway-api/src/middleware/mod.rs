@@ -87,6 +87,7 @@ mod tests {
             storage: gateway_config::schema::StorageConfig::default(),
             usage_telemetry: gateway_config::schema::UsageTelemetryConfig::default(),
             events: gateway_config::schema::EventConfig::default(),
+            mcp: Default::default(),
         }
     }
 
@@ -127,6 +128,8 @@ mod tests {
             plugin_manager: Arc::new(gateway_events::PluginManager::new(event_bus)),
             plugin_registry: Arc::new(gateway_events::PluginRegistry::new()),
             subscription_store: Arc::new(gateway_events::SubscriptionStore::new()),
+            mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
+            mcp_config_enabled: false,
             password_auth_disabled: false,
             config,
         })

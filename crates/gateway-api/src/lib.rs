@@ -62,6 +62,10 @@ pub struct AppState {
     pub plugin_registry: Arc<PluginRegistry>,
     /// Webhook subscription store
     pub subscription_store: Arc<SubscriptionStore>,
+    /// MCP server/tool registry
+    pub mcp_registry: Arc<gateway_core::mcp::McpRegistry>,
+    /// Whether MCP is enabled in config (avoids querying registry for injection check)
+    pub mcp_config_enabled: bool,
     /// Whether password-based login is disabled (SSO enabled)
     pub password_auth_disabled: bool,
     /// Gateway configuration (rebuilt on config change)

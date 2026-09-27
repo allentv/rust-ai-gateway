@@ -513,6 +513,8 @@ mod tests {
             temperature: None,
             stream: false,
             provider: None,
+            tools: None,
+            tool_calls: None,
         }
     }
 
@@ -613,6 +615,8 @@ mod tests {
             temperature,
             stream: false,
             provider: None,
+            tools: None,
+            tool_calls: None,
         };
 
         let req_a = request(Some(0.5), Some(100));
@@ -1187,6 +1191,8 @@ mod tests {
                 temperature: None,
                 stream: true,
                 provider: None,
+                tools: None,
+                tool_calls: None,
             };
 
             let req = Request::builder()

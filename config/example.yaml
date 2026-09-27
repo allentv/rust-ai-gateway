@@ -257,3 +257,27 @@ events:
       priority: 500
       subscribe_to:
         - "ConfigReloaded"
+
+# MCP (Model Context Protocol) gateway configuration
+mcp:
+  # Enable MCP support (default: false)
+  enabled: false
+  # Registered MCP servers — each discovered tool becomes available for
+  # routing through the gateway and injection into LLM requests.
+  # servers:
+  #   my-tools:
+  #     url: "https://mcp-server.example.com"
+  #     api_key: "${MCP_API_KEY}"   # optional auth token
+  #   local-tools:
+  #     url: "http://localhost:3001"
+  # Tool governance — per-key and per-team allow/deny rules.
+  # Deny lists take precedence over allow lists. Team rules override key rules.
+  # governance:
+  #   keys:
+  #     vk_abc123:
+  #       allowed: ["search", "fetch"]   # only these tools for this key
+  #     vk_admin:
+  #       denied: ["dangerous_tool"]     # everything except this tool
+  #   teams:
+  #     data-team:
+  #       denied: ["admin_tool"]         # block admin tools for the team

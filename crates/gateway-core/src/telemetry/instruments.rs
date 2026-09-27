@@ -18,6 +18,8 @@ pub const COST_MICROS: &str = "gateway.cost.micros";
 pub const REQUEST_DURATION: &str = "gateway.request.duration";
 /// Total errors, per provider and error type.
 pub const ERROR_COUNT: &str = "gateway.errors.total";
+/// Total MCP tool calls, per tool name, server, and status.
+pub const MCP_TOOL_CALLS: &str = "gateway.mcp.tool_calls";
 
 // ── Instruments ────────────────────────────────────────────────────────
 
@@ -37,6 +39,8 @@ pub struct GatewayInstruments {
     pub request_duration: opentelemetry::metrics::Histogram<f64>,
     /// `gateway.errors.total` — increment on provider/auth errors.
     pub error_count: opentelemetry::metrics::Counter<u64>,
+    /// `gateway.mcp.tool_calls` — increment on MCP tool invocations.
+    pub mcp_tool_calls: opentelemetry::metrics::Counter<u64>,
 }
 
 impl GatewayInstruments {
@@ -62,6 +66,10 @@ impl GatewayInstruments {
             error_count: meter
                 .u64_counter(ERROR_COUNT)
                 .with_description("Total errors")
+                .init(),
+            mcp_tool_calls: meter
+                .u64_counter(MCP_TOOL_CALLS)
+                .with_description("Total MCP tool calls")
                 .init(),
         }
     }
