@@ -35,6 +35,23 @@ pub struct ProviderConfig {
     pub models: Vec<String>,
     #[serde(default)]
     pub rate_limit: Option<RateLimitConfig>,
+    // Azure OpenAI specific fields
+    #[serde(default)]
+    pub deployment: Option<String>,
+    #[serde(default)]
+    pub api_version: Option<String>,
+    // Google Vertex AI specific fields
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub location: Option<String>,
+    // AWS Bedrock specific fields
+    #[serde(default)]
+    pub access_key: Option<String>,
+    #[serde(default)]
+    pub secret_key: Option<String>,
+    #[serde(default)]
+    pub region: Option<String>,
 }
 
 /// Rate limiting configuration for a provider
@@ -93,6 +110,13 @@ mod tests {
                 requests_per_minute: Some(60),
                 tokens_per_minute: None,
             }),
+            deployment: None,
+            api_version: None,
+            project: None,
+            location: None,
+            access_key: None,
+            secret_key: None,
+            region: None,
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let decoded: ProviderConfig = serde_json::from_str(&json).unwrap();

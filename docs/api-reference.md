@@ -35,7 +35,7 @@ Liveness check with no external dependencies. Always returns `200 OK`.
 
 ## `GET /v1/models`
 
-Lists all available models across providers in OpenAI-compatible format. The gateway aggregates each provider's `supported_models()` and tags each model with its owning provider.
+Lists all available models across providers in OpenAI-compatible format. The gateway aggregates each provider's `supported_models()` and tags each model with its owning provider. Supported providers include OpenAI, Anthropic, Azure OpenAI, Google Vertex AI, and AWS Bedrock.
 
 **Response body:**
 
@@ -54,6 +54,24 @@ Lists all available models across providers in OpenAI-compatible format. The gat
       "object": "model",
       "created": 0,
       "owned_by": "anthropic"
+    },
+    {
+      "id": "gpt-4o",
+      "object": "model",
+      "created": 0,
+      "owned_by": "azure"
+    },
+    {
+      "id": "gemini-2.5-pro",
+      "object": "model",
+      "created": 0,
+      "owned_by": "vertex"
+    },
+    {
+      "id": "anthropic.claude-sonnet-4-20250514-v1:0",
+      "object": "model",
+      "created": 0,
+      "owned_by": "bedrock"
     }
   ]
 }

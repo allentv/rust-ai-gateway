@@ -22,6 +22,13 @@ pub(crate) fn test_config() -> GatewayConfig {
             base_url: "https://api.openai.com/v1".to_string(),
             models: vec!["gpt-4".to_string(), "gpt-3.5-turbo".to_string()],
             rate_limit: None,
+                deployment: None,
+                api_version: None,
+                project: None,
+                location: None,
+                access_key: None,
+                secret_key: None,
+                region: None,
         },
     );
     GatewayConfig {

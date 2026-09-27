@@ -1081,6 +1081,7 @@ dependencies = [
  "gateway-config",
  "governor",
  "hex",
+ "hmac",
  "jsonwebtoken",
  "moka",
  "opentelemetry",

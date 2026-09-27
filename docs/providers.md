@@ -43,6 +43,8 @@ A provider is wired in by:
 
 ## Built-in providers
 
+The gateway includes six built-in providers: OpenAI, Anthropic, Azure OpenAI, Google Vertex AI, AWS Bedrock, and Google (stub). Each implements the `Provider` trait and can be configured under the `providers` map.
+
 ### OpenAI
 
 - **Source**: `crates/gateway-core/src/providers/openai/mod.rs`
@@ -91,6 +93,102 @@ providers:
       tokens_per_minute: 100000
 ```
 
+### Azure OpenAI
+
+- **Source**: `crates/gateway-core/src/providers/azure/mod.rs`
+- **Name**: `azure`
+- **Default models**: `gpt-4o`, `gpt-4o-mini`, `gpt-4-turbo`, `gpt-4`, `gpt-3.5-turbo`
+- **Streaming**: full SSE streaming passthrough (`complete_chat` and `stream_chat`).
+- **Request/response**: uses the same OpenAI chat-completions wire format, but with Azure-specific endpoint structure. Authentication uses an API key (or Azure AD token). The endpoint is: `https://{resource}.openai.azure.com/openai/deployments/{deployment}/chat/completions?api-version={version}`
+- **Config fields**:
+  - `deployment`: the Azure deployment name (required)
+  - `api_version`: the API version string (e.g. `2024-02-01`) (required)
+  - `base_url`: the Azure OpenAI resource endpoint (e.g. `https://myresource.openai.azure.com`)
+  - `api_key`: the Azure OpenAI API key
+- **Timeout**: 30 seconds default.
+
+Example config:
+
+```yaml
+providers:
+  azure:
+    api_key: "${AZURE_OPENAI_API_KEY}"
+    base_url: "https://myresource.openai.azure.com"
+    deployment: "gpt-4o-deployment"
+    api_version: "2024-02-01"
+    models:
+      - gpt-4o
+      - gpt-4o-mini
+    rate_limit:
+      requests_per_minute: 60
+      tokens_per_minute: 100000
+```
+
+### Google Vertex AI
+
+- **Source**: `crates/gateway-core/src/providers/vertex/mod.rs`
+- **Name**: `vertex`
+- **Default models**: `gemini-2.0-flash`, `gemini-2.0-pro`, `gemini-1.5-flash`, `gemini-1.5-pro`
+- **Streaming**: full SSE streaming passthrough (`complete_chat` and `stream_chat`).
+- **Request/response**: uses the Vertex AI `generateContent` wire format (different from OpenAI). Authentication uses an API key or service account. The endpoint is: `https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/publishers/google/models/{model}:generateContent`
+- **Config fields**:
+  - `project`: the GCP project ID (required)
+  - `location`: the GCP region (e.g. `us-central1`) (required)
+  - `api_key`: the GCP API key (for simple use cases)
+  - `base_url`: the Vertex AI endpoint (e.g. `https://us-central1-aiplatform.googleapis.com`)
+- **Timeout**: 30 seconds default.
+
+Example config:
+
+```yaml
+providers:
+  vertex:
+    api_key: "${GOOGLE_API_KEY}"
+    base_url: "https://us-central1-aiplatform.googleapis.com"
+    project: "my-gcp-project"
+    location: "us-central1"
+    models:
+      - gemini-2.0-flash
+      - gemini-2.0-pro
+      - gemini-1.5-flash
+      - gemini-1.5-pro
+    rate_limit:
+      requests_per_minute: 60
+      tokens_per_minute: 100000
+```
+
+### AWS Bedrock
+
+- **Source**: `crates/gateway-core/src/providers/bedrock/mod.rs`
+- **Name**: `bedrock`
+- **Default models**: `anthropic.claude-3-5-sonnet-20241022-v2:0`, `anthropic.claude-3-5-haiku-20241022-v2:0`, `anthropic.claude-3-opus-20240229-v1:0`, `anthropic.claude-3-sonnet-20240229-v1:0`, `anthropic.claude-3-haiku-20240307-v1:0`, `amazon.titan-text-express-v1`, `amazon.titan-text-lite-v1`, `meta.llama3-70b-instruct-v1:0`, `meta.llama3-8b-instruct-v1:0`, `meta.llama3.1-70b-instruct-v1:0`, `meta.llama3.1-8b-instruct-v1:0`, `mistral.mistral-7b-instruct-v0:2`, `mistral.mistral-large-2402-v1:0`, `mistral.mixtral-8x7b-instruct-v0:1`
+- **Streaming**: full SSE streaming passthrough (`complete_chat` and `stream_chat`).
+- **Request/response**: uses the Bedrock Converse API wire format (different from OpenAI). Authentication uses AWS SigV4 (HMAC-SHA256). The endpoint is: `https://bedrock-runtime.{region}.amazonaws.com/model/{model}/converse`
+- **Config fields**:
+  - `access_key`: the AWS access key ID (required)
+  - `secret_key`: the AWS secret access key (required)
+  - `region`: the AWS region (e.g. `us-east-1`) (required)
+  - `base_url`: the Bedrock endpoint (optional, defaults to `https://bedrock-runtime.{region}.amazonaws.com`)
+- **Supported model families**: Anthropic Claude, Amazon Titan, Meta Llama, Mistral/Mixtral.
+- **Timeout**: 30 seconds default.
+
+Example config:
+
+```yaml
+providers:
+  bedrock:
+    access_key: "${AWS_ACCESS_KEY_ID}"
+    secret_key: "${AWS_SECRET_ACCESS_KEY}"
+    region: "us-east-1"
+    models:
+      - anthropic.claude-3-5-sonnet-20241022-v2:0
+      - anthropic.claude-3-5-haiku-20241022-v2:0
+      - meta.llama3-70b-instruct-v1:0
+    rate_limit:
+      requests_per_minute: 60
+      tokens_per_minute: 100000
+```
+
 ### Google (stub)
 
 - **Source**: `crates/gateway-core/src/providers/google.rs`
@@ -132,8 +230,14 @@ providers:
 
 ## Configuring providers
 
-Providers are configured under the top-level `providers` map. The name given as the key is the provider's routing identifier (returned by `name()` and used by `routing.default_provider` / `fallback_providers`). See [configuration.md](configuration.md#providers) for the full `ProviderConfig` reference and validation rules.
+Providers are configured under the top-level `providers` map. The name given as the key is the provider's routing identifier (returned by `name()` and used by `routing.default_provider` / `fallback_providers`). Each provider type has its own specific config fields:
+
+- **Azure OpenAI**: requires `deployment`, `api_version`, `base_url`, and `api_key`.
+- **Google Vertex AI**: requires `project`, `location`, and `api_key` (or service account).
+- **AWS Bedrock**: requires `access_key`, `secret_key`, and `region`.
+
+See [configuration.md](configuration.md#providers) for the full `ProviderConfig` reference and validation rules.
 
 ## Routing across providers
 
-The router (`crates/gateway-core/src/router/`) selects a provider based on the default provider, model-based selection, and configured fallbacks, so requests can be transparently routed to whichever provider supports the requested model. See the [request-routing spec](../openspec/specs/request-routing/spec.md) for details.
+The router (`crates/gateway-core/src/router/`) selects a provider based on the default provider, model-based selection, and configured fallbacks, so requests can be transparently routed to whichever provider supports the requested model. The router supports model-based selection across all providers, including the new AWS Bedrock, Google Vertex AI, and Azure OpenAI providers. See the [request-routing spec](../openspec/specs/request-routing/spec.md) for details.

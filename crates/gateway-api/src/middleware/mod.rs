@@ -67,6 +67,13 @@ mod tests {
                 base_url: "https://api.openai.com/v1".to_string(),
                 models: vec!["gpt-4".to_string()],
                 rate_limit: None,
+                deployment: None,
+                api_version: None,
+                project: None,
+                location: None,
+                access_key: None,
+                secret_key: None,
+                region: None,
             },
         );
         gateway_config::schema::GatewayConfig {

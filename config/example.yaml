@@ -52,6 +52,48 @@ providers:
       - gemini-1.5-flash
       - gemini-1.5-pro
 
+  # Azure OpenAI — uses a deployment name instead of a model name directly.
+  # Requires api_key, base_url (your Azure endpoint), deployment, and api_version.
+  # azure:
+  #   api_key: "${AZURE_OPENAI_API_KEY}"
+  #   base_url: "https://your-resource.openai.azure.com"
+  #   deployment: "gpt-4o"               # Azure deployment name (not the model name)
+  #   api_version: "2024-10-21-preview"  # Azure API version
+  #   models:
+  #     - gpt-4o
+  #     - gpt-4o-mini
+  #   rate_limit:
+  #     requests_per_minute: 60
+  #     tokens_per_minute: 100000
+
+  # Google Vertex AI — uses project and location instead of an API key.
+  # Credentials are sourced from GOOGLE_APPLICATION_CREDENTIALS or
+  # Application Default Credentials (ADC). Requires project and location.
+  # vertex:
+  #   project: "my-gcp-project-id"
+  #   location: "us-central1"
+  #   models:
+  #     - gemini-2.0-flash
+  #     - gemini-2.0-pro
+  #   rate_limit:
+  #     requests_per_minute: 60
+  #     tokens_per_minute: 100000
+
+  # AWS Bedrock — uses IAM credentials for authentication.
+  # Requires access_key, secret_key, and region. The base_url is
+  # derived automatically from the region.
+  # bedrock:
+  #   access_key: "${AWS_ACCESS_KEY_ID}"
+  #   secret_key: "${AWS_SECRET_ACCESS_KEY}"
+  #   region: "us-east-1"
+  #   models:
+  #     - anthropic.claude-sonnet-4-20250514-v1:0
+  #     - anthropic.claude-3-5-sonnet-20241022-v2:0
+  #     - amazon.titan-text-express-v1
+  #   rate_limit:
+  #     requests_per_minute: 60
+  #     tokens_per_minute: 100000
+
   # Custom OpenAI-compatible provider example
   # local-llama:
   #   api_key: "no-key"

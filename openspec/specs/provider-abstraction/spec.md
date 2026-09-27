@@ -1,11 +1,23 @@
 # Provider Abstraction
 
 ## Purpose
-Unified interface for AI providers (OpenAI, Anthropic, Google, custom) with a common request/response model and streaming support, so the rest of the gateway is provider-agnostic.
+Unified interface for AI providers (OpenAI, Anthropic, Google, Azure OpenAI, Google Vertex AI, AWS Bedrock, custom) with a common request/response model and streaming support, so the rest of the gateway is provider-agnostic.
 
 ## Supported Providers
 
-The gateway supports the following providers, categorized by tier. Providers are identified by their OpenRouter ID (e.g., `openai`, `anthropic`, `google`). Unknown provider names in configuration are treated as custom OpenAI-compatible providers.
+The gateway supports the following providers, categorized by tier. Providers are identified by their OpenRouter ID (e.g., `openai`, `anthropic`, `google`). Cloud providers are identified by their platform name (e.g., `azure`, `vertex`, `bedrock`). Unknown provider names in configuration are treated as custom OpenAI-compatible providers.
+
+### Cloud Provider Integrations
+
+The gateway provides first-class support for major cloud AI platforms via dedicated provider implementations. These go beyond OpenAI-compatible APIs, using native cloud SDKs and authentication mechanisms.
+
+| Provider | Name | Authentication | Configuration Fields |
+|----------|------|----------------|---------------------|
+| Azure OpenAI | `azure` | API key + endpoint | `api_key`, `base_url`, `deployment`, `api_version` |
+| Google Vertex AI | `vertex` | Service account / ADC | `project`, `location`, `api_key` (optional) |
+| AWS Bedrock | `bedrock` | IAM credentials | `access_key`, `secret_key`, `region` |
+
+Cloud provider implementations MUST support the full `Provider` trait including streaming, model validation, and error handling.
 
 ### Tier 1 — Major AI Labs (50+ models)
 
@@ -141,6 +153,69 @@ The gateway supports OpenRouter's virtual aliases (prefixed with `~`) for always
 - **WHEN** an API call is attempted on the Google provider
 - **THEN** it returns `GatewayError::Internal` with a placeholder error
 
+### Requirement: Azure OpenAI provider
+- The gateway MUST ship an Azure OpenAI provider implementing the `Provider` trait.
+- It MUST authenticate using an API key and endpoint URL.
+- It MUST support deployment-based model routing (each deployment maps to a model).
+- It MUST support configurable API versions via `api_version` field.
+- It MUST support the Azure OpenAI API format for chat completions and streaming.
+- It MUST support both standard and on-your-data extensions where applicable.
+
+#### Scenario: Azure OpenAI complete chat
+- **WHEN** a request for a supported Azure model is made
+- **THEN** the provider routes to the appropriate deployment and returns a `ChatResponse`
+
+#### Scenario: Azure OpenAI streaming
+- **WHEN** `stream: true` is set for a supported Azure model
+- **THEN** the provider returns a stream of `ChatChunk` events parsed from SSE
+
+#### Scenario: Azure OpenAI deployment configuration
+- **WHEN** a provider is configured with a `deployment` field
+- **THEN** the provider uses that deployment for all model requests
+
+#### Scenario: Azure OpenAI API version
+- **WHEN** a provider is configured with an `api_version` field
+- **THEN** the provider uses that API version in requests
+
+### Requirement: Google Vertex AI provider
+- The gateway MUST ship a Google Vertex AI provider implementing the `Provider` trait.
+- It MUST authenticate using Application Default Credentials (ADC) or explicit API key.
+- It MUST support project-based routing with configurable project and location.
+- It MUST support the Vertex AI API format for chat completions and streaming.
+- It MUST support both text and multimodal models where applicable.
+
+#### Scenario: Vertex AI complete chat
+- **WHEN** a request for a supported Vertex model is made
+- **THEN** the provider routes to the appropriate project/location and returns a `ChatResponse`
+
+#### Scenario: Vertex AI streaming
+- **WHEN** `stream: true` is set for a supported Vertex model
+- **THEN** the provider returns a stream of `ChatChunk` events parsed from SSE
+
+#### Scenario: Vertex AI project configuration
+- **WHEN** a provider is configured with `project` and `location` fields
+- **THEN** the provider uses those values for API endpoint construction
+
+### Requirement: AWS Bedrock provider
+- The gateway MUST ship an AWS Bedrock provider implementing the `Provider` trait.
+- It MUST authenticate using IAM credentials (access key + secret key) or AWS profiles.
+- It MUST support region-based routing with configurable region.
+- It MUST support the Bedrock API format for model invocations.
+- It MUST support model ARN or model ID based routing.
+- It MUST support both streaming and non-streaming invocations.
+
+#### Scenario: Bedrock complete chat
+- **WHEN** a request for a supported Bedrock model is made
+- **THEN** the provider invokes the model via Bedrock API and returns a `ChatResponse`
+
+#### Scenario: Bedrock streaming
+- **WHEN** `stream: true` is set for a supported Bedrock model
+- **THEN** the provider returns a stream of `ChatChunk` events parsed from SSE
+
+#### Scenario: Bedrock region configuration
+- **WHEN** a provider is configured with a `region` field
+- **THEN** the provider uses that region for API requests
+
 ### Requirement: Custom OpenAI-compatible provider
 - The gateway MUST support custom OpenAI-compatible providers with a configurable model list.
 - Unknown provider names in configuration MUST be treated as custom OpenAI-compatible providers.
@@ -159,6 +234,15 @@ The gateway supports OpenRouter's virtual aliases (prefixed with `~`) for always
 - Each provider entry MUST include `api_key` and `base_url`.
 - Each provider entry SHOULD include a `models` list for custom providers.
 - Unknown provider names MUST be treated as custom OpenAI-compatible providers.
+- Cloud provider entries MUST include their specific configuration fields (see Cloud Provider Integrations section).
+- The provider configuration schema MUST support the following optional fields for cloud providers:
+  - `deployment`: Option<String> — Azure OpenAI deployment name
+  - `api_version`: Option<String> — Azure OpenAI API version
+  - `project`: Option<String> — Google Vertex AI project ID
+  - `location`: Option<String> — Google Vertex AI location
+  - `access_key`: Option<String> — AWS Bedrock access key
+  - `secret_key`: Option<String> — AWS Bedrock secret key
+  - `region`: Option<String> — AWS Bedrock region
 
 #### Example: Provider configuration
 ```yaml
@@ -173,6 +257,21 @@ providers:
   google:
     api_key: $GOOGLE_API_KEY
     base_url: https://generativelanguage.googleapis.com/v1beta
+
+  # Cloud provider integrations (native cloud APIs)
+  azure:
+    api_key: $AZURE_OPENAI_API_KEY
+    base_url: https://your-resource.openai.azure.com
+    deployment: gpt-4o
+    api_version: "2024-02-01"
+  vertex:
+    project: your-gcp-project-id
+    location: us-central1
+    # api_key: (optional, uses ADC by default)
+  bedrock:
+    access_key: $AWS_ACCESS_KEY_ID
+    secret_key: $AWS_SECRET_ACCESS_KEY
+    region: us-east-1
 
   # Custom OpenAI-compatible providers (Tier 2/3)
   deepseek:
@@ -224,8 +323,12 @@ providers:
 ```
 
 #### Scenario: Configure built-in provider
-- **WHEN** a user configures `openai`, `anthropic`, or `google` in the providers section
+- **WHEN** a user configures `openai`, `anthropic`, `google`, `azure`, `vertex`, or `bedrock` in the providers section
 - **THEN** the gateway uses the native provider implementation
+
+#### Scenario: Configure cloud provider
+- **WHEN** a user configures `azure`, `vertex`, or `bedrock` in the providers section
+- **THEN** the gateway uses the dedicated cloud provider implementation with the appropriate authentication and configuration
 
 #### Scenario: Configure custom provider
 - **WHEN** a user configures an unknown provider name (e.g., `deepseek`, `mistralai`)
@@ -237,11 +340,11 @@ providers:
 
 ### Requirement: Provider isolation
 - Each provider implementation MUST be self-contained and MUST NOT depend on other providers.
-- Providers MUST be created via a factory in the router based on provider name (openai, anthropic, google, or custom).
+- Providers MUST be created via a factory in the router based on provider name (openai, anthropic, google, azure, vertex, bedrock, or custom).
 
 #### Scenario: Provider factory dispatch
 - **WHEN** the router creates a provider by name
-- **THEN** it instantiates the matching provider implementation (openai, anthropic, google, or custom)
+- **THEN** it instantiates the matching provider implementation (openai, anthropic, google, azure, vertex, bedrock, or custom)
 
 ### Requirement: Provider management API
 - The gateway MUST provide API endpoints for managing providers:

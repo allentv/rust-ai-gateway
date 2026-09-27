@@ -114,6 +114,13 @@ mod tests {
                     requests_per_minute: Some(1),
                     tokens_per_minute: None,
                 }),
+                deployment: None,
+                api_version: None,
+                project: None,
+                location: None,
+                access_key: None,
+                secret_key: None,
+                region: None,
             },
         );
         providers.insert(
@@ -123,6 +130,13 @@ mod tests {
                 base_url: "https://api.anthropic.com".to_string(),
                 models: vec!["claude-3-opus-20240229".to_string()],
                 rate_limit: None,
+                deployment: None,
+                api_version: None,
+                project: None,
+                location: None,
+                access_key: None,
+                secret_key: None,
+                region: None,
             },
         );
 

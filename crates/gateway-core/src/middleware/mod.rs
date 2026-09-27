@@ -544,6 +544,13 @@ mod tests {
                     requests_per_minute: Some(60),
                     tokens_per_minute: None,
                 }),
+                deployment: None,
+                api_version: None,
+                project: None,
+                location: None,
+                access_key: None,
+                secret_key: None,
+                region: None,
             },
         );
 
@@ -1715,6 +1722,13 @@ mod tests {
                         requests_per_minute: Some(1),
                         tokens_per_minute: None,
                     }),
+                    deployment: None,
+                    api_version: None,
+                    project: None,
+                    location: None,
+                    access_key: None,
+                    secret_key: None,
+                    region: None,
                 },
             );
             let limiter = Arc::new(ProviderRateLimiter::from_config(&providers));
@@ -1766,6 +1780,13 @@ mod tests {
                         requests_per_minute: Some(1),
                         tokens_per_minute: None,
                     }),
+                    deployment: None,
+                    api_version: None,
+                    project: None,
+                    location: None,
+                    access_key: None,
+                    secret_key: None,
+                    region: None,
                 },
             );
             let limiter = Arc::new(ProviderRateLimiter::from_config(&providers));
@@ -1809,6 +1830,13 @@ mod tests {
                         requests_per_minute: Some(1),
                         tokens_per_minute: None,
                     }),
+                    deployment: None,
+                    api_version: None,
+                    project: None,
+                    location: None,
+                    access_key: None,
+                    secret_key: None,
+                    region: None,
                 },
             );
             let limiter = Arc::new(ProviderRateLimiter::from_config(&providers));
@@ -1917,6 +1945,13 @@ mod tests {
                         requests_per_minute: Some(requests_per_minute),
                         tokens_per_minute: None,
                     }),
+                    deployment: None,
+                    api_version: None,
+                    project: None,
+                    location: None,
+                    access_key: None,
+                    secret_key: None,
+                    region: None,
                 },
             );
             providers

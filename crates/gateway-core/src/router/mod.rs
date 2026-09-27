@@ -4,7 +4,10 @@ use std::collections::HashMap;
 use tracing::{info, warn};
 
 use crate::error::GatewayError;
-use crate::providers::{AnthropicProvider, CustomProvider, GoogleProvider, OpenAiProvider, Provider};
+use crate::providers::{
+    AnthropicProvider, AzureOpenAiProvider, BedrockProvider, CustomProvider, GoogleProvider, OpenAiProvider, Provider,
+    VertexAiProvider,
+};
 use crate::types::{ChatChunk, ChatRequest, ChatResponse};
 use gateway_config::schema::{GatewayConfig, ProviderConfig};
 
@@ -69,6 +72,36 @@ impl Router {
             )),
             "google" => Box::new(GoogleProvider::new(
                 config.api_key.clone(),
+                config.base_url.clone(),
+            )),
+            "azure" => Box::new(AzureOpenAiProvider::new(
+                config.api_key.clone(),
+                config.base_url.clone(),
+                config
+                    .deployment
+                    .clone()
+                    .unwrap_or_else(|| "gpt-4o".to_string()),
+                config
+                    .api_version
+                    .clone()
+                    .unwrap_or_else(|| "2024-02-15-preview".to_string()),
+            )),
+            "vertex" => Box::new(VertexAiProvider::new(
+                config.api_key.clone(),
+                config.base_url.clone(),
+                config.project.clone().unwrap_or_default(),
+                config
+                    .location
+                    .clone()
+                    .unwrap_or_else(|| "us-central1".to_string()),
+            )),
+            "bedrock" => Box::new(BedrockProvider::new(
+                config.access_key.clone().unwrap_or_default(),
+                config.secret_key.clone().unwrap_or_default(),
+                config
+                    .region
+                    .clone()
+                    .unwrap_or_else(|| "us-east-1".to_string()),
                 config.base_url.clone(),
             )),
             _ => {
@@ -210,6 +243,13 @@ mod tests {
                 base_url: "https://api.openai.com/v1".to_string(),
                 models: vec!["gpt-4".to_string(), "gpt-3.5-turbo".to_string()],
                 rate_limit: None,
+                deployment: None,
+                api_version: None,
+                project: None,
+                location: None,
+                access_key: None,
+                secret_key: None,
+                region: None,
             },
         );
         providers.insert(
@@ -219,6 +259,13 @@ mod tests {
                 base_url: "https://api.anthropic.com".to_string(),
                 models: vec!["claude-3-opus-20240229".to_string()],
                 rate_limit: None,
+                deployment: None,
+                api_version: None,
+                project: None,
+                location: None,
+                access_key: None,
+                secret_key: None,
+                region: None,
             },
         );
 

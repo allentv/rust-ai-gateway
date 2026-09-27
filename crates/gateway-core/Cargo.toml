@@ -33,6 +33,7 @@ opentelemetry-semantic-conventions.workspace = true
 tonic.workspace = true
 sqlx = { workspace = true, features = ["sqlite", "any", "runtime-tokio"] }
 sha2.workspace = true
+hmac.workspace = true
 hex.workspace = true
 rand.workspace = true
 base64-url.workspace = true
