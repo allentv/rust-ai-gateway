@@ -20,6 +20,14 @@ pub const REQUEST_DURATION: &str = "gateway.request.duration";
 pub const ERROR_COUNT: &str = "gateway.errors.total";
 /// Total MCP tool calls, per tool name, server, and status.
 pub const MCP_TOOL_CALLS: &str = "gateway.mcp.tool_calls";
+/// Total OPA policy evaluations, per decision and fallback status.
+pub const OPA_EVALUATIONS: &str = "gateway.opa.evaluations.total";
+/// OPA evaluation duration in seconds.
+pub const OPA_EVALUATION_DURATION: &str = "gateway.opa.evaluation.duration";
+/// Total OPA errors, per error type.
+pub const OPA_ERRORS: &str = "gateway.opa.errors.total";
+/// Total OPA fallback invocations, per fallback strategy.
+pub const OPA_FALLBACKS: &str = "gateway.opa.fallbacks.total";
 
 // ── Instruments ────────────────────────────────────────────────────────
 
@@ -41,6 +49,14 @@ pub struct GatewayInstruments {
     pub error_count: opentelemetry::metrics::Counter<u64>,
     /// `gateway.mcp.tool_calls` — increment on MCP tool invocations.
     pub mcp_tool_calls: opentelemetry::metrics::Counter<u64>,
+    /// `gateway.opa.evaluations.total` — increment on OPA policy evaluations.
+    pub opa_evaluations: opentelemetry::metrics::Counter<u64>,
+    /// `gateway.opa.evaluation.duration` — record OPA evaluation latency.
+    pub opa_evaluation_duration: opentelemetry::metrics::Histogram<f64>,
+    /// `gateway.opa.errors.total` — increment on OPA errors.
+    pub opa_errors: opentelemetry::metrics::Counter<u64>,
+    /// `gateway.opa.fallbacks.total` — increment on OPA fallback invocations.
+    pub opa_fallbacks: opentelemetry::metrics::Counter<u64>,
 }
 
 impl GatewayInstruments {
@@ -70,6 +86,22 @@ impl GatewayInstruments {
             mcp_tool_calls: meter
                 .u64_counter(MCP_TOOL_CALLS)
                 .with_description("Total MCP tool calls")
+                .init(),
+            opa_evaluations: meter
+                .u64_counter(OPA_EVALUATIONS)
+                .with_description("Total OPA policy evaluations")
+                .init(),
+            opa_evaluation_duration: meter
+                .f64_histogram(OPA_EVALUATION_DURATION)
+                .with_description("OPA evaluation duration in seconds")
+                .init(),
+            opa_errors: meter
+                .u64_counter(OPA_ERRORS)
+                .with_description("Total OPA errors")
+                .init(),
+            opa_fallbacks: meter
+                .u64_counter(OPA_FALLBACKS)
+                .with_description("Total OPA fallback invocations")
                 .init(),
         }
     }
