@@ -4,7 +4,7 @@ use std::fmt;
 /// An MCP tool discovered from a server.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct McpTool {
-    /// Tool name (unique within a server).
+    /// Tool name — prefixed as `{server_id}:{original_name}` in the registry.
     pub name: String,
     /// Human-readable description.
     pub description: String,
@@ -12,11 +12,21 @@ pub struct McpTool {
     pub input_schema: serde_json::Value,
     /// ID of the server this tool belongs to.
     pub server_id: String,
+    /// The raw tool name from the MCP server, before any prefixing.
+    #[serde(default)]
+    pub original_name: String,
+}
+
+impl McpTool {
+    /// Returns the prefixed tool name as `server_id:original_name`.
+    pub fn prefixed_name(&self) -> String {
+        format!("{}:{}", self.server_id, self.original_name)
+    }
 }
 
 impl fmt::Display for McpTool {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} (server: {})", self.name, self.server_id)
+        write!(f, "{} (server: {})", self.original_name, self.server_id)
     }
 }
 
@@ -119,12 +129,25 @@ mod tests {
     #[test]
     fn mcp_tool_display() {
         let tool = McpTool {
-            name: "search".into(),
+            name: "s1:search".into(),
             description: "Search the web".into(),
             input_schema: json!({}),
             server_id: "s1".into(),
+            original_name: "search".into(),
         };
         assert_eq!(tool.to_string(), "search (server: s1)");
+    }
+
+    #[test]
+    fn mcp_tool_prefixed_name() {
+        let tool = McpTool {
+            name: "s1:search".into(),
+            description: "Search the web".into(),
+            input_schema: json!({}),
+            server_id: "s1".into(),
+            original_name: "search".into(),
+        };
+        assert_eq!(tool.prefixed_name(), "s1:search");
     }
 
     #[test]
