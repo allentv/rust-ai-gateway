@@ -386,3 +386,97 @@ fn test_validate_mcp_governance_empty_team_id_rejected() {
             .contains("MCP governance team ID must not be empty")
     );
 }
+
+// ── Governance validation tests ──
+
+#[test]
+fn test_validate_governance_none_ok() {
+    let mut config = valid_config();
+    config.governance = None;
+    assert!(validate(&config).is_ok());
+}
+
+#[test]
+fn test_validate_governance_builtin_ok() {
+    let mut config = valid_config();
+    config.governance = Some(crate::schema::GovernanceConfig {
+        enabled: true,
+        engine: crate::schema::PolicyEngineType::Builtin,
+        opa: None,
+        mcp: Default::default(),
+        a2a: Default::default(),
+    });
+    assert!(validate(&config).is_ok());
+}
+
+#[test]
+fn test_validate_governance_opa_without_config_rejected() {
+    let mut config = valid_config();
+    config.governance = Some(crate::schema::GovernanceConfig {
+        enabled: true,
+        engine: crate::schema::PolicyEngineType::Opa,
+        opa: None,
+        mcp: Default::default(),
+        a2a: Default::default(),
+    });
+    let err = validate(&config).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("requires an 'opa' configuration section")
+    );
+}
+
+#[test]
+fn test_validate_governance_opa_invalid_url_rejected() {
+    let mut config = valid_config();
+    config.governance = Some(crate::schema::GovernanceConfig {
+        enabled: true,
+        engine: crate::schema::PolicyEngineType::Opa,
+        opa: Some(crate::schema::OpaConfig {
+            endpoint: "not-a-url".to_string(),
+            ..Default::default()
+        }),
+        mcp: Default::default(),
+        a2a: Default::default(),
+    });
+    let err = validate(&config).unwrap_err();
+    assert!(err.to_string().contains("not a valid URL"));
+}
+
+#[test]
+fn test_validate_governance_opa_zero_timeout_rejected() {
+    let mut config = valid_config();
+    config.governance = Some(crate::schema::GovernanceConfig {
+        enabled: true,
+        engine: crate::schema::PolicyEngineType::Opa,
+        opa: Some(crate::schema::OpaConfig {
+            endpoint: "http://localhost:8181".to_string(),
+            timeout_ms: 0,
+            ..Default::default()
+        }),
+        mcp: Default::default(),
+        a2a: Default::default(),
+    });
+    let err = validate(&config).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("timeout_ms must be greater than 0")
+    );
+}
+
+#[test]
+fn test_validate_governance_opa_valid_config_ok() {
+    let mut config = valid_config();
+    config.governance = Some(crate::schema::GovernanceConfig {
+        enabled: true,
+        engine: crate::schema::PolicyEngineType::Opa,
+        opa: Some(crate::schema::OpaConfig {
+            endpoint: "http://localhost:8181".to_string(),
+            timeout_ms: 5000,
+            ..Default::default()
+        }),
+        mcp: Default::default(),
+        a2a: Default::default(),
+    });
+    assert!(validate(&config).is_ok());
+}
