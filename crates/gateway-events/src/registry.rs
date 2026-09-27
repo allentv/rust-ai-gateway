@@ -119,13 +119,13 @@ mod tests {
     use super::*;
     use crate::plugin::PluginError;
     use std::sync::atomic::{AtomicUsize, Ordering};
-
-    static CALL_COUNT: AtomicUsize = AtomicUsize::new(0);
+    use std::sync::Arc;
 
     struct TestPlugin {
         name: String,
         events: Vec<EventType>,
         priority: u32,
+        call_count: Arc<AtomicUsize>,
     }
 
     impl TestPlugin {
@@ -134,7 +134,12 @@ mod tests {
                 name: name.to_string(),
                 events,
                 priority,
+                call_count: Arc::new(AtomicUsize::new(0)),
             }
+        }
+
+        fn call_count(&self) -> Arc<AtomicUsize> {
+            self.call_count.clone()
         }
     }
 
@@ -157,7 +162,7 @@ mod tests {
         }
 
         async fn handle_event(&self, _event: &GatewayEvent) -> Result<(), PluginError> {
-            CALL_COUNT.fetch_add(1, Ordering::SeqCst);
+            self.call_count.fetch_add(1, Ordering::SeqCst);
             Ok(())
         }
 
@@ -232,12 +237,10 @@ mod tests {
 
     #[tokio::test]
     async fn dispatch_calls_subscribed_plugins() {
-        CALL_COUNT.store(0, Ordering::SeqCst);
         let mut reg = PluginRegistry::new();
-        reg.register(
-            Arc::new(TestPlugin::new("a", vec![EventType::CacheHit], 100)),
-            100,
-        );
+        let a = Arc::new(TestPlugin::new("a", vec![EventType::CacheHit], 100));
+        let a_count = a.call_count();
+        reg.register(a, 100);
         reg.register(
             Arc::new(TestPlugin::new("b", vec![EventType::CacheMiss], 200)),
             200,
@@ -248,17 +251,15 @@ mod tests {
             key: "k1".into(),
         };
         reg.dispatch(&event).await;
-        assert_eq!(CALL_COUNT.load(Ordering::SeqCst), 1);
+        assert_eq!(a_count.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
     async fn dispatch_error_does_not_stop_pipeline() {
-        CALL_COUNT.store(0, Ordering::SeqCst);
         let mut reg = PluginRegistry::new();
-        reg.register(
-            Arc::new(TestPlugin::new("good", vec![EventType::CacheHit], 100)),
-            100,
-        );
+        let good = Arc::new(TestPlugin::new("good", vec![EventType::CacheHit], 100));
+        let good_count = good.call_count();
+        reg.register(good, 100);
         reg.register(Arc::new(FailingPlugin), 200);
         let event = GatewayEvent::CacheHit {
             request_id: "r1".into(),
@@ -266,7 +267,7 @@ mod tests {
         };
         reg.dispatch(&event).await;
         // "good" was called (before failing plugin), and failing plugin was also called
-        assert_eq!(CALL_COUNT.load(Ordering::SeqCst), 1);
+        assert_eq!(good_count.load(Ordering::SeqCst), 1);
         // Both plugins were attempted (dispatch doesn't short-circuit)
         assert_eq!(reg.len(), 2);
     }
