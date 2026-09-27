@@ -69,7 +69,13 @@ where
                     inner.call(req).await
                 }
                 Ok(PolicyDecision::Deny { reason, status }) => {
-                    tracing::warn!(reason = %reason, status = status, "policy denied request");
+                    tracing::warn!(
+                        engine = engine.name(),
+                        reason = %reason,
+                        status = status,
+                        fallback = false,
+                        "policy denied request"
+                    );
                     let status_code = StatusCode::from_u16(status).unwrap_or(StatusCode::FORBIDDEN);
                     let body = serde_json::json!({
                         "error": "policy_denied",
@@ -83,9 +89,15 @@ where
                 }
                 Ok(PolicyDecision::Log { level }) => {
                     match level.as_str() {
-                        "warn" => tracing::warn!(target: "governance", "policy log decision"),
-                        "error" => tracing::error!(target: "governance", "policy log decision"),
-                        _ => tracing::info!(target: "governance", "policy log decision"),
+                        "warn" => {
+                            tracing::warn!(target: "governance", engine = engine.name(), fallback = false, "policy log decision")
+                        }
+                        "error" => {
+                            tracing::error!(target: "governance", engine = engine.name(), fallback = false, "policy log decision")
+                        }
+                        _ => {
+                            tracing::info!(target: "governance", engine = engine.name(), fallback = false, "policy log decision")
+                        }
                     }
                     // Forward to inner service
                     inner.call(req).await
@@ -95,7 +107,7 @@ where
                     inner.call(req).await
                 }
                 Err(err) => {
-                    tracing::error!(error = %err, "policy evaluation error");
+                    tracing::error!(engine = engine.name(), error = %err, "policy evaluation error");
                     // On error, deny by default
                     let body = serde_json::json!({
                         "error": "policy_error",

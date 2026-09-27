@@ -11,6 +11,32 @@ Provide a centralized policy engine and data governance framework for the AI gat
 2. **Defense in depth** — policies evaluated at request, response, and data-retention stages
 3. **Audit everything** — every policy decision is logged with reasoning for compliance and debugging
 4. **Privacy by default** — PII is detected and handled unless explicitly allowed
+5. **Pluggable engines** — policy evaluation can be delegated to external engines like OPA (Open Policy Agent) for enterprise policy-as-code workflows
+
+## Engine Backends
+
+The gateway supports two policy engine backends:
+
+| Engine | Description | Use Case |
+|---|---|---|
+| `builtin` (default) | Built-in rule engine with hand-coded rule types | Simple setups, single-team deployments |
+| `opa` | Open Policy Agent via REST API (`POST /v1/data/{package}/{rule}`) | Enterprise teams with existing OPA deployments |
+
+Configure via the `governance.engine` field:
+
+```yaml
+governance:
+  enabled: true
+  engine: opa  # or "builtin" (default)
+  opa:
+    endpoint: "http://localhost:8181"
+    timeout_ms: 5000
+    fallback: deny  # deny | allow | cached
+    package: "gateway.auth"
+    rule: "allow"
+```
+
+When `engine: opa`, the gateway delegates policy decisions to an external OPA server. If OPA is unreachable, the `fallback` strategy determines behavior: `deny` (default, secure), `allow` (permissive), or `cached` (use last-known decisions).
 
 ---
 
