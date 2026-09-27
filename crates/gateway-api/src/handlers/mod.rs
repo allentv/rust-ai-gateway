@@ -105,6 +105,7 @@ pub(crate) mod tests {
             plugin_registry: Arc::new(PluginRegistry::new()),
             subscription_store: Arc::new(SubscriptionStore::new()),
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
+            mcp_config_enabled: false,
             password_auth_disabled: false,
             config: config.clone(),
         })
@@ -149,6 +150,7 @@ pub(crate) mod tests {
             plugin_registry: Arc::new(PluginRegistry::new()),
             subscription_store: Arc::new(SubscriptionStore::new()),
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
+            mcp_config_enabled: false,
             password_auth_disabled: false,
             config: config.clone(),
         })
@@ -193,6 +195,7 @@ pub(crate) mod tests {
             plugin_registry: Arc::new(PluginRegistry::new()),
             subscription_store: Arc::new(SubscriptionStore::new()),
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
+            mcp_config_enabled: false,
             password_auth_disabled: false,
             config: config.clone(),
         })

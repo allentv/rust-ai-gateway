@@ -37,6 +37,12 @@ pub struct ChatRequest {
     pub stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
+    /// Tool definitions for the LLM (MCP tools injected here when MCP is enabled).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<serde_json::Value>>,
+    /// Tool calls in the LLM response (for routing tool calls back through MCP).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<Vec<serde_json::Value>>,
 }
 
 /// Response from chat completion
@@ -235,6 +241,8 @@ mod tests {
             temperature: Some(0.7),
             stream: false,
             provider: Some("openai".to_string()),
+            tools: None,
+            tool_calls: None,
         };
         let json = serde_json::to_string(&req).unwrap();
         let deserialized: ChatRequest = serde_json::from_str(&json).unwrap();

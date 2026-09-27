@@ -31,7 +31,7 @@ use crate::AppState;
 )]
 pub async fn chat_completion(
     Extension(state): Extension<Arc<AppState>>,
-    Json(request): Json<ChatRequest>,
+    Json(mut request): Json<ChatRequest>,
 ) -> Result<Response, (StatusCode, Json<Value>)> {
     tracing::info!(
         model = %request.model,
@@ -43,6 +43,27 @@ pub async fn chat_completion(
     // Validate that the request has messages
     if request.messages.is_empty() {
         return Err(GatewayError::Serialization("Messages cannot be empty".to_string()).into());
+    }
+
+    // Inject MCP tool definitions into the request if MCP is enabled and tools not already set
+    if request.tools.is_none() && state.mcp_config_enabled {
+        let mcp_tools = state.mcp_registry.list_tools().await;
+        if !mcp_tools.is_empty() {
+            let tools: Vec<Value> = mcp_tools
+                .iter()
+                .map(|t| {
+                    json!({
+                        "type": "function",
+                        "function": {
+                            "name": t.name,
+                            "description": t.description,
+                            "parameters": t.input_schema,
+                        }
+                    })
+                })
+                .collect();
+            request.tools = Some(tools);
+        }
     }
 
     if request.stream {

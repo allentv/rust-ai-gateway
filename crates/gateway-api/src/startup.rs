@@ -235,6 +235,7 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         plugin_registry,
         subscription_store,
         mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
+        mcp_config_enabled: config.mcp.enabled,
         password_auth_disabled,
         config: config.clone(),
     }))

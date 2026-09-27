@@ -111,6 +111,8 @@ async fn test_resolve_provider_known_model_default() {
         temperature: None,
         stream: false,
         provider: None,
+            tools: None,
+            tool_calls: None,
     };
     // No provider specified, default is "openai" which supports gpt-4
     let result = router.route(request).await;
@@ -156,6 +158,8 @@ async fn test_resolve_provider_fallback_for_unsupported_model() {
         temperature: None,
         stream: false,
         provider: None,
+            tools: None,
+            tool_calls: None,
     };
     // Default provider is "openai" which doesn't support claude-3-opus
     // Should fall back to "anthropic"
@@ -178,6 +182,8 @@ async fn test_resolve_provider_unknown_model_no_fallback() {
         temperature: None,
         stream: false,
         provider: None,
+            tools: None,
+            tool_calls: None,
     };
     // No provider supports "nonexistent-model"
     let result = router.route(request).await;
