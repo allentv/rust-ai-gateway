@@ -1,3 +1,4 @@
+pub mod a2a;
 pub mod auth;
 pub mod cache;
 pub mod config;
