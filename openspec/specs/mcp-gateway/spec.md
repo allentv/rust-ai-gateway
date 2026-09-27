@@ -3,6 +3,8 @@
 ## Purpose
 Provide native Model Context Protocol (MCP) support for the AI gateway, enabling AI agents to discover and use tools via the MCP protocol, with tool governance per virtual key and team.
 
+## Status: Implemented
+
 ## Requirements
 
 ### Requirement: MCP Client Support
