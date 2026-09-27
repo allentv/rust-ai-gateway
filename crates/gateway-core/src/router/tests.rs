@@ -40,6 +40,8 @@ fn test_config() -> GatewayConfig {
         storage: Default::default(),
         usage_telemetry: Default::default(),
         events: Default::default(),
+        mcp: Default::default(),
+        governance: None,
     }
 }
 

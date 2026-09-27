@@ -32,7 +32,7 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 url = "2"
 governor = "0.6"
-moka = { version = "0.12", features = ["future"] }
+moka = { version = "0.12", features = ["future", "sync"] }
 fred = { version = "10", default-features = false, features = ["partial-tracing", "i-all"] }
 opentelemetry = { version = "0.26", features = ["trace", "metrics"] }
 opentelemetry_sdk = { version = "0.26", features = ["rt-tokio", "trace", "metrics"] }

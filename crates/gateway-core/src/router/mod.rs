@@ -241,6 +241,7 @@ mod tests {
             usage_telemetry: Default::default(),
             events: Default::default(),
             mcp: Default::default(),
+            governance: None,
         }
     }
 

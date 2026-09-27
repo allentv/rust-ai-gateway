@@ -88,6 +88,7 @@ mod tests {
             usage_telemetry: gateway_config::schema::UsageTelemetryConfig::default(),
             events: gateway_config::schema::EventConfig::default(),
             mcp: Default::default(),
+            governance: None,
         }
     }
 
