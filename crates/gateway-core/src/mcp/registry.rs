@@ -1,11 +1,10 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
 use super::client::McpClient;
 use super::governance::ToolGovernance;
-use super::types::{McpError, McpServer, McpServerStatus, McpTool, ToolCall, ToolResult};
+use super::types::{McpError, McpServer, McpServerStatus, McpTool, ToolResult};
 
 /// Thread-safe registry of MCP servers and their tools.
 pub struct McpRegistry {

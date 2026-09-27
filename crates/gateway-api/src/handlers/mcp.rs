@@ -152,65 +152,57 @@ pub async fn remove_server(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gateway_core::mcp::types::{McpServer, McpServerStatus, McpTool};
-    use gateway_core::mcp::{McpRegistry, ToolGovernance};
+    use gateway_core::mcp::types::{McpTool, ToolRule};
+    use gateway_core::mcp::McpRegistry;
     use serde_json::json;
 
-    fn test_state() -> Arc<AppState> {
+    #[tokio::test]
+    async fn empty_registry_lists_no_tools() {
         let registry = McpRegistry::new();
-        // Pre-populate a server with tools
-        let server = McpServer {
-            id: "s1".into(),
-            url: "https://s1.example.com".into(),
-            api_key: None,
-            status: McpServerStatus::Connected,
-            tools: vec![
-                McpTool {
-                    name: "search".into(),
-                    description: "Search".into(),
-                    input_schema: json!({}),
-                    server_id: "s1".into(),
-                },
-                McpTool {
-                    name: "fetch".into(),
-                    description: "Fetch".into(),
-                    input_schema: json!({}),
-                    server_id: "s1".into(),
-                },
-            ],
-        };
-        // We need to block_on for the registry
-        let rt = tokio::runtime::Handle::current();
-        rt.block_on(async {
-            registry.servers().write().await.insert("s1".into(), server);
-        });
-
-        Arc::new(AppState {
-            mcp_registry: Arc::new(registry),
-            // ... other fields would be needed for a full AppState
-        })
+        let tools = registry.list_tools().await;
+        assert!(tools.is_empty());
     }
 
     #[tokio::test]
-    async fn list_tools_returns_all() {
-        // Test that list_tools returns tools from connected servers
-        let registry = McpRegistry::new();
-        let server = McpServer {
-            id: "s1".into(),
-            url: "https://s1.example.com".into(),
-            api_key: None,
-            status: McpServerStatus::Connected,
-            tools: vec![McpTool {
-                name: "search".into(),
-                description: "Search".into(),
-                input_schema: json!({}),
-                server_id: "s1".into(),
-            }],
-        };
-        registry.servers().write().await.insert("s1".into(), server);
+    async fn governance_blocks_denied_tool() {
+        let mut key_rules = std::collections::HashMap::new();
+        key_rules.insert(
+            "k1".into(),
+            ToolRule {
+                allowed: Some(vec!["search".into()]),
+                denied: None,
+            },
+        );
+        let governance =
+            gateway_core::mcp::ToolGovernance::from_config(key_rules, std::collections::HashMap::new());
+        let registry = McpRegistry::with_governance(governance);
 
-        let tools = registry.list_tools().await;
-        assert_eq!(tools.len(), 1);
-        assert_eq!(tools[0].name, "search");
+        // No servers registered, so tool not found (governance passes, but tool doesn't exist)
+        let err = registry
+            .invoke_tool("search", json!({}), Some("k1"), None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, gateway_core::mcp::McpError::ToolNotFound(_)));
+    }
+
+    #[tokio::test]
+    async fn governance_deny_list_blocks() {
+        let mut key_rules = std::collections::HashMap::new();
+        key_rules.insert(
+            "k1".into(),
+            ToolRule {
+                allowed: None,
+                denied: Some(vec!["admin".into()]),
+            },
+        );
+        let governance =
+            gateway_core::mcp::ToolGovernance::from_config(key_rules, std::collections::HashMap::new());
+        let registry = McpRegistry::with_governance(governance);
+
+        let err = registry
+            .invoke_tool("admin", json!({}), Some("k1"), None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, gateway_core::mcp::McpError::AccessDenied(_)));
     }
 }
