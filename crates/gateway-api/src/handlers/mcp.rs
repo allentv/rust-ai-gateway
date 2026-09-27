@@ -88,6 +88,8 @@ pub async fn call_tool(
     Extension(state): Extension<Arc<AppState>>,
     Json(req): Json<ToolCallRequest>,
 ) -> Result<(StatusCode, Json<ToolResult>), (StatusCode, Json<serde_json::Value>)> {
+    tracing::info!(tool = %req.name, key = ?req.key_id, team = ?req.team, "MCP tool call");
+
     let result = state
         .mcp_registry
         .invoke_tool(
@@ -98,10 +100,19 @@ pub async fn call_tool(
         )
         .await
         .map_err(|e| {
+            let err_str = e.to_string();
+            if err_str.contains("denied") {
+                tracing::warn!(tool = %req.name, key = ?req.key_id, "MCP tool access denied");
+            }
             let gw_err: gateway_core::error::GatewayError = e.into();
             let (status, body): (StatusCode, Json<serde_json::Value>) = gw_err.into();
             (status, body)
         })?;
+
+    state.instruments.mcp_tool_calls.add(
+        1,
+        &[opentelemetry::KeyValue::new("tool", req.name.clone())],
+    );
 
     Ok((StatusCode::OK, Json(result)))
 }
