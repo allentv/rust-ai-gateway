@@ -29,58 +29,50 @@ impl ToolGovernance {
 
     /// Check whether `tool_name` is allowed for the given key and team.
     ///
-    /// Returns `Ok(true)` if allowed, `Ok(false)` if denied (with reason),
-    /// or `Err` with a descriptive message.
+    /// Returns `Ok(true)` if allowed, `Err` with a descriptive message if denied.
     pub fn is_allowed(&self, tool_name: &str, key_id: Option<&str>, team: Option<&str>) -> Result<bool, String> {
         // 1. Team deny (highest precedence)
-        if let Some(team) = team {
-            if let Some(rule) = self.team_rules.get(team) {
-                if let Some(ref denied) = rule.denied {
-                    if denied.iter().any(|d| d == tool_name) {
-                        return Err(format!("tool '{tool_name}' is denied for team '{team}'"));
-                    }
-                }
-            }
+        if let Some(team) = team
+            && let Some(rule) = self.team_rules.get(team)
+            && let Some(denied) = &rule.denied
+            && denied.iter().any(|d| d == tool_name)
+        {
+            return Err(format!("tool '{tool_name}' is denied for team '{team}'"));
         }
 
         // 2. Team allow
-        if let Some(team) = team {
-            if let Some(rule) = self.team_rules.get(team) {
-                if let Some(ref allowed) = rule.allowed {
-                    if !allowed.iter().any(|a| a == tool_name) {
-                        return Err(format!(
-                            "tool '{tool_name}' is not in allow list for team '{team}'"
-                        ));
-                    }
-                    // Allowed by team allow list — proceed (no key-level deny can override team allow)
-                    return Ok(true);
-                }
+        if let Some(team) = team
+            && let Some(rule) = self.team_rules.get(team)
+            && let Some(allowed) = &rule.allowed
+        {
+            if !allowed.iter().any(|a| a == tool_name) {
+                return Err(format!(
+                    "tool '{tool_name}' is not in allow list for team '{team}'"
+                ));
             }
+            return Ok(true);
         }
 
         // 3. Key deny
-        if let Some(key_id) = key_id {
-            if let Some(rule) = self.key_rules.get(key_id) {
-                if let Some(ref denied) = rule.denied {
-                    if denied.iter().any(|d| d == tool_name) {
-                        return Err(format!("tool '{tool_name}' is denied for key '{key_id}'"));
-                    }
-                }
-            }
+        if let Some(key_id) = key_id
+            && let Some(rule) = self.key_rules.get(key_id)
+            && let Some(denied) = &rule.denied
+            && denied.iter().any(|d| d == tool_name)
+        {
+            return Err(format!("tool '{tool_name}' is denied for key '{key_id}'"));
         }
 
         // 4. Key allow
-        if let Some(key_id) = key_id {
-            if let Some(rule) = self.key_rules.get(key_id) {
-                if let Some(ref allowed) = rule.allowed {
-                    if !allowed.iter().any(|a| a == tool_name) {
-                        return Err(format!(
-                            "tool '{tool_name}' is not in allow list for key '{key_id}'"
-                        ));
-                    }
-                    return Ok(true);
-                }
+        if let Some(key_id) = key_id
+            && let Some(rule) = self.key_rules.get(key_id)
+            && let Some(allowed) = &rule.allowed
+        {
+            if !allowed.iter().any(|a| a == tool_name) {
+                return Err(format!(
+                    "tool '{tool_name}' is not in allow list for key '{key_id}'"
+                ));
             }
+            return Ok(true);
         }
 
         // 5. Default: all allowed

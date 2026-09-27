@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::AppState;
-use gateway_core::mcp::types::{McpServer, McpTool, ToolCall, ToolResult};
+use gateway_core::mcp::types::{McpServer, McpTool, ToolResult};
 
 // ── Request / Response types ──
 
