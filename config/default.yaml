@@ -33,6 +33,40 @@ providers:
       requests_per_minute: 60
       tokens_per_minute: 100000
 
+  azure:
+    api_key: "${AZURE_OPENAI_API_KEY}"
+    base_url: "https://myresource.openai.azure.com"
+    deployment: "gpt-4o"
+    api_version: "2024-02-15-preview"
+    models:
+      - gpt-4o
+      - gpt-4o-mini
+      - gpt-4-turbo
+      - gpt-4
+      - gpt-3.5-turbo
+
+  vertex:
+    api_key: "${GOOGLE_VERTEX_API_KEY}"
+    base_url: "https://us-central1-aiplatform.googleapis.com"
+    project: "${GOOGLE_PROJECT_ID}"
+    location: "us-central1"
+    models:
+      - gemini-2.0-flash
+      - gemini-2.0-pro
+      - gemini-1.5-flash
+      - gemini-1.5-pro
+
+  bedrock:
+    access_key: "${AWS_ACCESS_KEY}"
+    secret_key: "${AWS_SECRET_KEY}"
+    base_url: "https://bedrock-runtime.us-east-1.amazonaws.com"
+    region: "us-east-1"
+    models:
+      - anthropic.claude-3-5-sonnet-20241022-v2:0
+      - anthropic.claude-3-opus-20240229-v1:0
+      - amazon.titan-text-express-v1
+      - meta.llama3-70b-instruct-v1:0
+
 routing:
   default_provider: "openai"
   fallback_providers:

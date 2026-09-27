@@ -114,6 +114,13 @@ A map of provider name → `ProviderConfig`. Adding a provider here does the fol
 | `base_url`   | `string`                          | Provider base URL. Must be non-empty. |
 | `models`     | `string[]`                        | Supported model identifiers. |
 | `rate_limit` | `RateLimitConfig` (optional)      | Per-provider rate limiting; absence means unlimited. |
+| `deployment` | `string?`                         | Azure OpenAI deployment name. |
+| `api_version`| `string?`                         | Azure OpenAI API version (e.g., `"2024-02-15-preview"`). |
+| `project`    | `string?`                         | Google Vertex AI project ID. |
+| `location`   | `string?`                         | Google Vertex AI region (e.g., `"us-central1"`). |
+| `access_key` | `string?`                         | AWS Bedrock access key. |
+| `secret_key` | `string?`                         | AWS Bedrock secret key. |
+| `region`     | `string?`                         | AWS Bedrock region (e.g., `"us-east-1"`). |
 
 `RateLimitConfig`:
 

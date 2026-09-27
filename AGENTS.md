@@ -4,7 +4,7 @@ This document provides guidelines for AI sessions working on the Rust AI Gateway
 
 ## Project Context
 
-The Rust AI Gateway is a high-throughput, low-latency proxy service built with Rust's async ecosystem. It routes requests across multiple AI providers (OpenAI, Anthropic, etc.) with unified APIs, rate limiting, caching, and observability.
+The Rust AI Gateway is a high-throughput, low-latency proxy service built with Rust's async ecosystem. It routes requests across multiple AI providers (OpenAI, Anthropic, Azure OpenAI, Google Vertex AI, AWS Bedrock) with unified APIs, rate limiting, caching, and observability.
 
 ## Workspace Structure
 
