@@ -1,12 +1,14 @@
 mod auth;
 mod core;
 mod events;
+mod governance;
 mod mcp;
 mod observability;
 
 pub use auth::*;
 pub use core::*;
 pub use events::*;
+pub use governance::*;
 pub use mcp::*;
 pub use observability::*;
 
@@ -35,6 +37,8 @@ pub struct GatewayConfig {
     pub events: EventConfig,
     #[serde(default)]
     pub mcp: McpConfig,
+    #[serde(default)]
+    pub governance: Option<GovernanceConfig>,
 }
 
 pub(crate) fn default_true() -> bool {

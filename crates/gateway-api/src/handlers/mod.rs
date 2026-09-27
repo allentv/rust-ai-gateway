@@ -3,6 +3,7 @@ pub mod cache;
 pub mod chat;
 pub mod errors;
 pub mod events;
+pub mod governance;
 pub mod health;
 pub mod invitations;
 pub mod keys;
@@ -60,6 +61,7 @@ pub(crate) mod tests {
             usage_telemetry: Default::default(),
             events: Default::default(),
             mcp: Default::default(),
+            governance: None,
         }
     }
 
@@ -107,6 +109,7 @@ pub(crate) mod tests {
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
             mcp_config_enabled: false,
             password_auth_disabled: false,
+            governance_engine: None,
             config: config.clone(),
         })
     }
@@ -152,6 +155,7 @@ pub(crate) mod tests {
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
             mcp_config_enabled: false,
             password_auth_disabled: false,
+            governance_engine: None,
             config: config.clone(),
         })
     }
@@ -197,6 +201,7 @@ pub(crate) mod tests {
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
             mcp_config_enabled: false,
             password_auth_disabled: false,
+            governance_engine: None,
             config: config.clone(),
         })
     }

@@ -161,6 +161,28 @@ pub fn validate(config: &GatewayConfig) -> Result<(), ConfigError> {
         }
     }
 
+    // Validate governance config
+    if let Some(governance) = &config.governance
+        && governance.engine == crate::schema::PolicyEngineType::Opa
+    {
+        let opa = governance.opa.as_ref().ok_or_else(|| {
+            ConfigError::Validation("Governance engine 'opa' requires an 'opa' configuration section".to_string())
+        })?;
+        // Validate endpoint is a valid URL
+        opa.endpoint.parse::<url::Url>().map_err(|_| {
+            ConfigError::Validation(format!(
+                "OPA endpoint '{}' is not a valid URL",
+                opa.endpoint
+            ))
+        })?;
+        // Validate timeout
+        if opa.timeout_ms == 0 {
+            return Err(ConfigError::Validation(
+                "OPA timeout_ms must be greater than 0".to_string(),
+            ));
+        }
+    }
+
     Ok(())
 }
 

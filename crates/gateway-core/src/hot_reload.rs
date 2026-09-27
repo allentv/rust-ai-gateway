@@ -145,6 +145,7 @@ mod tests {
             usage_telemetry: Default::default(),
             events: Default::default(),
             mcp: Default::default(),
+            governance: None,
         };
         config.cache.instances.insert(
             "rate_limit".to_string(),

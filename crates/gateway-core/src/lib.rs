@@ -1,7 +1,9 @@
+pub mod a2a;
 pub mod auth;
 pub mod cache;
 pub mod config;
 pub mod error;
+pub mod governance;
 pub mod hot_reload;
 pub mod key_store;
 pub mod mcp;

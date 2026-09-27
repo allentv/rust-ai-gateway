@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use gateway_config::schema::GatewayConfig;
 use gateway_core::cache::{CacheInstances, SessionCache};
+use gateway_core::governance::PolicyEngine;
 use gateway_core::hot_reload::Rebuildable;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_core::router::Router;
@@ -68,6 +69,8 @@ pub struct AppState {
     pub mcp_config_enabled: bool,
     /// Whether password-based login is disabled (SSO enabled)
     pub password_auth_disabled: bool,
+    /// Governance policy engine (builtin or OPA, depending on config)
+    pub governance_engine: Option<Arc<dyn PolicyEngine>>,
     /// Gateway configuration (rebuilt on config change)
     pub config: GatewayConfig,
 }

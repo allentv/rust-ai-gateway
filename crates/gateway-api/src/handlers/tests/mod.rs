@@ -42,6 +42,8 @@ pub(crate) fn test_config() -> GatewayConfig {
         storage: StorageConfig::default(),
         usage_telemetry: Default::default(),
         events: Default::default(),
+        mcp: Default::default(),
+        governance: None,
     }
 }
 
@@ -86,6 +88,7 @@ pub(crate) async fn make_state(config: &GatewayConfig) -> Arc<AppState> {
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
             mcp_config_enabled: false,
         password_auth_disabled: false,
+            governance_engine: None,
         config: config.clone(),
     })
 }
@@ -128,6 +131,7 @@ pub(crate) async fn empty_router_state() -> Arc<AppState> {
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
             mcp_config_enabled: false,
         password_auth_disabled: false,
+            governance_engine: None,
         config: config.clone(),
     })
 }
@@ -170,6 +174,7 @@ pub(crate) async fn state_with_readiness_targets(targets: Vec<(String, String, S
             mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
             mcp_config_enabled: false,
         password_auth_disabled: false,
+            governance_engine: None,
         config: config.clone(),
     })
 }
