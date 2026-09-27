@@ -129,6 +129,38 @@ pub fn validate(config: &GatewayConfig) -> Result<(), ConfigError> {
         }
     }
 
+    // Validate MCP config
+    if config.mcp.enabled {
+        for (name, server) in &config.mcp.servers {
+            if server.url.is_empty() {
+                return Err(ConfigError::Validation(format!(
+                    "MCP server '{name}': URL must not be empty"
+                )));
+            }
+            // Basic URL scheme check
+            if !server.url.starts_with("http://") && !server.url.starts_with("https://") {
+                return Err(ConfigError::Validation(format!(
+                    "MCP server '{name}': URL must start with http:// or https://"
+                )));
+            }
+        }
+        // Validate governance key/team IDs are non-empty
+        for key_id in config.mcp.governance.keys.keys() {
+            if key_id.is_empty() {
+                return Err(ConfigError::Validation(
+                    "MCP governance key ID must not be empty".to_string(),
+                ));
+            }
+        }
+        for team_id in config.mcp.governance.teams.keys() {
+            if team_id.is_empty() {
+                return Err(ConfigError::Validation(
+                    "MCP governance team ID must not be empty".to_string(),
+                ));
+            }
+        }
+    }
+
     Ok(())
 }
 

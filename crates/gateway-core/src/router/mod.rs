@@ -240,6 +240,7 @@ mod tests {
             storage: Default::default(),
             usage_telemetry: Default::default(),
             events: Default::default(),
+            mcp: Default::default(),
         }
     }
 

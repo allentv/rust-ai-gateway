@@ -6,6 +6,7 @@ pub mod events;
 pub mod health;
 pub mod invitations;
 pub mod keys;
+pub mod mcp;
 pub mod models;
 pub mod providers;
 pub mod readiness;

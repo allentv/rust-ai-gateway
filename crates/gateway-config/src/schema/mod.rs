@@ -1,11 +1,13 @@
 mod auth;
 mod core;
 mod events;
+mod mcp;
 mod observability;
 
 pub use auth::*;
 pub use core::*;
 pub use events::*;
+pub use mcp::*;
 pub use observability::*;
 
 use serde::{Deserialize, Serialize};
@@ -31,6 +33,8 @@ pub struct GatewayConfig {
     pub usage_telemetry: UsageTelemetryConfig,
     #[serde(default)]
     pub events: EventConfig,
+    #[serde(default)]
+    pub mcp: McpConfig,
 }
 
 pub(crate) fn default_true() -> bool {

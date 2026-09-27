@@ -4,6 +4,7 @@ pub mod config;
 pub mod error;
 pub mod hot_reload;
 pub mod key_store;
+pub mod mcp;
 pub mod middleware;
 pub mod pricing;
 pub mod providers;

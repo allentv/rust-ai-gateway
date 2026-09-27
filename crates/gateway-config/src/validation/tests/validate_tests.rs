@@ -277,3 +277,112 @@ fn test_validate_cache_instance_disabled_ignored() {
     );
     assert!(validate(&config).is_ok());
 }
+
+// ── MCP validation tests ──
+
+#[test]
+fn test_validate_mcp_disabled_no_validation() {
+    let mut config = valid_config();
+    config.mcp.enabled = false;
+    config.mcp.servers.insert(
+        "bad".to_string(),
+        crate::schema::McpServerEntryConfig {
+            url: "not-a-url".to_string(),
+            api_key: None,
+        },
+    );
+    assert!(validate(&config).is_ok());
+}
+
+#[test]
+fn test_validate_mcp_server_empty_url_rejected() {
+    let mut config = valid_config();
+    config.mcp.enabled = true;
+    config.mcp.servers.insert(
+        "srv".to_string(),
+        crate::schema::McpServerEntryConfig {
+            url: String::new(),
+            api_key: None,
+        },
+    );
+    let err = validate(&config).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("MCP server 'srv': URL must not be empty")
+    );
+}
+
+#[test]
+fn test_validate_mcp_server_invalid_url_scheme_rejected() {
+    let mut config = valid_config();
+    config.mcp.enabled = true;
+    config.mcp.servers.insert(
+        "srv".to_string(),
+        crate::schema::McpServerEntryConfig {
+            url: "ftp://example.com".to_string(),
+            api_key: None,
+        },
+    );
+    let err = validate(&config).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("URL must start with http:// or https://")
+    );
+}
+
+#[test]
+fn test_validate_mcp_server_valid_urls_ok() {
+    let mut config = valid_config();
+    config.mcp.enabled = true;
+    config.mcp.servers.insert(
+        "a".to_string(),
+        crate::schema::McpServerEntryConfig {
+            url: "https://example.com".to_string(),
+            api_key: None,
+        },
+    );
+    config.mcp.servers.insert(
+        "b".to_string(),
+        crate::schema::McpServerEntryConfig {
+            url: "http://localhost:3001".to_string(),
+            api_key: None,
+        },
+    );
+    assert!(validate(&config).is_ok());
+}
+
+#[test]
+fn test_validate_mcp_governance_empty_key_id_rejected() {
+    let mut config = valid_config();
+    config.mcp.enabled = true;
+    config.mcp.governance.keys.insert(
+        String::new(),
+        crate::schema::McpToolRuleConfig {
+            allowed: Some(vec!["search".to_string()]),
+            denied: None,
+        },
+    );
+    let err = validate(&config).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("MCP governance key ID must not be empty")
+    );
+}
+
+#[test]
+fn test_validate_mcp_governance_empty_team_id_rejected() {
+    let mut config = valid_config();
+    config.mcp.enabled = true;
+    config.mcp.governance.teams.insert(
+        String::new(),
+        crate::schema::McpToolRuleConfig {
+            allowed: None,
+            denied: Some(vec!["admin".to_string()]),
+        },
+    );
+    let err = validate(&config).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("MCP governance team ID must not be empty")
+    );
+}
