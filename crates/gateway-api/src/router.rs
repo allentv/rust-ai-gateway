@@ -8,6 +8,7 @@ use crate::AppState;
 use crate::handlers;
 use crate::middleware::{auth, cache, cost_meter, event_publish, rate_limit};
 use crate::ui;
+use gateway_core::governance::middleware::GovernanceLayer;
 use handlers::mcp::require_admin_key;
 
 /// Build the axum Router with all routes and middleware layers.
@@ -138,5 +139,15 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             rate_limit,
         ))
         .layer(axum::middleware::from_fn_with_state(state.clone(), auth))
+        .layer(governance_layer(&state))
         .layer(axum::extract::Extension(state))
+}
+
+/// Build the governance middleware layer if an engine is configured.
+fn governance_layer(state: &AppState) -> GovernanceLayer {
+    let engine = state
+        .governance_engine
+        .clone()
+        .unwrap_or_else(|| Arc::new(gateway_core::governance::engine::BuiltinEngine));
+    GovernanceLayer::new(engine)
 }

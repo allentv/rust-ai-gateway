@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
-use gateway_config::schema::GatewayConfig;
+use gateway_config::schema::{GatewayConfig, PolicyEngineType};
 use gateway_core::cache::{CacheInstances, SessionCache};
+use gateway_core::governance::PolicyEngine;
 use gateway_core::hot_reload::Rebuildable;
 use gateway_core::middleware::{AuthValidator, ChatCache, CostMeter, KeyRateLimiter, ProviderRateLimiter};
 use gateway_events::{EventBus, PluginManager, PluginRegistry, SubscriptionStore};
@@ -183,6 +184,35 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
 
     let password_auth_disabled = config.auth.sso.as_ref().is_some_and(|s| s.enabled);
 
+    // Initialize governance policy engine
+    let governance_engine: Option<Arc<dyn PolicyEngine>> = config.governance.as_ref().and_then(|g| {
+        if !g.enabled {
+            return None;
+        }
+        match g.engine {
+            PolicyEngineType::Builtin => {
+                tracing::info!("Governance engine: builtin (allow-all)");
+                Some(Arc::new(gateway_core::governance::engine::BuiltinEngine) as Arc<dyn PolicyEngine>)
+            }
+            PolicyEngineType::Opa => {
+                let opa = g.opa.as_ref()?;
+                tracing::info!(
+                    endpoint = %opa.endpoint,
+                    package = %opa.package,
+                    rule = %opa.rule,
+                    "Governance engine: opa"
+                );
+                Some(Arc::new(gateway_core::governance::opa::OpaEngine::new(
+                    opa.endpoint.clone(),
+                    opa.timeout_ms,
+                    opa.package.clone(),
+                    opa.rule.clone(),
+                    opa.fallback.clone(),
+                )) as Arc<dyn PolicyEngine>)
+            }
+        }
+    });
+
     // Initialize event bus
     let event_bus = EventBus::new(config.events.capacity);
     if config.events.enabled {
@@ -237,6 +267,7 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
         mcp_config_enabled: config.mcp.enabled,
         password_auth_disabled,
+        governance_engine,
         config: config.clone(),
     }))
 }
