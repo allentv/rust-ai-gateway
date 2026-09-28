@@ -42,6 +42,26 @@ fn default_event_capacity() -> usize {
     1024
 }
 
+/// Webhook TLS configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WebhookTlsConfig {
+    /// Verify server certificate (default: true).
+    #[serde(default = "default_true")]
+    pub verify: bool,
+    /// Optional custom CA certificate for webhook server verification (PEM format).
+    #[serde(default)]
+    pub ca_cert: Option<String>,
+}
+
+impl Default for WebhookTlsConfig {
+    fn default() -> Self {
+        Self {
+            verify: true,
+            ca_cert: None,
+        }
+    }
+}
+
 /// External webhook subscription configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebhookConfig {
@@ -52,6 +72,9 @@ pub struct WebhookConfig {
     pub auth: WebhookAuthConfig,
     #[serde(default)]
     pub retry: WebhookRetryConfig,
+    /// TLS configuration for outbound webhook connections.
+    #[serde(default)]
+    pub tls: WebhookTlsConfig,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -193,6 +216,7 @@ mod tests {
                 events: vec!["CacheHit".into()],
                 auth: WebhookAuthConfig::default(),
                 retry: WebhookRetryConfig::default(),
+                tls: WebhookTlsConfig::default(),
             }],
             sse: SseConfig {
                 enabled: true,
@@ -316,4 +340,39 @@ mod tests {
         assert_eq!(decoded.priority, 10);
         assert_eq!(decoded.subscribe_to.len(), 2);
     }
+}
+
+#[test]
+fn webhook_tls_config_default() {
+    let cfg = WebhookTlsConfig::default();
+    assert!(cfg.verify);
+    assert!(cfg.ca_cert.is_none());
+}
+
+#[test]
+fn webhook_tls_config_serde_roundtrip() {
+    let cfg = WebhookTlsConfig {
+        verify: false,
+        ca_cert: Some("/etc/tls/ca.pem".to_string()),
+    };
+    let json = serde_json::to_string(&cfg).unwrap();
+    let decoded: WebhookTlsConfig = serde_json::from_str(&json).unwrap();
+    assert!(!decoded.verify);
+    assert_eq!(decoded.ca_cert.as_deref(), Some("/etc/tls/ca.pem"));
+}
+
+#[test]
+fn webhook_config_with_tls() {
+    let json = r#"{
+            "name": "audit",
+            "url": "https://audit.example.com/events",
+            "events": ["CacheHit"],
+            "tls": {
+                "verify": true,
+                "ca_cert": "/etc/tls/ca.pem"
+            }
+        }"#;
+    let cfg: WebhookConfig = serde_json::from_str(json).unwrap();
+    assert!(cfg.tls.verify);
+    assert_eq!(cfg.tls.ca_cert.as_deref(), Some("/etc/tls/ca.pem"));
 }
