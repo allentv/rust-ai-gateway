@@ -11,6 +11,46 @@ pub struct TlsCertificateConfig {
     pub key_file: String,
 }
 
+/// ACME (Let's Encrypt) configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AcmeConfig {
+    /// Enable automatic certificate provisioning via ACME.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Contact email for ACME registration.
+    #[serde(default)]
+    pub email: Option<String>,
+    /// Domains to request certificates for.
+    #[serde(default)]
+    pub domains: Vec<String>,
+    /// Directory to store ACME state and certificates.
+    #[serde(default = "default_acme_storage")]
+    pub storage: String,
+    /// Challenge type: "http-01" or "tls-alpn-01".
+    #[serde(default = "default_acme_challenge")]
+    pub challenge: String,
+}
+
+fn default_acme_storage() -> String {
+    "/etc/gateway/acme".to_string()
+}
+
+fn default_acme_challenge() -> String {
+    "http-01".to_string()
+}
+
+impl Default for AcmeConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            email: None,
+            domains: Vec::new(),
+            storage: default_acme_storage(),
+            challenge: default_acme_challenge(),
+        }
+    }
+}
+
 /// TLS configuration for the server
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TlsConfig {
@@ -29,6 +69,9 @@ pub struct TlsConfig {
     /// ALPN protocols to advertise. Defaults to ["h2", "http/1.1"].
     #[serde(default = "default_alpn_protocols")]
     pub alpn_protocols: Vec<String>,
+    /// ACME (Let's Encrypt) automatic certificate provisioning.
+    #[serde(default)]
+    pub acme: AcmeConfig,
 }
 
 fn default_alpn_protocols() -> Vec<String> {
@@ -43,6 +86,7 @@ impl Default for TlsConfig {
             key_file: None,
             certificates: Vec::new(),
             alpn_protocols: default_alpn_protocols(),
+            acme: AcmeConfig::default(),
         }
     }
 }
@@ -270,6 +314,7 @@ mod tests {
                 key_file: "/etc/tls/api-key.pem".into(),
             }],
             alpn_protocols: vec!["h2".into()],
+            acme: AcmeConfig::default(),
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let decoded: TlsConfig = serde_json::from_str(&json).unwrap();
@@ -442,4 +487,47 @@ fn http3_config_partial_json_uses_defaults() {
     let cfg: Http3Config = serde_json::from_str(json).unwrap();
     assert!(cfg.enabled);
     assert_eq!(cfg.port, 8443); // default
+}
+
+#[test]
+fn acme_config_default() {
+    let cfg = AcmeConfig::default();
+    assert!(!cfg.enabled);
+    assert!(cfg.email.is_none());
+    assert!(cfg.domains.is_empty());
+    assert_eq!(cfg.storage, "/etc/gateway/acme");
+    assert_eq!(cfg.challenge, "http-01");
+}
+
+#[test]
+fn acme_config_serde_roundtrip() {
+    let cfg = AcmeConfig {
+        enabled: true,
+        email: Some("admin@example.com".to_string()),
+        domains: vec!["api.example.com".to_string()],
+        storage: "/var/lib/acme".to_string(),
+        challenge: "tls-alpn-01".to_string(),
+    };
+    let json = serde_json::to_string(&cfg).unwrap();
+    let decoded: AcmeConfig = serde_json::from_str(&json).unwrap();
+    assert!(decoded.enabled);
+    assert_eq!(decoded.email.as_deref(), Some("admin@example.com"));
+    assert_eq!(decoded.domains, vec!["api.example.com"]);
+}
+
+#[test]
+fn tls_config_with_acme() {
+    let json = r#"{
+            "enabled": true,
+            "cert_file": "/cert.pem",
+            "key_file": "/key.pem",
+            "acme": {
+                "enabled": true,
+                "email": "admin@example.com",
+                "domains": ["api.example.com"]
+            }
+        }"#;
+    let cfg: TlsConfig = serde_json::from_str(json).unwrap();
+    assert!(cfg.acme.enabled);
+    assert_eq!(cfg.acme.email.as_deref(), Some("admin@example.com"));
 }

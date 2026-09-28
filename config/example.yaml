@@ -28,6 +28,15 @@ server:
     #     cert_file: "/etc/gateway/tls/api.pem"
     #     key_file: "/etc/gateway/tls/api-key.pem"
 
+    # ACME (Let's Encrypt) automatic certificate provisioning
+    acme:
+      enabled: false
+      # email: "admin@example.com"
+      # domains:
+      #   - "api.example.com"
+      # storage: "/etc/gateway/acme"
+      # challenge: "http-01"  # http-01 | tls-alpn-01
+
   # HTTP/2 configuration (requires TLS)
   http2:
     # Enable HTTP/2 support (default: true when TLS enabled)

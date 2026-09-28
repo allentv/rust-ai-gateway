@@ -326,6 +326,7 @@ mod tls_tests {
             key_file: Some("/etc/tls/key.pem".to_string()),
             certificates: vec![],
             alpn_protocols: vec![],
+            acme: crate::schema::AcmeConfig::default(),
         };
         assert!(validate(&config).is_ok());
     }
@@ -339,6 +340,7 @@ mod tls_tests {
             key_file: Some("/etc/tls/key.pem".to_string()),
             certificates: vec![],
             alpn_protocols: vec![],
+            acme: crate::schema::AcmeConfig::default(),
         };
         let err = validate(&config).unwrap_err();
         assert!(err.to_string().contains("cert_file"));
@@ -353,6 +355,7 @@ mod tls_tests {
             key_file: None,
             certificates: vec![],
             alpn_protocols: vec![],
+            acme: crate::schema::AcmeConfig::default(),
         };
         let err = validate(&config).unwrap_err();
         assert!(err.to_string().contains("key_file"));
