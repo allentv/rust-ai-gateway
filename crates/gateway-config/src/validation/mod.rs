@@ -294,6 +294,7 @@ mod tls_tests {
                 tls: TlsConfig::default(),
                 http2: Default::default(),
                 http3: Default::default(),
+                limits: Default::default(),
             },
             providers,
             routing: crate::schema::RoutingConfig {

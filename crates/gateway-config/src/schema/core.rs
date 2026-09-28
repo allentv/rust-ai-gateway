@@ -179,6 +179,20 @@ impl Default for Http3Config {
     }
 }
 
+/// Connection limits configuration
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ConnectionLimits {
+    /// Maximum total connections (0 = unlimited).
+    #[serde(default)]
+    pub max_connections: usize,
+    /// Maximum connections per IP (0 = unlimited).
+    #[serde(default)]
+    pub max_connections_per_ip: usize,
+    /// Maximum concurrent requests (0 = unlimited).
+    #[serde(default)]
+    pub max_concurrent_requests: usize,
+}
+
 /// Server configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerConfig {
@@ -197,6 +211,9 @@ pub struct ServerConfig {
     /// HTTP/3 (QUIC) configuration.
     #[serde(default)]
     pub http3: Http3Config,
+    /// Connection limits.
+    #[serde(default)]
+    pub limits: ConnectionLimits,
 }
 
 fn default_host() -> String {
@@ -329,6 +346,7 @@ mod tests {
             tls: TlsConfig::default(),
             http2: Http2Config::default(),
             http3: Http3Config::default(),
+            limits: ConnectionLimits::default(),
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let decoded: ServerConfig = serde_json::from_str(&json).unwrap();
@@ -641,4 +659,43 @@ fn provider_config_with_mtls() {
     let tls = cfg.tls.unwrap();
     assert_eq!(tls.client_cert, "/etc/tls/client.pem");
     assert!(tls.verify); // default
+}
+
+#[test]
+fn connection_limits_default() {
+    let cfg = ConnectionLimits::default();
+    assert_eq!(cfg.max_connections, 0);
+    assert_eq!(cfg.max_connections_per_ip, 0);
+    assert_eq!(cfg.max_concurrent_requests, 0);
+}
+
+#[test]
+fn connection_limits_serde_roundtrip() {
+    let cfg = ConnectionLimits {
+        max_connections: 10000,
+        max_connections_per_ip: 100,
+        max_concurrent_requests: 1000,
+    };
+    let json = serde_json::to_string(&cfg).unwrap();
+    let decoded: ConnectionLimits = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded.max_connections, 10000);
+    assert_eq!(decoded.max_connections_per_ip, 100);
+    assert_eq!(decoded.max_concurrent_requests, 1000);
+}
+
+#[test]
+fn server_config_with_limits() {
+    let json = r#"{
+            "host": "0.0.0.0",
+            "port": 8080,
+            "workers": 4,
+            "limits": {
+                "max_connections": 10000,
+                "max_connections_per_ip": 100
+            }
+        }"#;
+    let cfg: ServerConfig = serde_json::from_str(json).unwrap();
+    assert_eq!(cfg.limits.max_connections, 10000);
+    assert_eq!(cfg.limits.max_connections_per_ip, 100);
+    assert_eq!(cfg.limits.max_concurrent_requests, 0); // default
 }
