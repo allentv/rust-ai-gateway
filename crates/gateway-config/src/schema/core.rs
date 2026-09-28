@@ -214,6 +214,57 @@ fn default_workers() -> usize {
         .unwrap_or(4)
 }
 
+/// Provider connection pool configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConnectionPoolConfig {
+    /// Maximum idle connections per host.
+    #[serde(default = "default_max_idle_per_host")]
+    pub max_idle_per_host: usize,
+    /// Maximum idle duration (seconds) before connection is closed.
+    #[serde(default = "default_pool_idle_timeout")]
+    pub max_idle_duration: u64,
+    /// Maximum total connections.
+    #[serde(default = "default_max_connections")]
+    pub max_connections: usize,
+}
+
+fn default_max_idle_per_host() -> usize {
+    10
+}
+
+fn default_pool_idle_timeout() -> u64 {
+    90
+}
+
+fn default_max_connections() -> usize {
+    100
+}
+
+impl Default for ConnectionPoolConfig {
+    fn default() -> Self {
+        Self {
+            max_idle_per_host: default_max_idle_per_host(),
+            max_idle_duration: default_pool_idle_timeout(),
+            max_connections: default_max_connections(),
+        }
+    }
+}
+
+/// Provider mTLS (mutual TLS) configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MtlsConfig {
+    /// Path to the client certificate (PEM format).
+    pub client_cert: String,
+    /// Path to the client private key (PEM format).
+    pub client_key: String,
+    /// Optional CA certificate for server verification (PEM format).
+    #[serde(default)]
+    pub ca_cert: Option<String>,
+    /// Verify server certificate (default: true). Set to false for dev only.
+    #[serde(default = "default_true")]
+    pub verify: bool,
+}
+
 /// Provider configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderConfig {
@@ -240,6 +291,12 @@ pub struct ProviderConfig {
     pub secret_key: Option<String>,
     #[serde(default)]
     pub region: Option<String>,
+    // Connection pool settings
+    #[serde(default)]
+    pub connection_pool: Option<ConnectionPoolConfig>,
+    // mTLS settings
+    #[serde(default)]
+    pub tls: Option<MtlsConfig>,
 }
 
 /// Rate limiting configuration for a provider
@@ -369,6 +426,8 @@ mod tests {
             access_key: None,
             secret_key: None,
             region: None,
+            connection_pool: None,
+            tls: None,
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let decoded: ProviderConfig = serde_json::from_str(&json).unwrap();
@@ -530,4 +589,56 @@ fn tls_config_with_acme() {
     let cfg: TlsConfig = serde_json::from_str(json).unwrap();
     assert!(cfg.acme.enabled);
     assert_eq!(cfg.acme.email.as_deref(), Some("admin@example.com"));
+}
+
+#[test]
+fn connection_pool_config_default() {
+    let cfg = ConnectionPoolConfig::default();
+    assert_eq!(cfg.max_idle_per_host, 10);
+    assert_eq!(cfg.max_idle_duration, 90);
+    assert_eq!(cfg.max_connections, 100);
+}
+
+#[test]
+fn connection_pool_config_serde_roundtrip() {
+    let cfg = ConnectionPoolConfig {
+        max_idle_per_host: 5,
+        max_idle_duration: 60,
+        max_connections: 50,
+    };
+    let json = serde_json::to_string(&cfg).unwrap();
+    let decoded: ConnectionPoolConfig = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded.max_idle_per_host, 5);
+}
+
+#[test]
+fn provider_config_with_connection_pool() {
+    let json = r#"{
+            "api_key": "sk-test",
+            "base_url": "https://api.openai.com/v1",
+            "connection_pool": {
+                "max_idle_per_host": 20,
+                "max_connections": 200
+            }
+        }"#;
+    let cfg: ProviderConfig = serde_json::from_str(json).unwrap();
+    let pool = cfg.connection_pool.unwrap();
+    assert_eq!(pool.max_idle_per_host, 20);
+    assert_eq!(pool.max_connections, 200);
+}
+
+#[test]
+fn provider_config_with_mtls() {
+    let json = r#"{
+            "api_key": "sk-test",
+            "base_url": "https://api.openai.com/v1",
+            "tls": {
+                "client_cert": "/etc/tls/client.pem",
+                "client_key": "/etc/tls/client-key.pem"
+            }
+        }"#;
+    let cfg: ProviderConfig = serde_json::from_str(json).unwrap();
+    let tls = cfg.tls.unwrap();
+    assert_eq!(tls.client_cert, "/etc/tls/client.pem");
+    assert!(tls.verify); // default
 }

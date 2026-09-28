@@ -551,6 +551,8 @@ mod tests {
                 access_key: None,
                 secret_key: None,
                 region: None,
+                connection_pool: None,
+                tls: None,
             },
         );
 
@@ -1729,6 +1731,8 @@ mod tests {
                     access_key: None,
                     secret_key: None,
                     region: None,
+                    connection_pool: None,
+                    tls: None,
                 },
             );
             let limiter = Arc::new(ProviderRateLimiter::from_config(&providers));
@@ -1787,6 +1791,8 @@ mod tests {
                     access_key: None,
                     secret_key: None,
                     region: None,
+                    connection_pool: None,
+                    tls: None,
                 },
             );
             let limiter = Arc::new(ProviderRateLimiter::from_config(&providers));
@@ -1837,6 +1843,8 @@ mod tests {
                     access_key: None,
                     secret_key: None,
                     region: None,
+                    connection_pool: None,
+                    tls: None,
                 },
             );
             let limiter = Arc::new(ProviderRateLimiter::from_config(&providers));
@@ -1952,6 +1960,8 @@ mod tests {
                     access_key: None,
                     secret_key: None,
                     region: None,
+                    connection_pool: None,
+                    tls: None,
                 },
             );
             providers

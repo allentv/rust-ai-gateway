@@ -72,6 +72,19 @@ providers:
       - gpt-4-turbo
       - gpt-4
       - gpt-3.5-turbo
+    # Optional connection pool settings
+    # connection_pool:
+    #   max_idle_per_host: 10
+    #   max_idle_duration: 90
+    #   max_connections: 100
+
+    # Optional mTLS (mutual TLS) for provider authentication
+    # tls:
+    #   client_cert: "/etc/gateway/tls/client.pem"
+    #   client_key: "/etc/gateway/tls/client-key.pem"
+    #   ca_cert: "/etc/gateway/tls/ca.pem"
+    #   verify: true
+
     # Optional per-provider rate limiting
     rate_limit:
       requests_per_minute: 60

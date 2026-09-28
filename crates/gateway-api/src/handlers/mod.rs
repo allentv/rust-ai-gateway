@@ -47,6 +47,8 @@ pub(crate) mod tests {
                 access_key: None,
                 secret_key: None,
                 region: None,
+                connection_pool: None,
+                tls: None,
             },
         );
         GatewayConfig {

@@ -17,6 +17,8 @@ fn test_config() -> GatewayConfig {
                 access_key: None,
                 secret_key: None,
                 region: None,
+                connection_pool: None,
+                tls: None,
         },
     );
     providers.insert(
@@ -33,6 +35,8 @@ fn test_config() -> GatewayConfig {
                 access_key: None,
                 secret_key: None,
                 region: None,
+                connection_pool: None,
+                tls: None,
         },
     );
 
