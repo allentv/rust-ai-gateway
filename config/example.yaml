@@ -20,11 +20,22 @@ server:
     # cert_file: "/etc/gateway/tls/cert.pem"
     # Path to the private key file (PEM format)
     # key_file: "/etc/gateway/tls/key.pem"
+    # ALPN protocols to advertise (default: ["h2", "http/1.1"])
+    # alpn_protocols: ["h2", "http/1.1"]
     # Additional certificates for SNI (Server Name Indication)
     # certificates:
     #   - domains: ["api.example.com", "api-internal.example.com"]
     #     cert_file: "/etc/gateway/tls/api.pem"
     #     key_file: "/etc/gateway/tls/api-key.pem"
+
+  # HTTP/2 configuration (requires TLS)
+  http2:
+    # Enable HTTP/2 support (default: true when TLS enabled)
+    enabled: true
+    # Maximum concurrent streams per connection (default: 100)
+    # max_concurrent_streams: 100
+    # Initial window size for flow control in bytes (default: 1MB)
+    # initial_window_size: 1048576
 
 # Provider configurations
 # Each key is a provider name used for routing

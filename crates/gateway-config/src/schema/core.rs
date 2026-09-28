@@ -12,7 +12,7 @@ pub struct TlsCertificateConfig {
 }
 
 /// TLS configuration for the server
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TlsConfig {
     /// Enable TLS termination.
     #[serde(default)]
@@ -26,6 +26,25 @@ pub struct TlsConfig {
     /// Additional certificates for SNI (Server Name Indication).
     #[serde(default)]
     pub certificates: Vec<TlsCertificateConfig>,
+    /// ALPN protocols to advertise. Defaults to ["h2", "http/1.1"].
+    #[serde(default = "default_alpn_protocols")]
+    pub alpn_protocols: Vec<String>,
+}
+
+fn default_alpn_protocols() -> Vec<String> {
+    vec!["h2".to_string(), "http/1.1".to_string()]
+}
+
+impl Default for TlsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            cert_file: None,
+            key_file: None,
+            certificates: Vec::new(),
+            alpn_protocols: default_alpn_protocols(),
+        }
+    }
 }
 
 /// HTTP/2 configuration
@@ -194,6 +213,7 @@ mod tests {
                 cert_file: "/etc/tls/api.pem".into(),
                 key_file: "/etc/tls/api-key.pem".into(),
             }],
+            alpn_protocols: vec!["h2".into()],
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let decoded: TlsConfig = serde_json::from_str(&json).unwrap();
@@ -317,4 +337,17 @@ fn http2_config_partial_json_uses_defaults() {
     assert!(!cfg.enabled);
     assert_eq!(cfg.max_concurrent_streams, 100); // default
     assert_eq!(cfg.initial_window_size, 1048576); // default
+}
+
+#[test]
+fn tls_config_alpn_defaults() {
+    let cfg = TlsConfig::default();
+    assert_eq!(cfg.alpn_protocols, vec!["h2", "http/1.1"]);
+}
+
+#[test]
+fn tls_config_alpn_roundtrip() {
+    let json = r#"{"enabled": true, "cert_file": "/cert.pem", "key_file": "/key.pem", "alpn_protocols": ["h2"]}"#;
+    let cfg: TlsConfig = serde_json::from_str(json).unwrap();
+    assert_eq!(cfg.alpn_protocols, vec!["h2"]);
 }

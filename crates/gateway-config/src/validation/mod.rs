@@ -324,6 +324,7 @@ mod tls_tests {
             cert_file: Some("/etc/tls/cert.pem".to_string()),
             key_file: Some("/etc/tls/key.pem".to_string()),
             certificates: vec![],
+            alpn_protocols: vec![],
         };
         assert!(validate(&config).is_ok());
     }
@@ -336,6 +337,7 @@ mod tls_tests {
             cert_file: None,
             key_file: Some("/etc/tls/key.pem".to_string()),
             certificates: vec![],
+            alpn_protocols: vec![],
         };
         let err = validate(&config).unwrap_err();
         assert!(err.to_string().contains("cert_file"));
@@ -349,6 +351,7 @@ mod tls_tests {
             cert_file: Some("/etc/tls/cert.pem".to_string()),
             key_file: None,
             certificates: vec![],
+            alpn_protocols: vec![],
         };
         let err = validate(&config).unwrap_err();
         assert!(err.to_string().contains("key_file"));
