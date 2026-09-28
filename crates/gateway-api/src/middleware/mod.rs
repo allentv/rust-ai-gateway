@@ -83,6 +83,7 @@ mod tests {
                 workers: 1,
                 tls: Default::default(),
                 http2: Default::default(),
+                http3: Default::default(),
             },
             providers,
             routing: gateway_config::schema::RoutingConfig {

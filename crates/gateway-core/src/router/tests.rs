@@ -43,6 +43,7 @@ fn test_config() -> GatewayConfig {
             workers: 4,
                 tls: Default::default(),
                 http2: Default::default(),
+                http3: Default::default(),
         },
         providers,
         routing: RoutingConfig {

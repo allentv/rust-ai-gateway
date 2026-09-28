@@ -83,6 +83,58 @@ fn default_initial_window_size() -> u32 {
     1048576 // 1MB
 }
 
+/// HTTP/3 (QUIC) configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Http3Config {
+    /// Enable HTTP/3 (QUIC) support.
+    #[serde(default)]
+    pub enabled: bool,
+    /// UDP port for QUIC connections.
+    #[serde(default = "default_http3_port")]
+    pub port: u16,
+    /// Maximum idle timeout before connection is closed.
+    #[serde(default = "default_max_idle_timeout")]
+    pub max_idle_timeout: u64,
+    /// Maximum concurrent streams per connection.
+    #[serde(default = "default_max_concurrent_streams")]
+    pub max_concurrent_streams: u32,
+    /// Initial maximum data (bytes) for the connection.
+    #[serde(default = "default_initial_max_data")]
+    pub initial_max_data: u32,
+    /// Initial maximum stream data (bytes).
+    #[serde(default = "default_initial_max_stream_data")]
+    pub initial_max_stream_data: u32,
+}
+
+fn default_http3_port() -> u16 {
+    8443
+}
+
+fn default_max_idle_timeout() -> u64 {
+    30
+}
+
+fn default_initial_max_data() -> u32 {
+    1048576 // 1MB
+}
+
+fn default_initial_max_stream_data() -> u32 {
+    262144 // 256KB
+}
+
+impl Default for Http3Config {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: default_http3_port(),
+            max_idle_timeout: default_max_idle_timeout(),
+            max_concurrent_streams: default_max_concurrent_streams(),
+            initial_max_data: default_initial_max_data(),
+            initial_max_stream_data: default_initial_max_stream_data(),
+        }
+    }
+}
+
 /// Server configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerConfig {
@@ -98,6 +150,9 @@ pub struct ServerConfig {
     /// HTTP/2 configuration.
     #[serde(default)]
     pub http2: Http2Config,
+    /// HTTP/3 (QUIC) configuration.
+    #[serde(default)]
+    pub http3: Http3Config,
 }
 
 fn default_host() -> String {
@@ -172,6 +227,7 @@ mod tests {
             workers: 8,
             tls: TlsConfig::default(),
             http2: Http2Config::default(),
+            http3: Http3Config::default(),
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let decoded: ServerConfig = serde_json::from_str(&json).unwrap();
@@ -350,4 +406,40 @@ fn tls_config_alpn_roundtrip() {
     let json = r#"{"enabled": true, "cert_file": "/cert.pem", "key_file": "/key.pem", "alpn_protocols": ["h2"]}"#;
     let cfg: TlsConfig = serde_json::from_str(json).unwrap();
     assert_eq!(cfg.alpn_protocols, vec!["h2"]);
+}
+
+#[test]
+fn http3_config_default() {
+    let cfg = Http3Config::default();
+    assert!(!cfg.enabled);
+    assert_eq!(cfg.port, 8443);
+    assert_eq!(cfg.max_idle_timeout, 30);
+    assert_eq!(cfg.max_concurrent_streams, 100);
+    assert_eq!(cfg.initial_max_data, 1048576);
+    assert_eq!(cfg.initial_max_stream_data, 262144);
+}
+
+#[test]
+fn http3_config_serde_roundtrip() {
+    let cfg = Http3Config {
+        enabled: true,
+        port: 9443,
+        max_idle_timeout: 60,
+        max_concurrent_streams: 200,
+        initial_max_data: 2097152,
+        initial_max_stream_data: 524288,
+    };
+    let json = serde_json::to_string(&cfg).unwrap();
+    let decoded: Http3Config = serde_json::from_str(&json).unwrap();
+    assert!(decoded.enabled);
+    assert_eq!(decoded.port, 9443);
+    assert_eq!(decoded.max_idle_timeout, 60);
+}
+
+#[test]
+fn http3_config_partial_json_uses_defaults() {
+    let json = r#"{"enabled": true}"#;
+    let cfg: Http3Config = serde_json::from_str(json).unwrap();
+    assert!(cfg.enabled);
+    assert_eq!(cfg.port, 8443); // default
 }

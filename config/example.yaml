@@ -37,6 +37,17 @@ server:
     # Initial window size for flow control in bytes (default: 1MB)
     # initial_window_size: 1048576
 
+  # HTTP/3 (QUIC) configuration (requires TLS, runs on separate UDP port)
+  http3:
+    # Enable HTTP/3 support (default: false)
+    enabled: false
+    # UDP port for QUIC connections (default: 8443)
+    # port: 8443
+    # Maximum idle timeout in seconds (default: 30)
+    # max_idle_timeout: 30
+    # Maximum concurrent streams per connection (default: 100)
+    # max_concurrent_streams: 100
+
 # Provider configurations
 # Each key is a provider name used for routing
 providers:

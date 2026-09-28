@@ -52,3 +52,6 @@ mime_guess = "2"
 utoipa = { version = "5", features = ["axum_extras", "chrono", "url"] }
 tempfile = "3"
 axum-server = { version = "0.7", features = ["tls-rustls"] }
+quinn = { version = "0.11", features = ["rustls-ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls-pki-types = "1"

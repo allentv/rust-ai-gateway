@@ -291,6 +291,7 @@ mod tls_tests {
                 workers: 1,
                 tls: TlsConfig::default(),
                 http2: Default::default(),
+                http3: Default::default(),
             },
             providers,
             routing: crate::schema::RoutingConfig {
