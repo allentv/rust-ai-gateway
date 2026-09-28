@@ -250,6 +250,8 @@ mod tests {
                 access_key: None,
                 secret_key: None,
                 region: None,
+                connection_pool: None,
+                tls: None,
             },
         );
         providers.insert(
@@ -266,6 +268,8 @@ mod tests {
                 access_key: None,
                 secret_key: None,
                 region: None,
+                connection_pool: None,
+                tls: None,
             },
         );
 
@@ -274,6 +278,10 @@ mod tests {
                 host: "0.0.0.0".to_string(),
                 port: 8080,
                 workers: 4,
+                tls: Default::default(),
+                http2: Default::default(),
+                http3: Default::default(),
+                limits: Default::default(),
             },
             providers,
             routing: RoutingConfig {

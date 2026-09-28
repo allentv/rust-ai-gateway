@@ -12,6 +12,51 @@ server:
   # Number of worker threads (default: number of CPUs or 4)
   workers: 4
 
+  # TLS/HTTPS configuration (optional)
+  tls:
+    # Enable TLS termination (default: false)
+    enabled: false
+    # Path to the certificate file (PEM format)
+    # cert_file: "/etc/gateway/tls/cert.pem"
+    # Path to the private key file (PEM format)
+    # key_file: "/etc/gateway/tls/key.pem"
+    # ALPN protocols to advertise (default: ["h2", "http/1.1"])
+    # alpn_protocols: ["h2", "http/1.1"]
+    # Additional certificates for SNI (Server Name Indication)
+    # certificates:
+    #   - domains: ["api.example.com", "api-internal.example.com"]
+    #     cert_file: "/etc/gateway/tls/api.pem"
+    #     key_file: "/etc/gateway/tls/api-key.pem"
+
+    # ACME (Let's Encrypt) automatic certificate provisioning
+    acme:
+      enabled: false
+      # email: "admin@example.com"
+      # domains:
+      #   - "api.example.com"
+      # storage: "/etc/gateway/acme"
+      # challenge: "http-01"  # http-01 | tls-alpn-01
+
+  # HTTP/2 configuration (requires TLS)
+  http2:
+    # Enable HTTP/2 support (default: true when TLS enabled)
+    enabled: true
+    # Maximum concurrent streams per connection (default: 100)
+    # max_concurrent_streams: 100
+    # Initial window size for flow control in bytes (default: 1MB)
+    # initial_window_size: 1048576
+
+  # HTTP/3 (QUIC) configuration (requires TLS, runs on separate UDP port)
+  http3:
+    # Enable HTTP/3 support (default: false)
+    enabled: false
+    # UDP port for QUIC connections (default: 8443)
+    # port: 8443
+    # Maximum idle timeout in seconds (default: 30)
+    # max_idle_timeout: 30
+    # Maximum concurrent streams per connection (default: 100)
+    # max_concurrent_streams: 100
+
 # Provider configurations
 # Each key is a provider name used for routing
 providers:
@@ -27,6 +72,19 @@ providers:
       - gpt-4-turbo
       - gpt-4
       - gpt-3.5-turbo
+    # Optional connection pool settings
+    # connection_pool:
+    #   max_idle_per_host: 10
+    #   max_idle_duration: 90
+    #   max_connections: 100
+
+    # Optional mTLS (mutual TLS) for provider authentication
+    # tls:
+    #   client_cert: "/etc/gateway/tls/client.pem"
+    #   client_key: "/etc/gateway/tls/client-key.pem"
+    #   ca_cert: "/etc/gateway/tls/ca.pem"
+    #   verify: true
+
     # Optional per-provider rate limiting
     rate_limit:
       requests_per_minute: 60

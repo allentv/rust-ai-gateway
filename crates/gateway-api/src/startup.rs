@@ -298,3 +298,58 @@ pub async fn shutdown_signal() {
 
     tracing::info!("Shutdown signal received, starting graceful shutdown");
 }
+
+/// Start the server with plain HTTP (no TLS).
+pub async fn start_plain(addr: std::net::SocketAddr, app: axum::Router) -> anyhow::Result<()> {
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!("Server listening on {}", addr);
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    tracing::info!("Server shut down gracefully");
+    Ok(())
+}
+
+/// Start the server with HTTPS (TLS termination via rustls).
+pub async fn start_tls(
+    addr: std::net::SocketAddr,
+    app: axum::Router,
+    tls_config: &gateway_config::schema::TlsConfig,
+) -> anyhow::Result<()> {
+    use axum_server::tls_rustls::RustlsConfig;
+
+    let cert_file = tls_config
+        .cert_file
+        .as_deref()
+        .ok_or_else(|| anyhow::anyhow!("TLS enabled but cert_file not set"))?;
+    let key_file = tls_config
+        .key_file
+        .as_deref()
+        .ok_or_else(|| anyhow::anyhow!("TLS enabled but key_file not set"))?;
+
+    let rustls_config = RustlsConfig::from_pem_file(cert_file, key_file)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to load TLS certificate from {cert_file} and {key_file}: {e}"))?;
+
+    tracing::info!("TLS enabled, server listening on {}", addr);
+
+    let handle = axum_server::Handle::new();
+    let shutdown_handle = handle.clone();
+
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        tracing::info!("Initiating graceful TLS server shutdown...");
+        shutdown_handle.graceful_shutdown(Some(std::time::Duration::from_secs(30)));
+    });
+
+    axum_server::bind_rustls(addr, rustls_config)
+        .handle(handle)
+        .serve(app.into_make_service())
+        .await
+        .map_err(|e| anyhow::anyhow!("TLS server error: {e}"))?;
+
+    tracing::info!("TLS server shut down gracefully");
+    Ok(())
+}

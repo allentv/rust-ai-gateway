@@ -1,14 +1,14 @@
 // This file is intentionally minimal (~60 lines target).
 // State init → src/startup.rs, middleware → src/middleware.rs, router → src/router.rs.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 use std::net::SocketAddr;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use gateway_api::{
     router::build_router,
-    startup::{init_state, shutdown_signal, start_config_watcher},
+    startup::{init_state, start_config_watcher, start_plain, start_tls},
 };
 
 #[derive(Parser)]
@@ -32,7 +32,8 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     tracing::info!("Loading configuration from: {}", cli.config);
 
-    let config = gateway_config::validation::load_config_with_env(&cli.config).expect("Failed to load configuration");
+    let config =
+        gateway_config::validation::load_config_with_env(&cli.config).context("Failed to load configuration")?;
     tracing::info!(
         "Starting gateway on {}:{}",
         config.server.host,
@@ -56,13 +57,11 @@ async fn main() -> Result<()> {
         .parse()
         .expect("Invalid address");
 
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!("Server listening on {}", addr);
+    if config.server.tls.enabled {
+        start_tls(addr, app, &config.server.tls).await?;
+    } else {
+        start_plain(addr, app).await?;
+    }
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
-
-    tracing::info!("Server shut down gracefully");
     Ok(())
 }

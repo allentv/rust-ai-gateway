@@ -47,6 +47,8 @@ pub(crate) mod tests {
                 access_key: None,
                 secret_key: None,
                 region: None,
+                connection_pool: None,
+                tls: None,
             },
         );
         GatewayConfig {
@@ -54,6 +56,10 @@ pub(crate) mod tests {
                 host: "127.0.0.1".to_string(),
                 port: 0,
                 workers: 1,
+                tls: Default::default(),
+                http2: Default::default(),
+                http3: Default::default(),
+                limits: Default::default(),
             },
             providers,
             routing: RoutingConfig {

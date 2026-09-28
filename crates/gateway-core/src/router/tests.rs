@@ -17,6 +17,8 @@ fn test_config() -> GatewayConfig {
                 access_key: None,
                 secret_key: None,
                 region: None,
+                connection_pool: None,
+                tls: None,
         },
     );
     providers.insert(
@@ -33,6 +35,8 @@ fn test_config() -> GatewayConfig {
                 access_key: None,
                 secret_key: None,
                 region: None,
+                connection_pool: None,
+                tls: None,
         },
     );
 
@@ -41,6 +45,10 @@ fn test_config() -> GatewayConfig {
             host: "0.0.0.0".to_string(),
             port: 8080,
             workers: 4,
+                tls: Default::default(),
+                http2: Default::default(),
+                http3: Default::default(),
+                limits: Default::default(),
         },
         providers,
         routing: RoutingConfig {
