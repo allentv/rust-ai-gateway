@@ -28,6 +28,42 @@ pub struct TlsConfig {
     pub certificates: Vec<TlsCertificateConfig>,
 }
 
+/// HTTP/2 configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Http2Config {
+    /// Enable HTTP/2 support.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Maximum concurrent streams per connection.
+    #[serde(default = "default_max_concurrent_streams")]
+    pub max_concurrent_streams: u32,
+    /// Initial window size for flow control (bytes).
+    #[serde(default = "default_initial_window_size")]
+    pub initial_window_size: u32,
+}
+
+impl Default for Http2Config {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            max_concurrent_streams: default_max_concurrent_streams(),
+            initial_window_size: default_initial_window_size(),
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_max_concurrent_streams() -> u32 {
+    100
+}
+
+fn default_initial_window_size() -> u32 {
+    1048576 // 1MB
+}
+
 /// Server configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerConfig {
@@ -40,6 +76,9 @@ pub struct ServerConfig {
     /// TLS configuration for HTTPS support.
     #[serde(default)]
     pub tls: TlsConfig,
+    /// HTTP/2 configuration.
+    #[serde(default)]
+    pub http2: Http2Config,
 }
 
 fn default_host() -> String {
@@ -113,6 +152,7 @@ mod tests {
             port: 3000,
             workers: 8,
             tls: TlsConfig::default(),
+            http2: Http2Config::default(),
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let decoded: ServerConfig = serde_json::from_str(&json).unwrap();
@@ -244,4 +284,37 @@ mod tests {
         let decoded: RoutingConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded.fallback_providers.len(), 2);
     }
+}
+
+// ── Http2Config ────────────────────────────────────────────────
+
+#[test]
+fn http2_config_default() {
+    let cfg = Http2Config::default();
+    assert!(cfg.enabled);
+    assert_eq!(cfg.max_concurrent_streams, 100);
+    assert_eq!(cfg.initial_window_size, 1048576);
+}
+
+#[test]
+fn http2_config_serde_roundtrip() {
+    let cfg = Http2Config {
+        enabled: false,
+        max_concurrent_streams: 50,
+        initial_window_size: 524288,
+    };
+    let json = serde_json::to_string(&cfg).unwrap();
+    let decoded: Http2Config = serde_json::from_str(&json).unwrap();
+    assert!(!decoded.enabled);
+    assert_eq!(decoded.max_concurrent_streams, 50);
+    assert_eq!(decoded.initial_window_size, 524288);
+}
+
+#[test]
+fn http2_config_partial_json_uses_defaults() {
+    let json = r#"{"enabled": false}"#;
+    let cfg: Http2Config = serde_json::from_str(json).unwrap();
+    assert!(!cfg.enabled);
+    assert_eq!(cfg.max_concurrent_streams, 100); // default
+    assert_eq!(cfg.initial_window_size, 1048576); // default
 }

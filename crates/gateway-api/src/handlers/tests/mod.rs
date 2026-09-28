@@ -37,6 +37,7 @@ pub(crate) fn test_config() -> GatewayConfig {
             port: 0,
             workers: 1,
                 tls: Default::default(),
+                http2: Default::default(),
         },
         providers,
         routing: RoutingConfig {

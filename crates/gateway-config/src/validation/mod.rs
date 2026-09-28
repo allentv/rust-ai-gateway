@@ -290,6 +290,7 @@ mod tls_tests {
                 port: 8080,
                 workers: 1,
                 tls: TlsConfig::default(),
+                http2: Default::default(),
             },
             providers,
             routing: crate::schema::RoutingConfig {

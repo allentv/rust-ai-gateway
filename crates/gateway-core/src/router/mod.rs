@@ -275,6 +275,7 @@ mod tests {
                 port: 8080,
                 workers: 4,
                 tls: Default::default(),
+                http2: Default::default(),
             },
             providers,
             routing: RoutingConfig {
