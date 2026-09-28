@@ -12,6 +12,20 @@ server:
   # Number of worker threads (default: number of CPUs or 4)
   workers: 4
 
+  # TLS/HTTPS configuration (optional)
+  tls:
+    # Enable TLS termination (default: false)
+    enabled: false
+    # Path to the certificate file (PEM format)
+    # cert_file: "/etc/gateway/tls/cert.pem"
+    # Path to the private key file (PEM format)
+    # key_file: "/etc/gateway/tls/key.pem"
+    # Additional certificates for SNI (Server Name Indication)
+    # certificates:
+    #   - domains: ["api.example.com", "api-internal.example.com"]
+    #     cert_file: "/etc/gateway/tls/api.pem"
+    #     key_file: "/etc/gateway/tls/api-key.pem"
+
 # Provider configurations
 # Each key is a provider name used for routing
 providers:

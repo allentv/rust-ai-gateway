@@ -1,5 +1,33 @@
 use serde::{Deserialize, Serialize};
 
+/// TLS certificate configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TlsCertificateConfig {
+    /// Domains this certificate serves (for SNI matching).
+    pub domains: Vec<String>,
+    /// Path to the certificate file (PEM format).
+    pub cert_file: String,
+    /// Path to the private key file (PEM format).
+    pub key_file: String,
+}
+
+/// TLS configuration for the server
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TlsConfig {
+    /// Enable TLS termination.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Path to the certificate file (PEM format).
+    #[serde(default)]
+    pub cert_file: Option<String>,
+    /// Path to the private key file (PEM format).
+    #[serde(default)]
+    pub key_file: Option<String>,
+    /// Additional certificates for SNI (Server Name Indication).
+    #[serde(default)]
+    pub certificates: Vec<TlsCertificateConfig>,
+}
+
 /// Server configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerConfig {
@@ -9,6 +37,9 @@ pub struct ServerConfig {
     pub port: u16,
     #[serde(default = "default_workers")]
     pub workers: usize,
+    /// TLS configuration for HTTPS support.
+    #[serde(default)]
+    pub tls: TlsConfig,
 }
 
 fn default_host() -> String {
@@ -81,12 +112,14 @@ mod tests {
             host: "127.0.0.1".into(),
             port: 3000,
             workers: 8,
+            tls: TlsConfig::default(),
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let decoded: ServerConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded.host, "127.0.0.1");
         assert_eq!(decoded.port, 3000);
         assert_eq!(decoded.workers, 8);
+        assert!(!decoded.tls.enabled);
     }
 
     #[test]
@@ -96,6 +129,64 @@ mod tests {
         assert_eq!(cfg.host, "localhost");
         assert_eq!(cfg.port, 8080); // default
         assert!(cfg.workers >= 1); // default from available_parallelism or 4
+        assert!(!cfg.tls.enabled); // default
+    }
+
+    // ── TlsConfig ─────────────────────────────────────────────────
+
+    #[test]
+    fn tls_config_default_is_disabled() {
+        let cfg = TlsConfig::default();
+        assert!(!cfg.enabled);
+        assert!(cfg.cert_file.is_none());
+        assert!(cfg.key_file.is_none());
+        assert!(cfg.certificates.is_empty());
+    }
+
+    #[test]
+    fn tls_config_serde_roundtrip() {
+        let cfg = TlsConfig {
+            enabled: true,
+            cert_file: Some("/etc/tls/cert.pem".into()),
+            key_file: Some("/etc/tls/key.pem".into()),
+            certificates: vec![TlsCertificateConfig {
+                domains: vec!["api.example.com".into()],
+                cert_file: "/etc/tls/api.pem".into(),
+                key_file: "/etc/tls/api-key.pem".into(),
+            }],
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: TlsConfig = serde_json::from_str(&json).unwrap();
+        assert!(decoded.enabled);
+        assert_eq!(decoded.cert_file.as_deref(), Some("/etc/tls/cert.pem"));
+        assert_eq!(decoded.key_file.as_deref(), Some("/etc/tls/key.pem"));
+        assert_eq!(decoded.certificates.len(), 1);
+        assert_eq!(decoded.certificates[0].domains, vec!["api.example.com"]);
+    }
+
+    #[test]
+    fn tls_config_partial_json_uses_defaults() {
+        let json = r#"{"enabled": true, "cert_file": "/cert.pem", "key_file": "/key.pem"}"#;
+        let cfg: TlsConfig = serde_json::from_str(json).unwrap();
+        assert!(cfg.enabled);
+        assert!(cfg.certificates.is_empty()); // default
+    }
+
+    #[test]
+    fn server_config_with_tls_serde_roundtrip() {
+        let json = r#"{
+            "host": "0.0.0.0",
+            "port": 8443,
+            "workers": 4,
+            "tls": {
+                "enabled": true,
+                "cert_file": "/etc/tls/cert.pem",
+                "key_file": "/etc/tls/key.pem"
+            }
+        }"#;
+        let cfg: ServerConfig = serde_json::from_str(json).unwrap();
+        assert!(cfg.tls.enabled);
+        assert_eq!(cfg.port, 8443);
     }
 
     // ── ProviderConfig ─────────────────────────────────────────────

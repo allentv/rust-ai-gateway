@@ -145,6 +145,7 @@ mod tests {
                 host: "0.0.0.0".to_string(),
                 port: 8080,
                 workers: 4,
+                tls: Default::default(),
             },
             providers,
             routing: RoutingConfig {

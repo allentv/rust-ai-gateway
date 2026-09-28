@@ -67,6 +67,21 @@ pub fn validate(config: &GatewayConfig) -> Result<(), ConfigError> {
         ));
     }
 
+    // Validate TLS config
+    let tls = &config.server.tls;
+    if tls.enabled {
+        if tls.cert_file.is_none() {
+            return Err(ConfigError::Validation(
+                "TLS enabled but cert_file not set".to_string(),
+            ));
+        }
+        if tls.key_file.is_none() {
+            return Err(ConfigError::Validation(
+                "TLS enabled but key_file not set".to_string(),
+            ));
+        }
+    }
+
     // Validate providers
     if config.providers.is_empty() {
         return Err(ConfigError::Validation(
@@ -245,3 +260,96 @@ pub fn load_config_with_env(path: impl AsRef<Path>) -> Result<GatewayConfig, Con
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod tls_tests {
+    use super::*;
+    use crate::schema::{GatewayConfig, ServerConfig, TlsConfig};
+
+    fn base_config() -> GatewayConfig {
+        let mut providers = std::collections::HashMap::new();
+        providers.insert(
+            "openai".to_string(),
+            crate::schema::ProviderConfig {
+                api_key: "test-key".to_string(),
+                base_url: "https://api.openai.com/v1".to_string(),
+                models: vec!["gpt-4".to_string()],
+                rate_limit: None,
+                deployment: None,
+                api_version: None,
+                project: None,
+                location: None,
+                access_key: None,
+                secret_key: None,
+                region: None,
+            },
+        );
+        GatewayConfig {
+            server: ServerConfig {
+                host: "127.0.0.1".to_string(),
+                port: 8080,
+                workers: 1,
+                tls: TlsConfig::default(),
+            },
+            providers,
+            routing: crate::schema::RoutingConfig {
+                default_provider: "openai".to_string(),
+                fallback_providers: vec![],
+            },
+            cache: crate::schema::CacheConfig::default(),
+            telemetry: Default::default(),
+            metering: Default::default(),
+            auth: Default::default(),
+            storage: Default::default(),
+            usage_telemetry: Default::default(),
+            events: Default::default(),
+            mcp: Default::default(),
+            governance: None,
+        }
+    }
+
+    #[test]
+    fn test_tls_disabled_passes_validation() {
+        let mut config = base_config();
+        config.server.tls.enabled = false;
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_tls_enabled_with_certs_passes_validation() {
+        let mut config = base_config();
+        config.server.tls = TlsConfig {
+            enabled: true,
+            cert_file: Some("/etc/tls/cert.pem".to_string()),
+            key_file: Some("/etc/tls/key.pem".to_string()),
+            certificates: vec![],
+        };
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_tls_enabled_without_cert_file_fails() {
+        let mut config = base_config();
+        config.server.tls = TlsConfig {
+            enabled: true,
+            cert_file: None,
+            key_file: Some("/etc/tls/key.pem".to_string()),
+            certificates: vec![],
+        };
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("cert_file"));
+    }
+
+    #[test]
+    fn test_tls_enabled_without_key_file_fails() {
+        let mut config = base_config();
+        config.server.tls = TlsConfig {
+            enabled: true,
+            cert_file: Some("/etc/tls/cert.pem".to_string()),
+            key_file: None,
+            certificates: vec![],
+        };
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("key_file"));
+    }
+}

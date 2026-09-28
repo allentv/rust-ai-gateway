@@ -35,6 +35,9 @@ sqlx.workspace = true
 gateway-core = { path = "../gateway-core" }
 gateway-config = { path = "../gateway-config" }
 gateway-events = { path = "../gateway-events" }
+axum-server.workspace = true
+tokio-rustls = "0.26"
+rustls-pemfile = "2"
 utoipa = { workspace = true, optional = true }
 
 [features]

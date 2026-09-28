@@ -51,3 +51,4 @@ rust-embed = { version = "8", features = ["mime-guess"] }
 mime_guess = "2"
 utoipa = { version = "5", features = ["axum_extras", "chrono", "url"] }
 tempfile = "3"
+axum-server = { version = "0.7", features = ["tls-rustls"] }

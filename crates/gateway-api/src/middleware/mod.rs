@@ -81,6 +81,7 @@ mod tests {
                 host: "127.0.0.1".to_string(),
                 port: 0,
                 workers: 1,
+                tls: Default::default(),
             },
             providers,
             routing: gateway_config::schema::RoutingConfig {
