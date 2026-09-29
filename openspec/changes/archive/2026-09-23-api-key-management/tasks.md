@@ -28,22 +28,22 @@
 - [x] 3.1 Change `ValidatedApiKey` to carry `key_id: String` and `label: String` instead of the raw secret; update all references in `middleware/mod.rs`, `auth_layer.rs`, and `main.rs`; verify `cargo check --workspace` succeeds
 - [x] 3.2 Update the `auth` middleware function in `main.rs` to call `state.key_store.validate_key(key)` instead of `state.auth.validate_api_key(key)`, inserting `ValidatedApiKey { key_id, label }` on success; verify the middleware compiles
 - [x] 3.3 Update the Tower `AuthMiddleware` service in `auth_layer.rs` to accept a `KeyStore` reference and perform hash-and-lookup; verify compilation
-- [ ] 3.4 Add test: valid key in database is accepted and `ValidatedApiKey` contains the key ID; verify test passes
-- [ ] 3.5 Add test: revoked key is rejected with 401; verify test passes
-- [ ] 3.6 Add test: invalid key (not in database) is rejected with 401; verify test passes
-- [ ] 3.7 Add test: open mode (empty database, no config keys) accepts any key; verify test passes
+- [x] 3.4 Add test: valid key in database is accepted and `ValidatedApiKey` contains the key ID; verify test passes
+- [x] 3.5 Add test: revoked key is rejected with 401; verify test passes
+- [x] 3.6 Add test: invalid key (not in database) is rejected with 401; verify test passes
+- [x] 3.7 Add test: open mode (empty database, no config keys) accepts any key; verify test passes
 
 ## 4. Rate-Limit Keying Update
 
 - [x] 4.1 Update `check_key_rate_limit` in `main.rs` to read `key_id` from `ValidatedApiKey` instead of the raw secret; verify the middleware compiles
 - [x] 4.2 Update `KeyRateLimiter::check_rate_limit` signature to accept `key_id: &str` (no change in behavior, just naming clarity); verify `cargo check --workspace` succeeds
-- [ ] 4.3 Add test: rate limit is applied per key ID, two different keys with different IDs get independent buckets; verify test passes
+- [x] 4.3 Add test: rate limit is applied per key ID, two different keys with different IDs get independent buckets; verify test passes
 
 ## 5. Config Migration
 
 - [x] 5.1 Implement `KeyStore::import_config_keys(&self, config_keys: &[String]) -> Result<usize>` that hashes each key, stores it with a `migrated-<prefix>` label, and returns the count imported; verify with a test
 - [x] 5.2 In `main.rs` startup, after `KeyStore::new()`, check if the database is empty and `config.auth.api_keys` is non-empty, then call `import_config_keys` and log the count; verify with a test
-- [ ] 5.3 Add test: subsequent startup with existing database keys does not re-import config keys; verify test passes
+- [x] 5.3 Add test: subsequent startup with existing database keys does not re-import config keys; verify test passes
 
 ## 6. Verification
 

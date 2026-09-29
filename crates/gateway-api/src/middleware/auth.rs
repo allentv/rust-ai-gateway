@@ -54,12 +54,17 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, mut request
     let api_key_ok = if let Some(ks) = &state.key_store {
         if let Some(header) = &auth_header {
             match ks.validate_key(header).await {
-                Ok(validated) => {
-                    request.extensions_mut().insert(validated);
+                Ok(Some((id, label))) => {
+                    request
+                        .extensions_mut()
+                        .insert(gateway_core::middleware::ValidatedApiKey { key_id: id, label });
                     true
                 }
-                Err(_) => false,
+                _ => false,
             }
+        } else if !state.config.auth.required {
+            // No key provided but auth not required — pass through.
+            true
         } else {
             false
         }
