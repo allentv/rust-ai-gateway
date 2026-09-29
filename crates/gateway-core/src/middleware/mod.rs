@@ -196,7 +196,7 @@ impl ProviderRateLimiter {
 /// Per-key rate limiter using the governor crate.  A single quota is shared
 /// across all API keys — identical semantics to the per-provider limiter.
 pub struct KeyRateLimiter {
-    limiter: Option<governor::DefaultDirectRateLimiter>,
+    limiter: Option<governor::DefaultKeyedRateLimiter<String>>,
 }
 
 impl KeyRateLimiter {
@@ -207,7 +207,9 @@ impl KeyRateLimiter {
             rl.requests_per_minute.and_then(|rpm| {
                 NonZeroU32::new(rpm).map(|nz| {
                     let quota = Quota::per_minute(nz);
-                    let limiter = RateLimiter::direct(quota);
+                    let state = governor::state::keyed::DefaultKeyedStateStore::<String>::default();
+                    let clock = governor::clock::DefaultClock::default();
+                    let limiter = governor::RateLimiter::new(quota, state, &clock);
                     info!("Per-key rate limiter initialized: {} req/min", rpm);
                     limiter
                 })
@@ -219,7 +221,7 @@ impl KeyRateLimiter {
     /// Check whether the given API key ID is within its rate limit.
     pub async fn check_rate_limit(&self, key_id: &str) -> Result<(), GatewayError> {
         if let Some(limiter) = &self.limiter {
-            match limiter.check() {
+            match limiter.check_key(&key_id.to_string()) {
                 Ok(()) => {
                     debug!("Per-key rate limit check passed for key_id '{}'", key_id);
                     Ok(())
@@ -1909,16 +1911,21 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn test_key_rate_limiter_shared_quota_across_keys() {
+        /// 4.3: Rate limit is applied per key ID — two different keys get independent buckets.
+        async fn test_key_rate_limiter_independent_buckets_per_key() {
             let config = Some(RateLimitConfig {
                 requests_per_minute: Some(1),
                 tokens_per_minute: None,
             });
             let limiter = KeyRateLimiter::from_config(config.as_ref());
 
+            // First request for key-a succeeds.
             assert!(limiter.check_rate_limit("key-a").await.is_ok());
+            // key-a's bucket is exhausted — second request fails.
+            assert!(limiter.check_rate_limit("key-a").await.is_err());
 
-            assert!(limiter.check_rate_limit("key-b").await.is_err());
+            // key-b has its own independent bucket — first request still succeeds.
+            assert!(limiter.check_rate_limit("key-b").await.is_ok());
         }
     }
 

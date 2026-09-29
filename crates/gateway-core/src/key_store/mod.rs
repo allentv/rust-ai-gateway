@@ -541,4 +541,54 @@ mod tests {
         store.create_key("key", None).await.unwrap();
         assert!(!store.is_empty().await.unwrap());
     }
+
+    /// 5.3: Subsequent startup with existing database keys does not re-import config keys.
+    #[tokio::test]
+    async fn test_import_config_keys_idempotent_across_restarts() {
+        let pool = test_pool().await;
+
+        // First startup: import config keys.
+        {
+            let store = KeyStore::new(pool.clone()).await.unwrap();
+            let config_keys = vec![
+                "startup-key-aaaa".to_string(),
+                "startup-key-bbbb".to_string(),
+            ];
+            let count = store.import_config_keys(&config_keys).await.unwrap();
+            assert_eq!(count, 2);
+        }
+
+        // Simulate restart: new KeyStore instance, same pool (same database).
+        {
+            let store = KeyStore::new(pool.clone()).await.unwrap();
+            let config_keys = vec![
+                "startup-key-aaaa".to_string(),
+                "startup-key-bbbb".to_string(),
+            ];
+            let count = store.import_config_keys(&config_keys).await.unwrap();
+            assert_eq!(
+                count, 0,
+                "re-import should be skipped on subsequent startup"
+            );
+        }
+
+        // Verify the keys are still valid.
+        {
+            let store = KeyStore::new(pool).await.unwrap();
+            assert!(
+                store
+                    .validate_key("startup-key-aaaa")
+                    .await
+                    .unwrap()
+                    .is_some()
+            );
+            assert!(
+                store
+                    .validate_key("startup-key-bbbb")
+                    .await
+                    .unwrap()
+                    .is_some()
+            );
+        }
+    }
 }
