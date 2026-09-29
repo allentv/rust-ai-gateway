@@ -31,7 +31,6 @@ mod tests {
     use axum::Router;
     use axum::body::Body;
     use axum::http::Request;
-    use std::sync::Arc;
     use tower::ServiceExt;
 
     use crate::handlers::tests::{body_json, empty_router_state};

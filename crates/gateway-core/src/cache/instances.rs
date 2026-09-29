@@ -144,7 +144,6 @@ mod tests {
     use gateway_config::schema::CacheConfig;
 
     use super::*;
-    use crate::cache::CacheBackend;
 
     fn instance(backend: &str, enabled: bool) -> gateway_config::schema::CacheInstanceConfig {
         gateway_config::schema::CacheInstanceConfig {

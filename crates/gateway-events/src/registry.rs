@@ -124,7 +124,7 @@ mod tests {
     struct TestPlugin {
         name: String,
         events: Vec<EventType>,
-        priority: u32,
+        _priority: u32,
         call_count: Arc<AtomicUsize>,
     }
 
@@ -133,7 +133,7 @@ mod tests {
             Self {
                 name: name.to_string(),
                 events,
-                priority,
+                _priority: priority,
                 call_count: Arc::new(AtomicUsize::new(0)),
             }
         }

@@ -201,7 +201,7 @@ mod tests {
 
         let service = tower::ServiceBuilder::new()
             .layer(layer)
-            .service_fn(|req: Request<Body>| async move {
+            .service_fn(|_req: Request<Body>| async move {
                 Ok::<_, std::convert::Infallible>(Response::builder().body(Body::from("ok")).unwrap())
             });
 

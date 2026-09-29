@@ -1,7 +1,5 @@
-use std::sync::Arc;
-
 use crate::governance::opa::OpaEngine;
-use crate::governance::{PolicyDecision, PolicyEngine, PolicyInput};
+use crate::governance::{PolicyEngine, PolicyInput};
 use gateway_config::schema::FallbackStrategy;
 
 fn make_input() -> PolicyInput {

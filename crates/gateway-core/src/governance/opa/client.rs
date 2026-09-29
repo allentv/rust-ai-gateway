@@ -193,25 +193,6 @@ fn parse_opa_result(json: &serde_json::Value) -> Result<PolicyDecision, PolicyEr
 mod tests {
     use super::*;
 
-    fn make_input() -> PolicyInput {
-        PolicyInput {
-            method: "POST".to_string(),
-            path: "/v1/chat/completions".to_string(),
-            model: Some("gpt-4".to_string()),
-            provider: Some("openai".to_string()),
-            messages: None,
-            headers: std::collections::HashMap::new(),
-            user_id: Some("user-1".to_string()),
-            team: Some("engineering".to_string()),
-            virtual_key: Some("key-123".to_string()),
-            metadata: None,
-            estimated_cost: Some(0.05),
-            token_count: Some(150),
-            region: Some("us-east-1".to_string()),
-            timestamp: "2026-09-27T10:00:00Z".to_string(),
-        }
-    }
-
     #[test]
     fn parse_bool_true() {
         let json = serde_json::json!({"result": true});

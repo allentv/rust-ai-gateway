@@ -277,7 +277,7 @@ storage:
     async fn test_config_watcher_reload_signal() {
         let file = create_temp_config(VALID_CONFIG);
         let watcher = ConfigWatcher::new(file.path()).await.unwrap();
-        let mut rx = watcher.reload_signal();
+        let rx = watcher.reload_signal();
 
         // Initial value should be available via borrow
         let initial = rx.borrow().clone();

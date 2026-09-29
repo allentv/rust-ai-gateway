@@ -219,9 +219,8 @@ pub async fn remove_server(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use gateway_core::mcp::McpRegistry;
-    use gateway_core::mcp::types::{McpTool, ToolRule};
+    use gateway_core::mcp::types::ToolRule;
     use serde_json::json;
 
     #[tokio::test]
