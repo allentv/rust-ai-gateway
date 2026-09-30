@@ -2,39 +2,47 @@
 
 ## Prerequisites
 
-- [ ] `user-management` change should be implemented first (provides user store, SSO login, RBAC roles — enterprise-gateway extends with virtual keys, audit logging, provider management, web UI, MCP, A2A, kagent)
-- [ ] `api-key-management` change should be implemented first (provides `KeyStore` — enterprise-gateway adds virtual key layer on top)
+- [x] `user-management` change — DONE, archived as `2026-09-23-user-management` (user store, password auth, invitations, roles `admin`/`team-lead`/`member`/`viewer`, SSO merge hooks)
+- [x] `api-key-management` change — DONE, archived as `2026-09-23-api-key-management` (`KeyStore` with hashed keys, `/v1/keys` CRUD, rate limits keyed by key ID)
 
 ## Phase 1: Enterprise Features
 
 ### SSO/OIDC/SAML Integration
-- [ ] Add OIDC configuration to gateway-config schema
-- [ ] Implement OIDC token validation in gateway-core
+- [ ] Extend `SsoConfig` in gateway-config (`auth.rs` — exists with `enabled`/`issuer_url`/`client_id`) with scopes, client secret, IdP endpoints, and SAML metadata
+- [ ] Implement OIDC token validation in gateway-core (no validation code exists today; no `openidconnect` dependency yet)
 - [ ] Add SAML assertion validation in gateway-core
-- [ ] Add SSO middleware to gateway-api
+- [ ] Add SSO middleware to gateway-api (login callback + bearer validation; `password_auth_disabled` flag already wired in `startup.rs`)
+- [ ] Add SSO group mapping: OIDC `groups` claim / SAML groups → teams + role, with default role, per enterprise-features spec
+- [ ] Add SSO attribute extraction and custom claim mapping (sub, email, name, groups, department, job_title) per spec
+- [ ] Add group-based access control (GBAC): group → provider/model permissions per spec
 - [ ] Test OIDC integration with Keycloak
 - [ ] Test SAML integration with Azure AD
+- [ ] Test group mapping, attribute extraction, and GBAC scenarios from the enterprise-features spec
 
 ### Virtual Keys with Per-Team Budgets
-- [ ] Add virtual key configuration to gateway-config schema
-- [ ] Implement virtual key management in gateway-core
-- [ ] Add virtual key API endpoints to gateway-api
-- [ ] Implement budget enforcement in gateway-core
-- [ ] Implement rate limiting per virtual key
+- [ ] Add virtual key configuration to gateway-config schema (budgets, limits, team assignment)
+- [ ] Extend `KeyStore` (`gateway-core/src/key_store/`) with team, budget (cost/token/request), and expiration metadata
+- [ ] Add virtual key API endpoints to gateway-api (build on the existing `/v1/keys` handlers)
+- [ ] Implement budget enforcement in the cost meter layer (exceed → 429)
+- [ ] Add token-per-minute limits per virtual key (request-per-minute per key already ships — `AuthConfig.rate_limit`, archived `2026-09-20-rate-limit-per-key`)
 - [ ] Test virtual key budget enforcement
 
 ### RBAC with Roles
-- [ ] Add RBAC configuration to gateway-config schema
-- [ ] Implement RBAC middleware in gateway-core
-- [ ] Add RBAC API endpoints to gateway-api
-- [ ] Test RBAC with admin, team-lead, member, viewer roles
+- [ ] Define a route → role permission map (admin, team-lead, member, viewer) covering all management endpoints
+- [ ] Implement role enforcement middleware in gateway-api extending the existing `require_admin` pattern (`handlers/users.rs`) to cover `team-lead`/`member`/`viewer`
+- [ ] Add role assignment API endpoints to gateway-api (roles on users/teams)
+- [ ] Test RBAC with admin, team-lead, member, viewer roles (positive paths + 403s)
 
 ### Audit Logging
-- [ ] Add audit log configuration to gateway-config schema
-- [ ] Implement audit logging in gateway-core
-- [ ] Add audit log API endpoints to gateway-api
-- [ ] Add audit log storage (PostgreSQL or ClickHouse)
-- [ ] Test audit logging with request/response metadata
+- [ ] Add audit log configuration to gateway-config schema (retention, sink)
+- [ ] Extend `AuditLoggerPlugin` (`gateway-events` — currently tracing-only) to emit structured audit records
+- [ ] Persist audit records to the storage backend (SQLite/PostgreSQL via persistence-layer; ClickHouse remains a spec-listed option)
+- [ ] Add audit log API endpoints to gateway-api (query, filter, JSON/CSV export per spec)
+- [ ] Test audit logging with request/response metadata (request ID, user, key, provider, model, tokens, cost, latency, status)
+
+### Monitoring and Alerting
+- [ ] Add anomaly alerting (cost spikes, high error rates) via a configured channel per the enterprise-features spec (Prometheus metrics already ship)
+- [ ] Test alerting on configured anomaly thresholds
 
 ### Provider Management API
 - [ ] Add provider management API endpoints to gateway-api
@@ -43,86 +51,75 @@
 
 ## Phase 2: Web UI
 
-### SSO-Protected Web UI
-- [ ] Create React/Next.js web UI project
-- [ ] Add SSO/OIDC authentication to web UI
-- [ ] Add session management to web UI
-- [ ] Test SSO integration with web UI
+> Generic UI work — dashboards, provider management screens, dark mode, API explorer, and UI tests —
+> is tracked in the `playground-ui-enhancements` change. This phase covers only UI that depends on
+> Phase 1 enterprise backends (SSO, virtual keys, teams, audit logs).
 
-### Real-Time Usage Dashboards
-- [ ] Create dashboard component with real-time data
-- [ ] Add request count, token usage, cost, latency, error rate metrics
-- [ ] Add auto-refresh to dashboard
-- [ ] Test dashboard with real-time data
-
-### Provider Management UI
-- [ ] Create provider management UI component
-- [ ] Add provider CRUD operations to UI
-- [ ] Test provider management UI
+### SSO-Protected Web UI (extend embedded Preact+Vite app)
+- [ ] Wire web UI login to SSO/OIDC once Phase 1 SSO middleware ships (current login is password-only: `ui/src/auth.ts` + `POST /v1/auth/login`)
+- [ ] Harden session handling in web UI (localStorage token today; revisit per security review)
+- [ ] Test SSO login flow in web UI
 
 ### Virtual Key Management UI
-- [ ] Create virtual key management UI component
-- [ ] Add virtual key CRUD operations to UI
-- [ ] Test virtual key management UI
+- [ ] Extend `ui/src/keys.tsx` (create/revoke/list already work) with budget and team fields
+- [ ] Test virtual key budget editing
 
 ### Team Management UI
-- [ ] Create team management UI component
-- [ ] Add team CRUD operations to UI
+- [ ] Create team management UI component (depends on Phase 1 team API)
 - [ ] Test team management UI
 
 ### Audit Log Viewer
-- [ ] Create audit log viewer UI component
+- [ ] Create audit log viewer UI component (depends on Phase 1 audit API)
 - [ ] Add filtering, search, pagination, and sorting
 - [ ] Add export functionality (JSON, CSV)
 - [ ] Test audit log viewer
 
-### Dark Mode and Responsive Design
-- [ ] Add dark mode to web UI
-- [ ] Add responsive design to web UI
-- [ ] Test dark mode and responsive design
+## Phase 3: MCP Gateway — DELIVERED
 
-### API Documentation
-- [ ] Add OpenAPI/Swagger specification
-- [ ] Add interactive API explorer (Swagger UI)
-- [ ] Test API documentation
-
-## Phase 3: MCP Gateway
+> Implemented by archived change `2026-09-27-mcp-gateway`; tasks ticked to reflect shipped work.
+> Evidence: `gateway-core/src/mcp/` (client, registry, governance, types), `gateway-api/src/handlers/mcp.rs`,
+> `/v1/mcp/*` routes in `router.rs`, tool injection in `handlers/chat.rs`, `gateway.mcp.tool_calls` metric,
+> `openspec/specs/mcp-gateway/spec.md` marked `Status: Implemented`.
 
 ### MCP Client Support
-- [ ] Add MCP client configuration to gateway-config schema
-- [ ] Implement MCP client in gateway-core
-- [ ] Add MCP tool discovery and invocation
-- [ ] Test MCP client with MCP servers
+- [x] Add MCP client configuration to gateway-config schema
+- [x] Implement MCP client in gateway-core
+- [x] Add MCP tool discovery and invocation
+- [x] Test MCP client with MCP servers
 
 ### MCP Server Support
-- [ ] Add MCP server configuration to gateway-config schema
-- [ ] Implement MCP server in gateway-core
-- [ ] Add MCP server registration and authentication
-- [ ] Test MCP server with MCP clients
+- [x] Add MCP server configuration to gateway-config schema
+- [x] Implement MCP server in gateway-core
+- [x] Add MCP server registration and authentication
+- [x] Test MCP server with MCP clients
 
 ### Tool Governance
-- [ ] Add tool governance configuration to gateway-config schema
-- [ ] Implement tool governance in gateway-core
-- [ ] Add tool governance API endpoints to gateway-api
-- [ ] Test tool governance per virtual key and team
+- [x] Add tool governance configuration to gateway-config schema
+- [x] Implement tool governance in gateway-core
+- [x] Add tool governance API endpoints to gateway-api
+- [x] Test tool governance per virtual key and team
 
 ### MCP Gateway API
-- [ ] Add MCP gateway API endpoints to gateway-api
-- [ ] Implement MCP gateway API handlers
-- [ ] Test MCP gateway API
+- [x] Add MCP gateway API endpoints to gateway-api
+- [x] Implement MCP gateway API handlers
+- [x] Test MCP gateway API
 
 ### MCP Integration with LLM Routing
-- [ ] Add MCP tool definitions to LLM requests
-- [ ] Route MCP tool calls through gateway
-- [ ] Test MCP integration with LLM routing
+- [x] Add MCP tool definitions to LLM requests
+- [x] Route MCP tool calls through gateway
+- [x] Test MCP integration with LLM routing
 
 ### MCP Observability
-- [ ] Add MCP logging to gateway-core
-- [ ] Add MCP Prometheus metrics to gateway-core
-- [ ] Add MCP OpenTelemetry tracing to gateway-core
-- [ ] Test MCP observability
+- [x] Add MCP logging to gateway-core
+- [x] Add MCP Prometheus metrics to gateway-core
+- [x] Add MCP OpenTelemetry tracing to gateway-core
+- [x] Test MCP observability
 
 ## Phase 4: A2A Gateway
+
+> Starting point already exists: `gateway-core/src/a2a/governance.rs` (governance context carrying
+> virtual key/team) and `A2aGovernanceOpaConfig` in `gateway-config/src/schema/governance.rs`.
+> No client/server/agent-card code exists yet.
 
 ### A2A Client Support
 - [ ] Add A2A client configuration to gateway-config schema
@@ -215,7 +212,6 @@
 - [ ] Run `cargo clippy --workspace -- -D warnings` to verify no warnings
 - [ ] Run `cargo fmt --check` to verify formatting
 - [ ] Test web UI with SSO integration
-- [ ] Test web UI with real-time usage dashboards
 
 ### Phase 3 Verification
 - [ ] Run `mise run check` to verify lint, format, and tests

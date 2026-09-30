@@ -8,8 +8,7 @@ The Rust AI Gateway needs enterprise-grade features to compete with LiteLLM and 
 - Add SSO/OIDC/SAML integration for API authentication
 - Add virtual keys with per-team budgets and rate limits
 - Add RBAC with roles: admin, team-lead, member, viewer
-- Add audit logging with request/response metadata
-- Add compliance support (SOC 2, HIPAA, air-gapped deployments)
+- Add audit logging with request/response metadata (audit trails for compliance; SOC 2/HIPAA certification tooling is out of scope — see design.md Non-Goals)
 - Add provider management (add, edit, remove providers via API)
 - Add team management (create, edit, delete teams)
 - Add monitoring and alerting (Prometheus, alerting)
@@ -24,13 +23,9 @@ The Rust AI Gateway needs enterprise-grade features to compete with LiteLLM and 
 - Add dark mode and responsive design
 - Add API documentation with OpenAPI/Swagger
 
-### MCP Gateway (Spec: mcp-gateway)
-- Add MCP client support (tool discovery, tool invocation)
-- Add MCP server support (agent registration, authentication)
-- Add tool governance per virtual key and team
-- Add MCP gateway API endpoints
-- Add MCP integration with LLM routing
-- Add MCP observability (logging, metrics, tracing)
+> Delivery split: dashboards, provider management screens, dark mode, and the API explorer are
+> tracked in the `playground-ui-enhancements` change; this change owns the enterprise-dependent
+> screens (SSO login, virtual key budgets, team management, audit viewer).
 
 ### A2A Gateway (Spec: a2a-gateway)
 - Add A2A client support (agent discovery, agent invocation)
@@ -56,7 +51,7 @@ The capabilities this change implements are already specified in main (`openspec
 
 - `enterprise-features` (main spec exists): SSO/SAML/OIDC, virtual keys, RBAC, audit logging, compliance
 - `web-ui` (main spec exists): SSO-protected web UI dashboard with real-time usage
-- `mcp-gateway` (main spec exists): Native MCP support for tool governance and LLM integration
+- `mcp-gateway`: ALREADY IMPLEMENTED via archived change `2026-09-27-mcp-gateway` — no work remains in this change
 - `a2a-gateway` (main spec exists): Native A2A support for agent discovery and communication
 - `kagent-integration` (main spec exists): Integration with kagent.dev for Kubernetes-native agent deployment
 
@@ -69,12 +64,13 @@ The capabilities this change implements are already specified in main (`openspec
 
 ## Impact
 
-### New Crates
-- `gateway-enterprise`: Enterprise features (SSO, RBAC, audit logging, compliance)
-- `gateway-web-ui`: Web UI dashboard (React/Next.js)
-- `gateway-mcp`: MCP gateway (client, server, tool governance)
-- `gateway-a2a`: A2A gateway (client, server, agent governance)
-- `gateway-kagent`: kagent integration (CRDs, runtime, MCP, A2A)
+### Crate Layout
+No new crates except `gateway-kagent`. Feature-gated modules inside existing crates follow the established pattern (the MCP work shipped this way):
+
+- Enterprise features (SSO, RBAC, audit logging, virtual keys) → modules in `gateway-core`, handlers in `gateway-api`
+- Web UI → extend the embedded Preact+Vite app in `gateway-api/src/ui`
+- A2A gateway → modules in `gateway-core` (`src/a2a/` exists), handlers in `gateway-api`
+- `gateway-kagent` (new): the one case where a separate crate earns its keep — heavy k8s dependency isolation, pure integration glue, far from the hot path
 
 ### Modified Crates
 - `gateway-core`: Add enterprise features (SSO, virtual keys, RBAC, audit logging)
@@ -117,11 +113,8 @@ The capabilities this change implements are already specified in main (`openspec
 - Team management UI
 - Audit log viewer
 
-### Phase 3: MCP Gateway (4 weeks)
-- MCP client and server support
-- Tool governance per virtual key and team
-- MCP gateway API endpoints
-- MCP integration with LLM routing
+### Phase 3: MCP Gateway — DELIVERED
+Already implemented and archived as `2026-09-27-mcp-gateway`; no remaining work.
 
 ### Phase 4: A2A Gateway (4 weeks)
 - A2A client and server support
@@ -136,4 +129,4 @@ The capabilities this change implements are already specified in main (`openspec
 - kagent MCP and A2A integration
 - kagent GitOps and security integration
 
-Total: 20 weeks (5 months)
+Total: 16 weeks (4 months) — Phase 3 (MCP) already delivered

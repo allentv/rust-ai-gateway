@@ -43,13 +43,13 @@
 - [x] 3.1 Add "Usage" tab to navigation
   - Verify: Tab visible for admin users only
 
-- [x] 3.2 Add usage statistics cards (today/week/month)
+- [ ] 3.2 Add usage statistics cards (today/week/month)
   - Verify: Requests, tokens, cost displayed per period
 
-- [x] 3.3 Add usage by model breakdown table
+- [ ] 3.3 Add usage by model breakdown table
   - Verify: Table shows per-model statistics
 
-- [x] 3.4 Add usage over time line chart
+- [ ] 3.4 Add usage over time line chart
   - Verify: Chart displays with day/week/month granularity
 
 - [x] 3.5 Extend `GET /v1/usage/stats` with period and model filters
@@ -60,51 +60,54 @@
 - [x] 4.1 Add "Operations" tab to navigation
   - Verify: Tab visible for admin users only
 
-- [x] 4.2 Add cache statistics display
+- [ ] 4.2 Add cache statistics display
   - Verify: Hit rate, hits, misses, size displayed
 
-- [x] 4.3 Add cache clear button
+- [ ] 4.3 Add cache clear button
   - Verify: Cache cleared, stats reset
 
-- [x] 4.4 Add error rate monitoring display
+- [ ] 4.4 Add error rate monitoring display
   - Verify: Error rate and breakdown shown
 
-- [x] 4.5 Add recent errors list
+- [ ] 4.5 Add recent errors list
   - Verify: Last 10 errors displayed with metadata
 
-- [x] 4.6 Add provider health status display
+- [ ] 4.6 Add provider health status display
   - Verify: Each provider shows health status
 
-- [x] 4.7 Add manual health check button
+- [ ] 4.7 Add manual health check button
   - Verify: Health check performed on click
 
-- [x] 4.8 Add auto-refresh (30s) and manual refresh button
+- [ ] 4.8 Add auto-refresh (30s) and manual refresh button
   - Verify: Statistics update automatically
 
 ## 5. Provider Management UI
 
+> Backend prerequisite: provider management API (add/edit/remove) — tracked in the `enterprise-gateway`
+> change, Phase 1. The tab and health-check backend already ship.
+
 - [x] 5.1 Add "Providers" tab to navigation
   - Verify: Tab visible for admin users only
 
-- [x] 5.2 Add provider list display
+- [ ] 5.2 Add provider list display
   - Verify: Providers shown with name, base URL, model count, status
 
-- [x] 5.3 Add expandable model list per provider
+- [ ] 5.3 Add expandable model list per provider
   - Verify: Models shown when provider row expanded
 
-- [x] 5.4 Add "Add Provider" button and form
+- [ ] 5.4 Add "Add Provider" button and form
   - Verify: Form opens, validates, sends POST /v1/providers
 
-- [x] 5.5 Add "Edit" button per provider
+- [ ] 5.5 Add "Edit" button per provider
   - Verify: Form opens with pre-filled data, sends PUT /v1/providers/{name}
 
-- [x] 5.6 Add "Remove" button with confirmation
+- [ ] 5.6 Add "Remove" button with confirmation
   - Verify: Confirmation dialog, sends DELETE /v1/providers/{name}
 
-- [x] 5.7 Add "Check Health" button per provider
+- [ ] 5.7 Add "Check Health" button per provider
   - Verify: Health check performed, status updates
 
-- [x] 5.8 Add enable/disable toggle per provider
+- [ ] 5.8 Add enable/disable toggle per provider
   - Verify: Toggle updates provider enabled state
 
 ## 6. Backend API Extensions
@@ -140,3 +143,25 @@
 
 - [x] 7.6 Update playground-ui spec with new requirements
   - Verify: Spec reflects implemented features
+
+## 8. Dark Mode and Responsive Design
+
+- [ ] 8.1 Add dark mode to web UI (no theming exists today)
+  - Verify: Theme toggles and persists across views
+
+- [ ] 8.2 Add responsive design to web UI
+  - Verify: Layout adapts to mobile/tablet/desktop (dashboard layout also covered by 7.3)
+
+- [ ] 8.3 Test dark mode
+  - Verify: Toggle works, contrast acceptable, persists across navigation
+
+## 9. API Documentation
+
+- [ ] 9.1 Annotate all management endpoints with OpenAPI metadata (`/openapi.json` already ships behind the `openapi` cargo feature)
+  - Verify: `openapi.json` includes every management endpoint
+
+- [ ] 9.2 Add interactive API explorer (Swagger UI/Scalar route — none exists today)
+  - Verify: Explorer route renders and resolves against `openapi.json`
+
+- [ ] 9.3 Test API documentation
+  - Verify: Spec validates; explorer shows current endpoint set
