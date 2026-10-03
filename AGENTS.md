@@ -485,11 +485,6 @@ mise run lint
 This repo is indexed in `graft/`: small linked markdown nodes that explain each
 system and carry exact file:line spans, kept in sync with the code through git.
 
-**USE GRAFT CLI TOOLS VIA BASH FOR ALL CODE SEARCH.** Do NOT use the `grep`
-tool for codebase queries — `graft` is faster, returns ranked results with
-code inline, and understands symbol relationships. The `grep` tool is only
-for files not indexed by graft.
-
 For ANY task here — understanding how something works, finding where code lives,
 or scoping a change — get context from the graph before grepping or opening
 source files. Re-ask freely (it's cheap) and reuse literal identifiers you
@@ -517,10 +512,11 @@ hotspots), no LLM, no key.
   hits carry `[scope/]` labels naming which one they're from. Narrow with
   `graft ask "<task>" --in <scope>/` once you know where you're working.
 
-**Fallback to `grep` tool** when graft returns no matches, too few results,
-or the query targets files graft hasn't indexed (config files, docs, non-Rust).
-Always try graft first; only `grep` as a second pass.
+If a returned span is truncated ("+N more lines"), open the file at that exact
+range before finalizing. Only open source files when a node genuinely lacks a
+needed detail, and then at the exact file:line the node points to — never
+re-read whole files.
 
-After big code changes, refresh the graph with `mise run graft-build`
-(deterministic, no API key, $0).
+After big code changes, refresh the graph with `graft build` (deterministic,
+no API key, $0).
 <!-- graft:end -->
