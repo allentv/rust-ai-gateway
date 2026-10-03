@@ -30,7 +30,7 @@
 - [ ] Test virtual key budget enforcement
 
 ### RBAC with Roles
-- [ ] Define a route → role permission map (admin, team-lead, member, viewer) covering all management endpoints
+- [x] Define a route → role permission map (admin, team-lead, member, viewer) covering all management endpoints — `gateway-core/src/rbac/` (`required_role`/`authorize`/`can_manage_key`, fail-closed for unknown routes; ranks admin=3/team-lead=2/member=1/viewer=0)
 - [ ] Implement role enforcement middleware in gateway-api extending the existing `require_admin` pattern (`handlers/users.rs`) to cover `team-lead`/`member`/`viewer`
 - [ ] Add role assignment API endpoints to gateway-api (roles on users/teams)
 - [ ] Test RBAC with admin, team-lead, member, viewer roles (positive paths + 403s)
