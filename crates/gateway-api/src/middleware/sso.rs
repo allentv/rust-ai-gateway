@@ -208,8 +208,7 @@ mod tests {
 
     use crate::handlers::tests::{EnterpriseStateOpts, body_json, enterprise_state, make_state, test_config};
 
-    const FIXTURE_CERT: &str =
-        include_str!("../../../../openspec/changes/enterprise-gateway/fixtures/test-rsa-cert.pem");
+    const FIXTURE_CERT: &str = include_str!("../../fixtures/test-rsa-cert.pem");
     /// RS256 token signed by `fixtures/test-rsa-key.pem` (kid `fixture`),
     /// precomputed so tests stay hermetic (gateway-api has no signing crate).
     /// Claims: sub `sso-user-1`, iss `https://idp.example.com`, aud

@@ -420,8 +420,7 @@ mod tests {
 
     use crate::handlers::tests::{EnterpriseStateOpts, body_json, enterprise_state, test_config};
 
-    const FIXTURE_CERT: &str =
-        include_str!("../../../../openspec/changes/enterprise-gateway/fixtures/test-rsa-cert.pem");
+    const FIXTURE_CERT: &str = include_str!("../../fixtures/test-rsa-cert.pem");
     /// See `middleware/sso.rs` tests for provenance/regeneration of these
     /// fixture-signed constants.
     const FIXTURE_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImZpeHR1cmUifQ.eyJzdWIiOiJzc28tdXNlci0xIiwiaXNzIjoiaHR0cHM6Ly9pZHAuZXhhbXBsZS5jb20iLCJhdWQiOiJndy1jbGllbnQiLCJleHAiOjQxMDI0NDQ4MDAsImVtYWlsIjoiYWxpY2VAZXhhbXBsZS5jb20iLCJuYW1lIjoiQWxpY2UgRXhhbXBsZSIsImdyb3VwcyI6WyJFbmdpbmVlcmluZyJdLCJkZXBhcnRtZW50IjoiUiZEIiwiam9iX3RpdGxlIjoiRW5naW5lZXIiLCJjdXN0b206dGVhbSI6InRlYW0tNDIifQ.grZPfJO-uF3V5DvBduknqBwByyu24ZoosEZZ7rTJtS98mk5fKnXsJhP5zcEmkxSdxQCOkTQWdjAPYLJJVPG4mQhDZhhCcdDk6FSCr_ZF42eQ_-IRqWwswzkJRnqJrvJUPZIJwEyWQS3Z9ME6k-6O7L1VDB6wNP91y-LIanR4MPF-8F5RGvIVsN9KI5HZb24IKItMAndsGj0xGDTDzw33l2ctolMZ6vefQ7FE6TSZkVOd6grp4Gxylqc0C5sWWXOVpeSGV3-ltcDBKK4JsT3RCmQ0lBGtSIK01Wyhv0z7G3SnnDFdektT4e7WI7LkfVvgC_bA_oyqkaiHEhd2Flaqcg";
