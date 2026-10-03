@@ -1,0 +1,19 @@
+# SSO test fixtures — INTENTIONALLY COMMITTED test material.
+#
+# test-rsa-key.pem + test-rsa-cert.pem are a throwaway RSA-2048 pair
+# (CN=gateway-sso-test) used ONLY by gateway-core SSO unit tests
+# (include_str! from src/sso/{mod,oidc,saml}.rs test modules). They hold
+# no production trust and must never be used for anything real. Committed
+# so fresh checkouts and CI can run `cargo test -p gateway-core sso`
+# without extra provisioning.
+#
+# Canonical in-crate location since the openspec/changes archive move
+# (2026-10-03): tests must NOT reference openspec/ paths — archives move.
+# gateway-api keeps its own copy at crates/gateway-api/fixtures/.
+#
+# To regenerate (tests derive n/e from the cert at runtime and carry inline
+# pre-signed tokens; re-sign those consts after regenerating — see openssl
+# commands in the sso test docs):
+#   openssl genrsa -out test-rsa-key.pem 2048
+#   openssl req -new -x509 -key test-rsa-key.pem -out test-rsa-cert.pem \
+#     -days 3650 -subj "/CN=gateway-sso-test"

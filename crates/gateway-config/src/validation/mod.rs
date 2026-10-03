@@ -198,6 +198,116 @@ pub fn validate(config: &GatewayConfig) -> Result<(), ConfigError> {
         }
     }
 
+    // Validate SSO config
+    if let Some(sso) = &config.auth.sso {
+        if sso.enabled {
+            // SSO requires a client ID and either an issuer URL or explicit endpoints.
+            if sso.client_id.as_deref().is_none_or(str::is_empty) {
+                return Err(ConfigError::Validation(
+                    "SSO enabled but client_id not set".to_string(),
+                ));
+            }
+            let has_issuer = sso.issuer_url.as_deref().is_some_and(|v| !v.is_empty());
+            let has_endpoints = sso
+                .authorization_endpoint
+                .as_deref()
+                .is_some_and(|v| !v.is_empty())
+                && sso.token_endpoint.as_deref().is_some_and(|v| !v.is_empty());
+            if !has_issuer && !has_endpoints {
+                return Err(ConfigError::Validation(
+                    "SSO enabled but neither issuer_url nor authorization_endpoint and token_endpoint are set"
+                        .to_string(),
+                ));
+            }
+        }
+
+        // RBAC roles: default_role and every group mapping role.
+        const VALID_ROLES: [&str; 4] = ["admin", "team-lead", "member", "viewer"];
+        if !VALID_ROLES.contains(&sso.default_role.as_str()) {
+            return Err(ConfigError::Validation(format!(
+                "SSO default_role '{}' is not a valid role (admin, team-lead, member, viewer)",
+                sso.default_role
+            )));
+        }
+        for mapping in &sso.group_mapping {
+            if !VALID_ROLES.contains(&mapping.role.as_str()) {
+                return Err(ConfigError::Validation(format!(
+                    "SSO group mapping '{}' has invalid role '{}' (admin, team-lead, member, viewer)",
+                    mapping.sso_group, mapping.role
+                )));
+            }
+        }
+
+        // GBAC: every permission must name at least one model (empty
+        // permissions list is allowed and means deny-all).
+        for permission in &sso.group_permissions {
+            for resource in &permission.permissions {
+                if resource.models.is_empty() {
+                    return Err(ConfigError::Validation(format!(
+                        "SSO group permission '{}': provider '{}' must list at least one model",
+                        permission.group, resource.provider
+                    )));
+                }
+            }
+        }
+    }
+
+    // Validate virtual key config
+    if config.virtual_keys.default_tokens_per_minute == Some(0) {
+        return Err(ConfigError::Validation(
+            "virtual_keys.default_tokens_per_minute must be greater than 0 when set".to_string(),
+        ));
+    }
+    if let Some(budget) = &config.virtual_keys.default_budget {
+        if budget.max_cost_micros == Some(0) {
+            return Err(ConfigError::Validation(
+                "virtual_keys.default_budget.max_cost_micros must be greater than 0 when set".to_string(),
+            ));
+        }
+        if budget.max_tokens == Some(0) {
+            return Err(ConfigError::Validation(
+                "virtual_keys.default_budget.max_tokens must be greater than 0 when set".to_string(),
+            ));
+        }
+        if budget.max_requests == Some(0) {
+            return Err(ConfigError::Validation(
+                "virtual_keys.default_budget.max_requests must be greater than 0 when set".to_string(),
+            ));
+        }
+    }
+
+    // Validate audit log config
+    if config.audit.retention_days == 0 {
+        return Err(ConfigError::Validation(
+            "audit.retention_days must be greater than 0".to_string(),
+        ));
+    }
+
+    // Validate alerting config (threshold rules apply only when enabled)
+    if config.alerting.enabled {
+        if config.alerting.cost_spike_percent <= 100 {
+            return Err(ConfigError::Validation(
+                "alerting.cost_spike_percent must be greater than 100 when alerting is enabled".to_string(),
+            ));
+        }
+        if !(1..=100).contains(&config.alerting.error_rate_percent) {
+            return Err(ConfigError::Validation(format!(
+                "alerting.error_rate_percent must be between 1 and 100, got {}",
+                config.alerting.error_rate_percent
+            )));
+        }
+        if config.alerting.window_secs == 0 {
+            return Err(ConfigError::Validation(
+                "alerting.window_secs must be greater than 0 when alerting is enabled".to_string(),
+            ));
+        }
+        if config.alerting.min_requests == 0 {
+            return Err(ConfigError::Validation(
+                "alerting.min_requests must be greater than 0 when alerting is enabled".to_string(),
+            ));
+        }
+    }
+
     Ok(())
 }
 
@@ -310,6 +420,9 @@ mod tls_tests {
             events: Default::default(),
             mcp: Default::default(),
             governance: None,
+            virtual_keys: Default::default(),
+            audit: Default::default(),
+            alerting: Default::default(),
         }
     }
 
@@ -362,5 +475,368 @@ mod tls_tests {
         };
         let err = validate(&config).unwrap_err();
         assert!(err.to_string().contains("key_file"));
+    }
+}
+
+#[cfg(test)]
+mod enterprise_tests {
+    use super::*;
+    use crate::schema::{
+        AuditLogConfig, AuditSink, BudgetLimits, SsoConfig, SsoGroupMapping, SsoGroupPermission, SsoResourcePermission,
+        VirtualKeyConfig,
+    };
+
+    fn base_config() -> GatewayConfig {
+        let yaml = r#"
+server:
+  host: "127.0.0.1"
+  port: 8080
+providers:
+  openai:
+    api_key: "test-key"
+    base_url: "https://api.openai.com/v1"
+    models:
+      - gpt-4
+routing:
+  default_provider: "openai"
+"#;
+        serde_yaml::from_str(yaml).unwrap()
+    }
+
+    fn sso_config() -> SsoConfig {
+        SsoConfig {
+            enabled: true,
+            client_id: Some("my-app".to_string()),
+            issuer_url: Some("https://idp.example.com".to_string()),
+            ..Default::default()
+        }
+    }
+
+    // ── SSO enabled requirements ───────────────────────────────────
+
+    #[test]
+    fn test_sso_enabled_with_client_id_and_issuer_passes() {
+        let mut config = base_config();
+        config.auth.sso = Some(sso_config());
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_sso_enabled_without_client_id_fails() {
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            client_id: None,
+            ..sso_config()
+        });
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("client_id"));
+    }
+
+    #[test]
+    fn test_sso_enabled_with_explicit_endpoints_passes() {
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            issuer_url: None,
+            authorization_endpoint: Some("https://idp.example.com/authorize".to_string()),
+            token_endpoint: Some("https://idp.example.com/token".to_string()),
+            ..sso_config()
+        });
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_sso_enabled_without_issuer_or_endpoints_fails() {
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            issuer_url: None,
+            ..sso_config()
+        });
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("issuer_url"));
+    }
+
+    #[test]
+    fn test_sso_enabled_with_partial_endpoints_fails() {
+        // token_endpoint alone is not enough — both endpoints are required.
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            issuer_url: None,
+            token_endpoint: Some("https://idp.example.com/token".to_string()),
+            ..sso_config()
+        });
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("authorization_endpoint"));
+    }
+
+    #[test]
+    fn test_sso_disabled_skips_endpoint_checks() {
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            enabled: false,
+            ..sso_config()
+        });
+        // Disabled SSO with no issuer/endpoints is fine (roles still checked).
+        assert!(validate(&config).is_ok());
+    }
+
+    // ── RBAC roles ─────────────────────────────────────────────────
+
+    #[test]
+    fn test_sso_valid_roles_pass() {
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            default_role: "member".to_string(),
+            group_mapping: vec![
+                SsoGroupMapping {
+                    sso_group: "Engineering".into(),
+                    gateway_team: "engineering".into(),
+                    role: "team-lead".into(),
+                },
+                SsoGroupMapping {
+                    sso_group: "Platform-Admins".into(),
+                    gateway_team: "platform-admins".into(),
+                    role: "admin".into(),
+                },
+            ],
+            ..sso_config()
+        });
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_sso_invalid_default_role_fails() {
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            default_role: "superuser".to_string(),
+            ..sso_config()
+        });
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("default_role"));
+    }
+
+    #[test]
+    fn test_sso_invalid_group_mapping_role_fails() {
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            group_mapping: vec![SsoGroupMapping {
+                sso_group: "Engineering".into(),
+                gateway_team: "engineering".into(),
+                role: "owner".into(),
+            }],
+            ..sso_config()
+        });
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("invalid role"));
+    }
+
+    // ── GBAC group permissions ─────────────────────────────────────
+
+    #[test]
+    fn test_gbac_non_empty_models_pass() {
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            group_permissions: vec![SsoGroupPermission {
+                group: "Engineering".into(),
+                permissions: vec![
+                    SsoResourcePermission {
+                        provider: "openai".into(),
+                        models: vec!["gpt-4".into()],
+                    },
+                    SsoResourcePermission {
+                        provider: "*".into(),
+                        models: vec!["*".into()],
+                    },
+                ],
+            }],
+            ..sso_config()
+        });
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_gbac_empty_permissions_vec_passes() {
+        // Empty permissions list is allowed (deny-all).
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            group_permissions: vec![SsoGroupPermission {
+                group: "Contractors".into(),
+                permissions: vec![],
+            }],
+            ..sso_config()
+        });
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_gbac_empty_models_fails() {
+        let mut config = base_config();
+        config.auth.sso = Some(SsoConfig {
+            group_permissions: vec![SsoGroupPermission {
+                group: "Engineering".into(),
+                permissions: vec![SsoResourcePermission {
+                    provider: "openai".into(),
+                    models: vec![],
+                }],
+            }],
+            ..sso_config()
+        });
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("at least one model"));
+    }
+
+    // ── Virtual keys ───────────────────────────────────────────────
+
+    #[test]
+    fn test_virtual_keys_valid_config_passes() {
+        let mut config = base_config();
+        config.virtual_keys = VirtualKeyConfig {
+            enabled: true,
+            default_budget: Some(BudgetLimits {
+                max_cost_micros: Some(1_000_000),
+                max_tokens: Some(500_000),
+                max_requests: Some(1_000),
+            }),
+            default_tokens_per_minute: Some(600),
+        };
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_virtual_keys_zero_tokens_per_minute_fails() {
+        let mut config = base_config();
+        config.virtual_keys = VirtualKeyConfig {
+            enabled: true,
+            default_budget: None,
+            default_tokens_per_minute: Some(0),
+        };
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("default_tokens_per_minute"));
+    }
+
+    #[test]
+    fn test_virtual_keys_zero_budget_field_fails() {
+        let mut config = base_config();
+        config.virtual_keys = VirtualKeyConfig {
+            enabled: true,
+            default_budget: Some(BudgetLimits {
+                max_cost_micros: Some(0),
+                max_tokens: None,
+                max_requests: None,
+            }),
+            default_tokens_per_minute: None,
+        };
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("max_cost_micros"));
+    }
+
+    #[test]
+    fn test_virtual_keys_zero_max_tokens_budget_fails() {
+        let mut config = base_config();
+        config.virtual_keys = VirtualKeyConfig {
+            enabled: true,
+            default_budget: Some(BudgetLimits {
+                max_cost_micros: None,
+                max_tokens: Some(0),
+                max_requests: None,
+            }),
+            default_tokens_per_minute: None,
+        };
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("max_tokens"));
+    }
+
+    // ── Audit logging ──────────────────────────────────────────────
+
+    #[test]
+    fn test_audit_valid_retention_passes() {
+        let mut config = base_config();
+        config.audit = AuditLogConfig {
+            enabled: true,
+            retention_days: 30,
+            sink: AuditSink::Stdout,
+        };
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_audit_zero_retention_fails() {
+        let mut config = base_config();
+        config.audit = AuditLogConfig {
+            enabled: true,
+            retention_days: 0,
+            sink: AuditSink::Storage,
+        };
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("retention_days"));
+    }
+
+    // ── Alerting ───────────────────────────────────────────────────
+
+    #[test]
+    fn test_alerting_disabled_with_bad_numbers_passes() {
+        // Threshold rules apply only when alerting is enabled.
+        let mut config = base_config();
+        config.alerting.cost_spike_percent = 0;
+        config.alerting.error_rate_percent = 0;
+        config.alerting.window_secs = 0;
+        config.alerting.min_requests = 0;
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_alerting_defaults_pass_when_enabled() {
+        let mut config = base_config();
+        config.alerting.enabled = true;
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_alerting_cost_spike_must_exceed_100_fails() {
+        let mut config = base_config();
+        config.alerting.enabled = true;
+        config.alerting.cost_spike_percent = 100;
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("cost_spike_percent"));
+    }
+
+    #[test]
+    fn test_alerting_error_rate_out_of_range_fails() {
+        let mut config = base_config();
+        config.alerting.enabled = true;
+        config.alerting.error_rate_percent = 0;
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("error_rate_percent"));
+
+        config.alerting.error_rate_percent = 101;
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("error_rate_percent"));
+    }
+
+    #[test]
+    fn test_alerting_error_rate_boundaries_pass() {
+        let mut config = base_config();
+        config.alerting.enabled = true;
+        config.alerting.error_rate_percent = 1;
+        assert!(validate(&config).is_ok());
+        config.alerting.error_rate_percent = 100;
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn test_alerting_zero_window_fails() {
+        let mut config = base_config();
+        config.alerting.enabled = true;
+        config.alerting.window_secs = 0;
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("window_secs"));
+    }
+
+    #[test]
+    fn test_alerting_zero_min_requests_fails() {
+        let mut config = base_config();
+        config.alerting.enabled = true;
+        config.alerting.min_requests = 0;
+        let err = validate(&config).unwrap_err();
+        assert!(err.to_string().contains("min_requests"));
     }
 }

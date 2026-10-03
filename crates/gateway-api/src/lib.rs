@@ -43,8 +43,9 @@ pub struct AppState {
     pub cost_meter: Arc<CostMeter>,
     /// OpenTelemetry instruments for recording metrics
     pub instruments: Arc<GatewayInstruments>,
-    /// Provider readiness targets: (name, base_url, api_key)
-    pub readiness_targets: Vec<(String, String, String)>,
+    /// Provider readiness targets: (name, base_url, api_key). RwLock-wrapped:
+    /// runtime provider CRUD (registry + router swap) updates it in place.
+    pub readiness_targets: std::sync::RwLock<Vec<(String, String, String)>>,
     /// Storage/persistence backend
     pub storage: Option<Arc<dyn StorageBackend>>,
     /// Dynamic auth manager (config + SQLite keys)
@@ -71,6 +72,21 @@ pub struct AppState {
     pub password_auth_disabled: bool,
     /// Governance policy engine (builtin or OPA, depending on config)
     pub governance_engine: Option<Arc<dyn PolicyEngine>>,
+    /// SSO service (OIDC/SAML validation, group mapping, GBAC) — populated
+    /// when `auth.sso.enabled`. Plain Arc: survives config reloads.
+    pub sso: Option<Arc<gateway_core::sso::SsoService>>,
+    /// Dynamic provider registry for runtime CRUD — seeded from config at
+    /// startup. Plain Arc: survives config reloads (reload re-seeds it).
+    pub provider_registry: Arc<gateway_core::router::ProviderRegistry>,
+    /// Per-key budget/TPM usage tracker — plain Arc so in-flight usage
+    /// windows survive config reloads.
+    pub key_usage: Arc<gateway_core::key_store::budget::KeyUsageTracker>,
+    /// Anomaly alerting engine (cost spikes / error rates) — populated when
+    /// `alerting.enabled`. Plain Arc: survives config reloads.
+    pub alerting: Option<Arc<gateway_core::alerting::AlertingEngine>>,
+    /// Persistent audit log store — populated when `audit.enabled` with the
+    /// storage sink. Plain Arc: survives config reloads.
+    pub audit_store: Option<Arc<gateway_core::storage::AuditStore>>,
     /// Gateway configuration (rebuilt on config change)
     pub config: GatewayConfig,
 }

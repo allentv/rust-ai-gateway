@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
+use chrono::{DateTime, Utc};
 use governor::clock::Clock;
 use governor::{Quota, RateLimiter};
 use tokio::sync::RwLock;
@@ -12,6 +13,7 @@ use tracing::{debug, info, warn};
 
 use crate::cache::{CacheBackend, CacheError, CacheStats};
 use crate::error::GatewayError;
+use crate::key_store::budget::{BudgetError, KeyUsageTracker};
 use crate::types::{ChatRequest, ChatResponse, TokenUsage};
 
 // ===== Request Extensions =====
@@ -239,6 +241,28 @@ impl KeyRateLimiter {
         } else {
             Ok(()) // No per-key rate limiter configured
         }
+    }
+
+    /// Check all per-key limits for a request: the governor RPM quota first
+    /// (mapped to [`BudgetError::RpmExceeded`]), then TPM + budget via the
+    /// usage [`KeyUsageTracker`].
+    ///
+    /// Synchronous: the governor path holds no `.await` (the tracker is
+    /// `parking_lot`-backed), so wave-3 middleware can call this inline
+    /// before spawning handler work.
+    pub fn check_key_limits(
+        &self,
+        key_id: &str,
+        tracker: &KeyUsageTracker,
+        now: DateTime<Utc>,
+    ) -> Result<(), BudgetError> {
+        if let Some(limiter) = &self.limiter
+            && limiter.check_key(&key_id.to_string()).is_err()
+        {
+            warn!("Per-key rate limit exceeded for key_id '{}'", key_id);
+            return Err(BudgetError::RpmExceeded);
+        }
+        tracker.check(key_id, now)
     }
 }
 
@@ -1926,6 +1950,72 @@ mod tests {
 
             // key-b has its own independent bucket — first request still succeeds.
             assert!(limiter.check_rate_limit("key-b").await.is_ok());
+        }
+
+        #[tokio::test]
+        /// Wave 2: governor RPM exhaustion maps to BudgetError::RpmExceeded.
+        async fn test_check_key_limits_maps_rpm_exhaustion() {
+            let config = Some(RateLimitConfig {
+                requests_per_minute: Some(2),
+                tokens_per_minute: None,
+            });
+            let limiter = KeyRateLimiter::from_config(config.as_ref());
+            let tracker = crate::key_store::budget::KeyUsageTracker::new();
+            let now = chrono::Utc::now();
+
+            assert!(limiter.check_key_limits("vk-1", &tracker, now).is_ok());
+            assert!(limiter.check_key_limits("vk-1", &tracker, now).is_ok());
+
+            let err = limiter.check_key_limits("vk-1", &tracker, now).unwrap_err();
+            assert!(
+                matches!(err, crate::key_store::budget::BudgetError::RpmExceeded),
+                "expected RpmExceeded, got: {err:?}"
+            );
+
+            // Different key has an independent bucket.
+            assert!(limiter.check_key_limits("vk-2", &tracker, now).is_ok());
+        }
+
+        #[tokio::test]
+        /// Wave 2: TPM/budget denials surface through check_key_limits when
+        /// the RPM quota still has room.
+        async fn test_check_key_limits_surfaces_tracker_errors() {
+            let limiter = KeyRateLimiter::from_config(None); // no RPM limit
+            let tracker = crate::key_store::budget::KeyUsageTracker::new();
+            let now = chrono::Utc::now();
+
+            // TPM denial.
+            tracker.set_key_limits("vk-1", Some(10), None);
+            tracker.record_usage("vk-1", 10, 0, now);
+            let err = limiter.check_key_limits("vk-1", &tracker, now).unwrap_err();
+            assert!(matches!(
+                err,
+                crate::key_store::budget::BudgetError::TpmExceeded {
+                    limit: 10,
+                    current: 10,
+                    ..
+                }
+            ));
+
+            // Budget denial.
+            tracker.set_key_limits(
+                "vk-2",
+                None,
+                Some(gateway_config::schema::BudgetLimits {
+                    max_cost_micros: Some(100),
+                    max_tokens: None,
+                    max_requests: None,
+                }),
+            );
+            tracker.record_usage("vk-2", 0, 100, now);
+            let err = limiter.check_key_limits("vk-2", &tracker, now).unwrap_err();
+            assert!(matches!(
+                err,
+                crate::key_store::budget::BudgetError::BudgetExceeded { .. }
+            ));
+
+            // No limits registered → passes.
+            assert!(limiter.check_key_limits("vk-3", &tracker, now).is_ok());
         }
     }
 

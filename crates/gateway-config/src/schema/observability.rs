@@ -330,6 +330,59 @@ fn default_storage_max_connections() -> u32 {
     5
 }
 
+/// Alerting configuration for anomaly detection (cost spikes, error rates).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AlertingConfig {
+    /// Enable alerting (default: false).
+    #[serde(default)]
+    pub enabled: bool,
+    /// Cost spike threshold as a percent of the baseline window (default: 200
+    /// = 2× baseline). Must be greater than 100 when alerting is enabled.
+    #[serde(default = "default_cost_spike_percent")]
+    pub cost_spike_percent: u32,
+    /// Error rate threshold percent (default: 10). Must be 1..=100 when
+    /// alerting is enabled.
+    #[serde(default = "default_error_rate_percent")]
+    pub error_rate_percent: u32,
+    /// Evaluation window in seconds (default: 300).
+    #[serde(default = "default_alerting_window_secs")]
+    pub window_secs: u64,
+    /// Minimum requests in the window before alerting (default: 20).
+    #[serde(default = "default_min_requests")]
+    pub min_requests: u32,
+    /// Webhook URL for alert delivery. Supports `${ENV_VAR}` substitution.
+    pub webhook_url: Option<String>,
+}
+
+impl Default for AlertingConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            cost_spike_percent: default_cost_spike_percent(),
+            error_rate_percent: default_error_rate_percent(),
+            window_secs: default_alerting_window_secs(),
+            min_requests: default_min_requests(),
+            webhook_url: None,
+        }
+    }
+}
+
+fn default_cost_spike_percent() -> u32 {
+    200
+}
+
+fn default_error_rate_percent() -> u32 {
+    10
+}
+
+fn default_alerting_window_secs() -> u64 {
+    300
+}
+
+fn default_min_requests() -> u32 {
+    20
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -593,5 +646,56 @@ instances:
         );
         assert!(!decoded.instances["rate_limit"].enabled);
         assert_eq!(decoded.instances["rate_limit"].key_prefix, "rl:");
+    }
+
+    // ── AlertingConfig ─────────────────────────────────────────────
+
+    #[test]
+    fn alerting_config_defaults() {
+        let cfg = AlertingConfig::default();
+        assert!(!cfg.enabled);
+        assert_eq!(cfg.cost_spike_percent, 200);
+        assert_eq!(cfg.error_rate_percent, 10);
+        assert_eq!(cfg.window_secs, 300);
+        assert_eq!(cfg.min_requests, 20);
+        assert!(cfg.webhook_url.is_none());
+    }
+
+    #[test]
+    fn alerting_config_partial_json_uses_defaults() {
+        let json = r#"{"enabled": true, "webhook_url": "https://hooks.example.com/alerts"}"#;
+        let cfg: AlertingConfig = serde_json::from_str(json).unwrap();
+        assert!(cfg.enabled);
+        assert_eq!(cfg.cost_spike_percent, 200); // default
+        assert_eq!(cfg.error_rate_percent, 10); // default
+        assert_eq!(cfg.window_secs, 300); // default
+        assert_eq!(cfg.min_requests, 20); // default
+        assert_eq!(
+            cfg.webhook_url.as_deref(),
+            Some("https://hooks.example.com/alerts")
+        );
+    }
+
+    #[test]
+    fn alerting_config_serde_roundtrip() {
+        let cfg = AlertingConfig {
+            enabled: true,
+            cost_spike_percent: 300,
+            error_rate_percent: 25,
+            window_secs: 600,
+            min_requests: 50,
+            webhook_url: Some("https://hooks.example.com/alerts".into()),
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let decoded: AlertingConfig = serde_json::from_str(&json).unwrap();
+        assert!(decoded.enabled);
+        assert_eq!(decoded.cost_spike_percent, 300);
+        assert_eq!(decoded.error_rate_percent, 25);
+        assert_eq!(decoded.window_secs, 600);
+        assert_eq!(decoded.min_requests, 50);
+        assert_eq!(
+            decoded.webhook_url.as_deref(),
+            Some("https://hooks.example.com/alerts")
+        );
     }
 }

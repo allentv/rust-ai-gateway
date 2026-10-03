@@ -1,16 +1,20 @@
+mod audit;
 mod auth;
 mod core;
 mod events;
 mod governance;
 mod mcp;
 mod observability;
+mod virtual_keys;
 
+pub use audit::*;
 pub use auth::*;
 pub use core::*;
 pub use events::*;
 pub use governance::*;
 pub use mcp::*;
 pub use observability::*;
+pub use virtual_keys::*;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -39,6 +43,12 @@ pub struct GatewayConfig {
     pub mcp: McpConfig,
     #[serde(default)]
     pub governance: Option<GovernanceConfig>,
+    #[serde(default)]
+    pub virtual_keys: VirtualKeyConfig,
+    #[serde(default)]
+    pub audit: AuditLogConfig,
+    #[serde(default)]
+    pub alerting: AlertingConfig,
 }
 
 pub(crate) fn default_true() -> bool {

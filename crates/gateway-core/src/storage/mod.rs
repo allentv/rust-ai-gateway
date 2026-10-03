@@ -4,6 +4,7 @@
 //! (SQLite, PostgreSQL, MySQL) via configuration. The [`StorageFactory`] creates
 //! backends from config.
 
+pub mod audit;
 pub mod backend;
 pub mod factory;
 pub mod models;
@@ -15,9 +16,10 @@ pub mod postgres;
 #[cfg(feature = "storage-mysql")]
 pub mod mysql;
 
-pub use backend::{StorageBackend, StorageError, StoragePool};
+pub use audit::{AuditStore, logs_to_csv, logs_to_json};
+pub use backend::{PoolKind, StorageBackend, StorageError, StoragePool};
 pub use factory::StorageFactory;
-pub use models::{ApiKey, Invitation, User};
+pub use models::{ApiKey, AuditFilter, AuditLog, Invitation, User};
 
 #[cfg(test)]
 mod tests {
@@ -57,7 +59,10 @@ CREATE TABLE IF NOT EXISTS users (
     team_ids TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    deactivated_at TEXT
+    deactivated_at TEXT,
+    department TEXT,
+    job_title TEXT,
+    sso_attributes TEXT
 );
 "#;
 

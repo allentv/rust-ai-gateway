@@ -6,7 +6,7 @@ pub mod metrics_exporter;
 pub mod provider_health_monitor;
 
 pub use alerting::AlertingPlugin;
-pub use audit_logger::AuditLoggerPlugin;
+pub use audit_logger::{AuditLoggerPlugin, AuditSink};
 pub use cache_warmer::CacheWarmerPlugin;
 pub use header_injection::HeaderInjectionPlugin;
 pub use metrics_exporter::MetricsExporterPlugin;

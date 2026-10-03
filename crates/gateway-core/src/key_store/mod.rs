@@ -9,7 +9,9 @@
 
 use sha2::{Digest, Sha256};
 use sqlx::sqlite::SqlitePool;
-use tracing::info;
+use tracing::{info, warn};
+
+pub mod budget;
 
 /// Row type for api_keys SELECT queries (id, label, key_prefix, created_at, revoked_at, metadata).
 type ApiKeyRow = (
@@ -20,9 +22,6 @@ type ApiKeyRow = (
     Option<String>,
     Option<String>,
 );
-
-/// Row type for validate_key query (id, label, revoked_at).
-type ValidateKeyRow = (String, String, Option<String>);
 
 /// A full API key record returned on creation (includes the secret).
 #[derive(Debug, Clone, serde::Serialize)]
@@ -49,6 +48,32 @@ pub struct ApiKeySummary {
     pub metadata: Option<String>,
 }
 
+/// Structured per-key metadata stored as JSON in the `metadata` column.
+///
+/// All fields are optional; unset limits are unenforced. `expires_at` is an
+/// RFC 3339 timestamp — a key whose `expires_at` is in the past validates as
+/// `None` (treated as revoked).
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct KeyMetadata {
+    /// Team or project this key belongs to.
+    pub team: Option<String>,
+    /// Budget limits for this key (current calendar month, UTC).
+    pub budget: Option<gateway_config::schema::BudgetLimits>,
+    /// RFC 3339 expiry timestamp; past values invalidate the key.
+    pub expires_at: Option<String>,
+    /// Per-key tokens-per-minute limit (fixed 60-second windows).
+    pub tokens_per_minute: Option<u32>,
+}
+
+/// Extended validation result: key identity plus structured metadata.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ValidatedKeyInfo {
+    pub id: String,
+    pub label: String,
+    pub metadata: KeyMetadata,
+}
+
 /// Errors from key store operations.
 #[derive(Debug, thiserror::Error)]
 pub enum KeyStoreError {
@@ -63,6 +88,9 @@ pub enum KeyStoreError {
 
     #[error("label already exists: {0}")]
     DuplicateLabel(String),
+
+    #[error("metadata serialization error: {0}")]
+    Metadata(#[from] serde_json::Error),
 }
 
 /// Central API key store backed by SQLite.
@@ -129,27 +157,117 @@ impl KeyStore {
         })
     }
 
+    /// Create a new API key with structured [`KeyMetadata`] (team, budget,
+    /// expiry, TPM). The metadata is serialized as JSON into the existing
+    /// `metadata` column.
+    pub async fn create_key_with_options(&self, label: &str, meta: &KeyMetadata) -> Result<ApiKey, KeyStoreError> {
+        let json = serde_json::to_string(meta)?;
+        self.create_key(label, Some(&json)).await
+    }
+
+    /// Replace a key's structured metadata.
+    ///
+    /// Errors with [`KeyStoreError::NotFound`] when the key does not exist.
+    pub async fn update_key_metadata(&self, id: &str, meta: &KeyMetadata) -> Result<(), KeyStoreError> {
+        let json = serde_json::to_string(meta)?;
+        let result = sqlx::query("UPDATE key_store SET metadata = ?1 WHERE id = ?2")
+            .bind(&json)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        if result.rows_affected() == 0 {
+            return Err(KeyStoreError::NotFound(id.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Get a key's structured metadata.
+    ///
+    /// `Ok(None)` when the key does not exist or its stored metadata fails
+    /// to parse (warned, never panicked). Keys created without metadata
+    /// return `Ok(Some(KeyMetadata::default()))`.
+    pub async fn get_key_metadata(&self, id: &str) -> Result<Option<KeyMetadata>, KeyStoreError> {
+        let row: Option<(Option<String>,)> = sqlx::query_as("SELECT metadata FROM key_store WHERE id = ?1")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
+
+        match row {
+            None => Ok(None),
+            Some((None,)) => Ok(Some(KeyMetadata::default())),
+            Some((Some(json),)) => match serde_json::from_str::<KeyMetadata>(&json) {
+                Ok(meta) => Ok(Some(meta)),
+                Err(e) => {
+                    warn!(key_id = %id, error = %e, "unparseable key metadata");
+                    Ok(None)
+                }
+            },
+        }
+    }
+
     /// Validate a plaintext API key by hashing and looking up the hash.
     ///
-    /// Returns `None` for revoked or missing keys. Returns `Some((id, label))`
+    /// Returns `None` for revoked, expired, or missing keys, and for keys
+    /// whose stored metadata fails to parse. Returns `Some((id, label))`
     /// for valid keys.
     pub async fn validate_key(&self, key: &str) -> Result<Option<(String, String)>, KeyStoreError> {
+        Ok(self
+            .validate_key_info(key)
+            .await?
+            .map(|info| (info.id, info.label)))
+    }
+
+    /// Validate a plaintext API key and return extended info including
+    /// structured [`KeyMetadata`] (team/budget/expiry/TPM).
+    ///
+    /// Returns `None` for revoked keys, keys whose `expires_at` (RFC 3339)
+    /// is in the past, unknown keys, and keys whose stored metadata fails
+    /// to parse (warned, fail-closed — never panicked).
+    pub async fn validate_key_info(&self, key: &str) -> Result<Option<ValidatedKeyInfo>, KeyStoreError> {
         let hash = self.hash_key(key);
 
-        let row: Option<ValidateKeyRow> =
-            sqlx::query_as("SELECT id, label, revoked_at FROM key_store WHERE key_hash = ?1")
+        let row: Option<(String, String, Option<String>, Option<String>)> =
+            sqlx::query_as("SELECT id, label, revoked_at, metadata FROM key_store WHERE key_hash = ?1")
                 .bind(&hash)
                 .fetch_optional(&self.pool)
                 .await?;
 
-        match row {
-            Some((_id, _label, Some(_revoked_at))) => {
-                // Key exists but is revoked
-                Ok(None)
-            }
-            Some((id, label, None)) => Ok(Some((id, label))),
-            None => Ok(None),
+        let Some((id, label, revoked_at, metadata_json)) = row else {
+            return Ok(None);
+        };
+        if revoked_at.is_some() {
+            // Key exists but is revoked
+            return Ok(None);
         }
+
+        let metadata = match metadata_json {
+            None => KeyMetadata::default(),
+            Some(json) => match serde_json::from_str::<KeyMetadata>(&json) {
+                Ok(meta) => meta,
+                Err(e) => {
+                    warn!(key_id = %id, error = %e, "unparseable key metadata; treating key as invalid");
+                    return Ok(None);
+                }
+            },
+        };
+
+        if let Some(expires_at) = &metadata.expires_at {
+            match chrono::DateTime::parse_from_rfc3339(expires_at) {
+                Ok(dt) if dt.with_timezone(&chrono::Utc) < chrono::Utc::now() => {
+                    return Ok(None); // Expired — treated as revoked
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    warn!(key_id = %id, expires_at = %expires_at, error = %e, "unparseable expires_at; ignoring expiry");
+                }
+            }
+        }
+
+        Ok(Some(ValidatedKeyInfo {
+            id,
+            label,
+            metadata,
+        }))
     }
 
     /// List all keys without hashes or secrets.
@@ -320,7 +438,8 @@ impl KeyStore {
 
 #[cfg(test)]
 mod tests {
-    use super::{KeyStore, KeyStoreError};
+    use super::{KeyMetadata, KeyStore, KeyStoreError};
+    use gateway_config::schema::BudgetLimits;
     use sqlx::sqlite::SqlitePool;
 
     async fn test_pool() -> SqlitePool {
@@ -589,6 +708,193 @@ mod tests {
                     .unwrap()
                     .is_some()
             );
+        }
+    }
+
+    // ===== Virtual key metadata (enterprise wave 2) =====
+
+    mod virtual_key_tests {
+        use super::*;
+
+        fn sample_meta() -> KeyMetadata {
+            KeyMetadata {
+                team: Some("team-a".to_string()),
+                budget: Some(BudgetLimits {
+                    max_cost_micros: Some(1_000_000),
+                    max_tokens: Some(50_000),
+                    max_requests: Some(100),
+                }),
+                expires_at: None,
+                tokens_per_minute: Some(500),
+            }
+        }
+
+        #[tokio::test]
+        async fn test_create_key_with_options_roundtrip() {
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+
+            let created = store
+                .create_key_with_options("vk-team-a", &sample_meta())
+                .await
+                .unwrap();
+            assert!(created.secret.is_some());
+
+            let secret = created.secret.clone().unwrap();
+            let info = store.validate_key_info(&secret).await.unwrap().unwrap();
+            assert_eq!(info.id, created.id);
+            assert_eq!(info.label, "vk-team-a");
+            assert_eq!(info.metadata.team.as_deref(), Some("team-a"));
+            assert_eq!(info.metadata.tokens_per_minute, Some(500));
+            let budget = info.metadata.budget.as_ref().unwrap();
+            assert_eq!(budget.max_cost_micros, Some(1_000_000));
+            assert_eq!(budget.max_tokens, Some(50_000));
+            assert_eq!(budget.max_requests, Some(100));
+
+            // Legacy validate_key still works on the same key.
+            let pair = store.validate_key(&secret).await.unwrap().unwrap();
+            assert_eq!(pair, (created.id.clone(), "vk-team-a".to_string()));
+        }
+
+        #[tokio::test]
+        async fn test_update_key_metadata() {
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+
+            let created = store
+                .create_key_with_options("vk-updatable", &sample_meta())
+                .await
+                .unwrap();
+
+            let updated = KeyMetadata {
+                team: Some("team-b".to_string()),
+                budget: None,
+                expires_at: Some("2030-01-01T00:00:00Z".to_string()),
+                tokens_per_minute: None,
+            };
+            store
+                .update_key_metadata(&created.id, &updated)
+                .await
+                .unwrap();
+
+            let meta = store.get_key_metadata(&created.id).await.unwrap().unwrap();
+            assert_eq!(meta.team.as_deref(), Some("team-b"));
+            assert!(meta.budget.is_none());
+            assert!(meta.tokens_per_minute.is_none());
+            assert_eq!(meta.expires_at.as_deref(), Some("2030-01-01T00:00:00Z"));
+        }
+
+        #[tokio::test]
+        async fn test_update_key_metadata_nonexistent_errors() {
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+            let result = store.update_key_metadata("nope", &sample_meta()).await;
+            assert!(matches!(result, Err(KeyStoreError::NotFound(_))));
+        }
+
+        #[tokio::test]
+        async fn test_get_key_metadata_missing_key_is_none() {
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+            assert!(store.get_key_metadata("missing").await.unwrap().is_none());
+        }
+
+        #[tokio::test]
+        async fn test_get_key_metadata_null_column_is_default() {
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+            let created = store.create_key("plain", None).await.unwrap();
+            let meta = store.get_key_metadata(&created.id).await.unwrap().unwrap();
+            assert!(meta.team.is_none());
+            assert!(meta.budget.is_none());
+            assert!(meta.expires_at.is_none());
+            assert!(meta.tokens_per_minute.is_none());
+        }
+
+        #[tokio::test]
+        async fn test_expired_key_validates_none() {
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+
+            let meta = KeyMetadata {
+                expires_at: Some("2020-01-01T00:00:00Z".to_string()),
+                ..Default::default()
+            };
+            let created = store
+                .create_key_with_options("vk-expired", &meta)
+                .await
+                .unwrap();
+            let secret = created.secret.unwrap();
+
+            assert!(store.validate_key_info(&secret).await.unwrap().is_none());
+            assert!(store.validate_key(&secret).await.unwrap().is_none());
+        }
+
+        #[tokio::test]
+        async fn test_future_expiry_still_validates() {
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+
+            let meta = KeyMetadata {
+                expires_at: Some("2030-01-01T00:00:00Z".to_string()),
+                ..Default::default()
+            };
+            let created = store
+                .create_key_with_options("vk-future", &meta)
+                .await
+                .unwrap();
+            let secret = created.secret.unwrap();
+
+            assert!(store.validate_key_info(&secret).await.unwrap().is_some());
+            assert!(store.validate_key(&secret).await.unwrap().is_some());
+        }
+
+        #[tokio::test]
+        async fn test_revoked_key_info_returns_none() {
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+
+            let created = store
+                .create_key_with_options("vk-revoked", &sample_meta())
+                .await
+                .unwrap();
+            let secret = created.secret.unwrap();
+
+            store.revoke_key(&created.id).await.unwrap();
+            assert!(store.validate_key_info(&secret).await.unwrap().is_none());
+        }
+
+        #[tokio::test]
+        async fn test_corrupt_metadata_fails_closed() {
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+
+            let created = store
+                .create_key("corrupt", Some("not-json{{"))
+                .await
+                .unwrap();
+            let secret = created.secret.unwrap();
+
+            assert!(store.validate_key_info(&secret).await.unwrap().is_none());
+            assert!(store.validate_key(&secret).await.unwrap().is_none());
+            assert!(store.get_key_metadata(&created.id).await.unwrap().is_none());
+        }
+
+        #[tokio::test]
+        async fn test_legacy_metadata_json_still_validates() {
+            // Unknown-field JSON (pre-wave-2 rows) parses as all-None metadata.
+            let pool = test_pool().await;
+            let store = KeyStore::new(pool).await.unwrap();
+            let created = store
+                .create_key("legacy", Some("{\"env\":\"prod\"}"))
+                .await
+                .unwrap();
+            let secret = created.secret.unwrap();
+
+            let info = store.validate_key_info(&secret).await.unwrap().unwrap();
+            assert!(info.metadata.team.is_none());
+            assert!(info.metadata.budget.is_none());
+            assert!(store.validate_key(&secret).await.unwrap().is_some());
         }
     }
 }

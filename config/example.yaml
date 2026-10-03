@@ -280,6 +280,89 @@ auth:
   # rate_limit:
   #   requests_per_minute: 60
 
+  # SSO/OIDC/SAML — when enabled, password login is disabled and API requests
+  # must present a valid OIDC token or SAML assertion.
+  # sso:
+  #   enabled: true
+  #   issuer_url: "https://idp.example.com/realms/gateway"
+  #   client_id: "gateway"
+  #   client_secret: "${SSO_CLIENT_SECRET}"
+  #   scopes: ["openid", "profile", "email"]
+  #   redirect_uri: "https://gateway.example.com/v1/sso/callback"
+  #   # Explicit IdP endpoints — use when OIDC discovery is unavailable
+  #   # authorization_endpoint: "https://idp.example.com/realms/gateway/protocol/openid-connect/auth"
+  #   # token_endpoint: "https://idp.example.com/realms/gateway/protocol/openid-connect/token"
+  #   # jwks_uri: "https://idp.example.com/realms/gateway/protocol/openid-connect/certs"
+  #   # SAML 2.0 alternative to OIDC
+  #   # saml:
+  #   #   metadata_url: "https://idp.example.com/realms/gateway/protocol/saml2/service-provider-metadata"
+  #   #   sso_url: "https://idp.example.com/realms/gateway/protocol/saml2/sso"
+  #   #   entity_id: "https://gateway.example.com/saml/metadata"
+  #   #   certificate: "${SAML_IDP_CERT}"
+  #   # SSO groups → gateway teams + role (synced on every login)
+  #   group_mapping:
+  #     - sso_group: "Engineering"
+  #       gateway_team: "engineering"
+  #       role: "team-lead"
+  #     - sso_group: "Data-Science"
+  #       gateway_team: "data-science"
+  #       role: "member"
+  #   default_role: "viewer"
+  #   # IdP claim → gateway attribute extraction
+  #   # attribute_mapping:
+  #   #   user_id: "sub"
+  #   #   email: "email"
+  #   #   name: "name"
+  #   #   groups: "groups"
+  #   #   department: "department"
+  #   #   job_title: "job_title"
+  #   #   custom:
+  #   #     - sso_claim: "custom:team"
+  #   #       gateway_attribute: "team_id"
+  #   # Group-based access control (GBAC): group → provider/model permissions
+  #   # group_permissions:
+  #   #   - group: "Engineering"
+  #   #     permissions:
+  #   #       - provider: "openai"
+  #   #         models: ["gpt-4", "gpt-3.5-turbo"]
+  #   #   - group: "Platform-Admins"
+  #   #     permissions:
+  #   #       - provider: "*"
+  #   #         models: ["*"]
+
+# Virtual keys with per-team budgets (per-key budgets override these defaults)
+virtual_keys:
+  # Enable virtual key features (default: false)
+  enabled: false
+  # default_budget:
+  #   max_cost_micros: 50000000    # $50.00
+  #   max_tokens: 1000000
+  #   max_requests: 10000
+  # default_tokens_per_minute: 60000
+
+# Audit logging (durable request/response audit trail)
+audit:
+  # Enable audit logging (default: false)
+  enabled: false
+  # Days to retain audit records (default: 90)
+  retention_days: 90
+  # Where audit records go: "storage" (SQLite/PostgreSQL via storage backend) or "stdout"
+  sink: "storage"
+
+# Anomaly alerting (cost spikes, high error rates)
+alerting:
+  # Enable alerting (default: false)
+  enabled: false
+  # Alert when window cost exceeds baseline by this percent (default: 200 = 3x)
+  cost_spike_percent: 200
+  # Alert when error rate exceeds this percent within the window (default: 10)
+  error_rate_percent: 10
+  # Sliding window size in seconds (default: 300)
+  window_secs: 300
+  # Minimum requests in window before alerting (default: 20)
+  min_requests: 20
+  # webhook_url: "https://hooks.example.com/alerts"
+
 # Storage/persistence configuration
 storage:
   # Backend type: "sqlite" (default, embedded), "postgres", or "mysql"

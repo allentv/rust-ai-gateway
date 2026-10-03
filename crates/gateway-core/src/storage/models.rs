@@ -17,6 +17,12 @@ pub struct User {
     pub created_at: String,
     pub updated_at: String,
     pub deactivated_at: Option<String>,
+    /// SSO department claim (if provided by the IdP).
+    pub department: Option<String>,
+    /// SSO job title claim (if provided by the IdP).
+    pub job_title: Option<String>,
+    /// JSON-encoded bag of extra SSO attributes (custom claims).
+    pub sso_attributes: Option<String>,
 }
 
 /// An invitation to join the gateway.
@@ -125,5 +131,76 @@ impl ApiKey {
         .execute(pool)
         .await?;
         Ok(())
+    }
+}
+
+/// A persisted audit log entry for an API request/response.
+///
+/// Row type for the `audit_logs` table. Mirrors the gateway-events
+/// `AuditRecord` shape but is storage-owned (gateway-core does not depend on
+/// gateway-events); wave-3 `audit-api` maps between the two.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct AuditLog {
+    pub id: String,
+    pub request_id: String,
+    /// RFC 3339 timestamp of the audited event.
+    pub timestamp: String,
+    pub user_id: Option<String>,
+    pub api_key_id: Option<String>,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub input_tokens: Option<i64>,
+    pub output_tokens: Option<i64>,
+    pub total_tokens: Option<i64>,
+    pub cost_micros: Option<i64>,
+    pub latency_ms: Option<i64>,
+    pub status_code: Option<i64>,
+    pub error: Option<String>,
+    /// RFC 3339 record-creation timestamp (used for retention purging).
+    pub created_at: String,
+}
+
+/// Filter for querying audit logs. All fields optional; unset fields are ignored.
+///
+/// `limit` defaults to 100 and is clamped to `1..=1000`; `offset` defaults to 0
+/// and is clamped to be non-negative. Clamping is applied at query time.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuditFilter {
+    /// Inclusive lower bound on `timestamp` (RFC 3339).
+    pub from: Option<String>,
+    /// Inclusive upper bound on `timestamp` (RFC 3339).
+    pub to: Option<String>,
+    pub user_id: Option<String>,
+    pub api_key_id: Option<String>,
+    pub provider: Option<String>,
+    pub status_code: Option<i64>,
+    pub limit: i64,
+    pub offset: i64,
+}
+
+impl Default for AuditFilter {
+    fn default() -> Self {
+        Self {
+            from: None,
+            to: None,
+            user_id: None,
+            api_key_id: None,
+            provider: None,
+            status_code: None,
+            limit: 100,
+            offset: 0,
+        }
+    }
+}
+
+impl AuditFilter {
+    /// `limit` clamped to the inclusive range `1..=1000`.
+    pub fn clamped_limit(&self) -> i64 {
+        self.limit.clamp(1, 1000)
+    }
+
+    /// `offset` clamped to be non-negative (saturating at 0).
+    pub fn saturating_offset(&self) -> i64 {
+        self.offset.max(0)
     }
 }

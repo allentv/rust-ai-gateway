@@ -3,6 +3,8 @@
 ## Purpose
 Provide enterprise-grade features for the AI gateway, including SSO/SAML/OIDC integration, virtual keys with per-team budgets, RBAC, audit logging, and compliance support, so enterprise teams can deploy the gateway in regulated environments.
 
+## Status: Implemented
+
 ## Requirements
 
 ### Requirement: SSO/OIDC Integration
