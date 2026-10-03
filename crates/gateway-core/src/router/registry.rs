@@ -62,6 +62,15 @@ impl ProviderRegistry {
         }
     }
 
+    /// Re-seed from static configuration, discarding all runtime state
+    /// (dynamic adds/updates and tombstones). Called on config-file reload:
+    /// file config wins over runtime CRUD (documented precedence).
+    pub fn reseed(&self, static_providers: &HashMap<String, ProviderConfig>) {
+        let mut state = self.state.write();
+        state.active = static_providers.clone();
+        state.removed_static.clear();
+    }
+
     /// Add a new provider. Fails with [`RegistryError::Duplicate`] if the
     /// name collides with an active provider. Re-adding a tombstoned name is
     /// allowed and clears the tombstone.
@@ -467,5 +476,33 @@ mod tests {
             handle.join().unwrap();
         }
         assert_eq!(registry.snapshot().len(), 5);
+    }
+
+    #[test]
+    fn test_reseed_discards_runtime_state() {
+        let mut statics = HashMap::new();
+        statics.insert("openai".to_string(), provider_config(&["gpt-4"]));
+        let registry = ProviderRegistry::new(&statics);
+
+        // Runtime mutations: dynamic add + static-origin removal.
+        registry.add("azure", provider_config(&["gpt-4o"])).unwrap();
+        registry.remove("openai").unwrap();
+        assert!(registry.tombstones().contains("openai"));
+
+        // Config reload: new static set replaces everything.
+        let mut reloaded = HashMap::new();
+        reloaded.insert("anthropic".to_string(), provider_config(&["claude"]));
+        registry.reseed(&reloaded);
+
+        let snapshot = registry.snapshot();
+        assert_eq!(snapshot.len(), 1);
+        assert!(snapshot.contains_key("anthropic"));
+        assert!(!snapshot.contains_key("openai"));
+        assert!(!snapshot.contains_key("azure"));
+        assert!(registry.tombstones().is_empty());
+
+        // A previously tombstoned name is active again after re-seed.
+        registry.add("openai", provider_config(&["gpt-4"])).unwrap();
+        assert!(registry.snapshot().contains_key("openai"));
     }
 }
