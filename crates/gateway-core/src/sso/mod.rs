@@ -227,8 +227,7 @@ mod tests {
     use super::*;
     use gateway_config::schema::{SamlConfig, SsoResourcePermission};
 
-    const FIXTURE_CERT: &str =
-        include_str!("../../../../openspec/changes/enterprise-gateway/fixtures/test-rsa-cert.pem");
+    const FIXTURE_CERT: &str = include_str!("../../fixtures/test-rsa-cert.pem");
 
     fn sso_config() -> SsoConfig {
         SsoConfig {

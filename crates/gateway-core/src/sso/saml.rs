@@ -209,22 +209,18 @@ mod tests {
     use saml_rs::raw::{LoginResponseOptions, User};
     use saml_rs::template::{LoginResponseAttribute, LoginResponseTemplate};
 
-    const FIXTURE_CERT: &str =
-        include_str!("../../../../openspec/changes/enterprise-gateway/fixtures/test-rsa-cert.pem");
+    const FIXTURE_CERT: &str = include_str!("../../fixtures/test-rsa-cert.pem");
 
     /// Test-only RSA key/cert pair that is NOT the fixture IdP pair.
     const WRONG_KEY: &str = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDkSO3XoWdUd34W\nAPiAlWN5eL0f3FcC2AsYv9CcTG0g1YFu7L1NCmVcHqD1gQiYDmrjxVPJNVWhU1sC\n2E8kMiQdnb5lMVbYVK9T3a9zfJ36ZP+JO9fe6XYsJojgSuD8pwxpu1gTKPBdrBWk\n1vhibR3hYpJTXOK+IN/BHvgZYV+EYu9m+lIfcJEUeYO2jK8tFVjwLWbbA5zycO/4\nrWDbbRLEkxDyONkh0nOeLBJjR2OCTVtpBTuA04r+FPs5ZyzBMzxmhPEU99ikrgz9\nWYWJ4Oc7ws9szzXVMpD/PqkKOuwSxECt81dc6et13u9Xj8maiR0VsP7+ck7FfoNO\nao0/IhQVAgMBAAECggEAA42PBhgg/5OMhtMlCvtIPQ/AAcrwH781DQGPQZ9+40/v\nX8aXe6d5xGFFqAyGEbfHuhvMHgmSd5xQgk7TjICrRzq5R+HotB09TVTZ8jYyTz9b\nKsufpHyFtlIzNypzLft7mfmseT/d3ddbzuD5pK6GFIfwNxPvA36HfP36Zoq5bdoE\n0TNr+RjuYcB3vuMucwt04ki3skSiPV/N1enGq5WELVA/NJI6w5/62k82y/YelA2I\nYRNbqMsGK71Ga8kmjgAzoQtvZhiPD+LkKeUYhoS9v+E/Jo96zxzE2t8wQwYmXefy\nGcjVnWKzrbqb+FLubd21FqI3owgwCc2tzYOZVD7wAQKBgQD1lHbOzWRkBAXMrnVx\nsQjJcZQYB22VdBmdJnSkzWezR9q/mES2oYlAkUbfFnIIEWMG5H1de6WvgWEVfsTF\n0cr81ySkhPVl1h9RWr1/yoMR/f8fF75uVzyBIpn3vnrOEyhh1qEnmM3+4E1cI4Aq\nrq52C675OAvXKmuQNqRxnNcDFQKBgQDt+JpO/Hy+9qOHAVUl1exz86fepFGimO8d\nLq4MBvJbw+RcMG7HrsgTWq62BFI1wDKBCh5FYt/PwBrCU1aFRAx7e4hYOa7VFFeB\nNd6tf80zdDplFimImSxIK/E1Qhwg/wdJ05KWnOBs+mP43f/e+N7uO1/SQu463uji\nOo8uv1cNAQKBgCzxoNS0Lj1HpzAQdZn7BlqnmKzVHy8M8msaUJqgpOvgqJ4L5fdu\nlMnmTIwjdXcYh4EJbBAhwu7dxMDEVIrHnFitnx0k4CxlBZJEAw5SJ66xR3GPTOCw\nwnf3tynqCFuSkf9l4lR22KxerInCTYCCO5eLB9jAcxpLvyfDeFD6nTcJAoGAMcKy\nQaH6U9QvDaPxsh+xee2RRLUHfQCNv4RrUIiDVTz5G23lPEwH+kQUFGuC5UpzRRhg\njBHIyyBYeBoFFYjNM2T5dblaHaRLR/GDxrParM+5BjpEJRQidlT58zEHwL6TP5TG\nKkhThXY2QWvqfS19MEOqHcVxG05RVDz6g8Pu6AECgYEA8VTIJmN+N/+Rr7GxpuAh\nERIwJj57cyPx9YmL2EBAjSCoIKF/SFGoslN4SzVbTVOEQV3tv7gGSJszVa3sNpg2\nkQMBDbXVm5OI3U/iRw07IRcAy2vInvlClC7ZlVhEHhTvZRpB/r70jgiyXXeOTm6R\nPwQeSKbS7vCwbJccE+a6vqc=\n-----END PRIVATE KEY-----\n";
     const WRONG_CERT: &str = "-----BEGIN CERTIFICATE-----\nMIIDGTCCAgGgAwIBAgIUGU57MWzdwBGnTTc12uEQem6sQTMwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRZ2F0ZXdheS1zc28td3JvbmcwHhcNMjYxMDAzMDk1MTAy\nWhcNMzYwOTMwMDk1MTAyWjAcMRowGAYDVQQDDBFnYXRld2F5LXNzby13cm9uZzCC\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAORI7dehZ1R3fhYA+ICVY3l4\nvR/cVwLYCxi/0JxMbSDVgW7svU0KZVweoPWBCJgOauPFU8k1VaFTWwLYTyQyJB2d\nvmUxVthUr1Pdr3N8nfpk/4k7197pdiwmiOBK4PynDGm7WBMo8F2sFaTW+GJtHeFi\nklNc4r4g38Ee+BlhX4Ri72b6Uh9wkRR5g7aMry0VWPAtZtsDnPJw7/itYNttEsST\nEPI42SHSc54sEmNHY4JNW2kFO4DTiv4U+zlnLMEzPGaE8RT32KSuDP1ZhYng5zvC\nz2zPNdUykP8+qQo67BLEQK3zV1zp63Xe71ePyZqJHRWw/v5yTsV+g05qjT8iFBUC\nAwEAAaNTMFEwHQYDVR0OBBYEFMpKUnkzwl/R2HyXMY5c+SJKRDQhMB8GA1UdIwQY\nMBaAFMpKUnkzwl/R2HyXMY5c+SJKRDQhMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\nhvcNAQELBQADggEBAMhZ2JFUOBeN/pR3BQhNNIpMEfKb2eVxqbQF7D2NKdSdDvh1\nw9iXiOMkYSFPb5y0km0dwryqKYCIozeOHcQPqwQ4kYxIrTNOQ4RFXun0jqbfl1ij\nXahHxfdWz2LHw0KFMVQfdEH/YlnTCXBl8LtpaS0cwdQZWPDCdsTU9rVy4BnyIbMX\nqwSRfDZ76Deje7B2pqyLTDIoj35Epg6nNSm0QWQXlvNZzVOwTuk+MrLGLfNaKjZk\n5hBAJ1I+yE6gJ/0DhhFZyQiTCe8ic6fqqFe1T1qfqkVeMSNUfLLMHvPNF+OLm6aI\nl43hkNT7xe9+bHtYCEBUIQWrp/piLCzpNmfafhk=\n-----END CERTIFICATE-----\n";
 
     fn fixture_key() -> String {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../openspec/changes/enterprise-gateway/fixtures/test-rsa-key.pem"
-        );
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/test-rsa-key.pem");
         std::fs::read_to_string(path).unwrap_or_else(|e| {
             panic!(
                 "test fixture key missing at {path}: {e}. Regenerate: \
-                 cd openspec/changes/enterprise-gateway/fixtures && \
+                 cd crates/gateway-core/fixtures && \
                  openssl genrsa -out test-rsa-key.pem 2048 && \
                  openssl req -new -x509 -key test-rsa-key.pem -out test-rsa-cert.pem \
                  -days 3650 -subj \"/CN=gateway-sso-test\""
