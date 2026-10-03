@@ -23,10 +23,10 @@
 
 ### Virtual Keys with Per-Team Budgets
 - [x] Add virtual key configuration to gateway-config schema (budgets, limits, team assignment) — `VirtualKeyConfig`/`BudgetLimits`; per-key team/budget metadata lands with the KeyStore extension below
-- [ ] Extend `KeyStore` (`gateway-core/src/key_store/`) with team, budget (cost/token/request), and expiration metadata
+- [x] Extend `KeyStore` (`gateway-core/src/key_store/`) with team, budget (cost/token/request), and expiration metadata — `KeyMetadata`/`ValidatedKeyInfo` + `create_key_with_options`/`update_key_metadata`/`validate_key_info` (fail-closed on revoked/expired/corrupt); budget+TPM tracking in `key_store/budget.rs` (`KeyUsageTracker`, `BudgetError`)
 - [ ] Add virtual key API endpoints to gateway-api (build on the existing `/v1/keys` handlers)
 - [ ] Implement budget enforcement in the cost meter layer (exceed → 429)
-- [ ] Add token-per-minute limits per virtual key (request-per-minute per key already ships — `AuthConfig.rate_limit`, archived `2026-09-20-rate-limit-per-key`)
+- [x] Add token-per-minute limits per virtual key (request-per-minute per key already ships — `AuthConfig.rate_limit`, archived `2026-09-20-rate-limit-per-key`) — `KeyUsageTracker` 60s token windows + `KeyRateLimiter::check_key_limits` (RPM→TPM→budget order); HTTP 429 wiring in wave 3
 - [ ] Test virtual key budget enforcement
 
 ### RBAC with Roles
