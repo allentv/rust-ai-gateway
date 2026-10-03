@@ -2,6 +2,8 @@ mod auth;
 mod cache;
 mod cost_meter;
 mod rate_limit;
+mod rbac;
+mod sso;
 
 pub(crate) use auth::auth;
 pub(crate) use cache::cache;
@@ -134,7 +136,7 @@ mod tests {
             )),
             cost_meter: Arc::new(gateway_core::middleware::CostMeter::new(&config.metering)),
             instruments: Arc::new(instruments),
-            readiness_targets: vec![],
+            readiness_targets: std::sync::RwLock::new(vec![]),
             storage: None,
             auth_manager: None,
             key_store: None,
@@ -150,6 +152,13 @@ mod tests {
             mcp_config_enabled: false,
             password_auth_disabled: false,
             governance_engine: None,
+            sso: None,
+            provider_registry: Arc::new(gateway_core::router::ProviderRegistry::new(
+                &config.providers,
+            )),
+            key_usage: Arc::new(gateway_core::key_store::budget::KeyUsageTracker::new()),
+            alerting: None,
+            audit_store: None,
             config,
         })
     }
@@ -376,7 +385,7 @@ mod tests {
             auth: Rebuildable::new(gateway_core::middleware::AuthValidator::new(vec![], true)),
             cost_meter: Arc::new(gateway_core::middleware::CostMeter::new(&config.metering)),
             instruments: Arc::new(instruments),
-            readiness_targets: vec![],
+            readiness_targets: std::sync::RwLock::new(vec![]),
             storage: None,
             auth_manager: None,
             key_store: Some(Arc::new(key_store_for_state)),
@@ -392,6 +401,13 @@ mod tests {
             mcp_config_enabled: false,
             password_auth_disabled: false,
             governance_engine: None,
+            sso: None,
+            provider_registry: Arc::new(gateway_core::router::ProviderRegistry::new(
+                &config.providers,
+            )),
+            key_usage: Arc::new(gateway_core::key_store::budget::KeyUsageTracker::new()),
+            alerting: None,
+            audit_store: None,
             config,
         });
         (state, key_store)
@@ -539,7 +555,7 @@ mod tests {
             auth: Rebuildable::new(gateway_core::middleware::AuthValidator::new(vec![], false)),
             cost_meter: Arc::new(gateway_core::middleware::CostMeter::new(&config.metering)),
             instruments: Arc::new(instruments),
-            readiness_targets: vec![],
+            readiness_targets: std::sync::RwLock::new(vec![]),
             storage: None,
             auth_manager: None,
             key_store: Some(Arc::new(key_store)),
@@ -555,6 +571,13 @@ mod tests {
             mcp_config_enabled: false,
             password_auth_disabled: false,
             governance_engine: None,
+            sso: None,
+            provider_registry: Arc::new(gateway_core::router::ProviderRegistry::new(
+                &config.providers,
+            )),
+            key_usage: Arc::new(gateway_core::key_store::budget::KeyUsageTracker::new()),
+            alerting: None,
+            audit_store: None,
             config,
         });
 

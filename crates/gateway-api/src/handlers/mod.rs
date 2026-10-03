@@ -1,3 +1,4 @@
+pub mod audit;
 pub mod auth;
 pub mod cache;
 pub mod chat;
@@ -11,6 +12,7 @@ pub mod mcp;
 pub mod models;
 pub mod providers;
 pub mod readiness;
+pub mod sso;
 pub mod usage;
 pub mod users;
 
@@ -106,11 +108,13 @@ pub(crate) mod tests {
             )),
             cost_meter: Arc::new(CostMeter::new(&config.metering)),
             instruments: Arc::new(instruments),
-            readiness_targets: config
-                .providers
-                .iter()
-                .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
-                .collect(),
+            readiness_targets: std::sync::RwLock::new(
+                config
+                    .providers
+                    .iter()
+                    .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
+                    .collect(),
+            ),
             storage: None,
             auth_manager: None,
             key_store: None,
@@ -126,6 +130,13 @@ pub(crate) mod tests {
             mcp_config_enabled: false,
             password_auth_disabled: false,
             governance_engine: None,
+            sso: None,
+            provider_registry: Arc::new(gateway_core::router::ProviderRegistry::new(
+                &config.providers,
+            )),
+            key_usage: Arc::new(gateway_core::key_store::budget::KeyUsageTracker::new()),
+            alerting: None,
+            audit_store: None,
             config: config.clone(),
         })
     }
@@ -156,7 +167,7 @@ pub(crate) mod tests {
             )),
             cost_meter: Arc::new(CostMeter::new(&config.metering)),
             instruments: Arc::new(instruments),
-            readiness_targets: vec![],
+            readiness_targets: std::sync::RwLock::new(vec![]),
             storage: None,
             auth_manager: None,
             key_store: None,
@@ -172,6 +183,13 @@ pub(crate) mod tests {
             mcp_config_enabled: false,
             password_auth_disabled: false,
             governance_engine: None,
+            sso: None,
+            provider_registry: Arc::new(gateway_core::router::ProviderRegistry::new(
+                &config.providers,
+            )),
+            key_usage: Arc::new(gateway_core::key_store::budget::KeyUsageTracker::new()),
+            alerting: None,
+            audit_store: None,
             config: config.clone(),
         })
     }
@@ -202,7 +220,7 @@ pub(crate) mod tests {
             )),
             cost_meter: Arc::new(CostMeter::new(&config.metering)),
             instruments: Arc::new(instruments),
-            readiness_targets: targets,
+            readiness_targets: std::sync::RwLock::new(targets),
             storage: None,
             auth_manager: None,
             key_store: None,
@@ -218,6 +236,94 @@ pub(crate) mod tests {
             mcp_config_enabled: false,
             password_auth_disabled: false,
             governance_engine: None,
+            sso: None,
+            provider_registry: Arc::new(gateway_core::router::ProviderRegistry::new(
+                &config.providers,
+            )),
+            key_usage: Arc::new(gateway_core::key_store::budget::KeyUsageTracker::new()),
+            alerting: None,
+            audit_store: None,
+            config: config.clone(),
+        })
+    }
+
+    /// Optional enterprise components for [`enterprise_state`]. All `None` by
+    /// default; `provider_registry`/`key_usage` always get working defaults.
+    // `allow(dead_code)`: consumed by wave-3 handler tests as they land.
+    #[allow(dead_code)]
+    #[derive(Default)]
+    pub(crate) struct EnterpriseStateOpts {
+        pub sso: Option<Arc<gateway_core::sso::SsoService>>,
+        pub alerting: Option<Arc<gateway_core::alerting::AlertingEngine>>,
+        pub audit_store: Option<Arc<gateway_core::storage::AuditStore>>,
+        pub storage: Option<Arc<dyn gateway_core::storage::StorageBackend>>,
+        pub key_store: Option<Arc<gateway_core::key_store::KeyStore>>,
+        pub jwt: Option<Arc<gateway_core::auth::jwt::JwtManager>>,
+        pub provider_registry: Option<Arc<gateway_core::router::ProviderRegistry>>,
+        pub key_usage: Option<Arc<gateway_core::key_store::budget::KeyUsageTracker>>,
+    }
+
+    /// Like [`make_state`] but with caller-supplied enterprise components.
+    // `allow(dead_code)`: consumed by wave-3 handler tests as they land.
+    #[allow(dead_code)]
+    pub(crate) async fn enterprise_state(config: &GatewayConfig, opts: EnterpriseStateOpts) -> Arc<AppState> {
+        let router = CoreRouter::new(config).expect("Failed to create test router");
+        let (_, _, instruments) =
+            gateway_core::telemetry::init(&config.telemetry).expect("telemetry init must not fail");
+        let event_bus = EventBus::new(1024);
+        let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
+        let cache_instances = Arc::new(CacheInstances::from_config(&config.cache).await.unwrap());
+        Arc::new(AppState {
+            router: Rebuildable::new(router),
+            rate_limiter: Rebuildable::new(ProviderRateLimiter::with_backend(
+                &config.providers,
+                cache_instances.rate_limit(),
+            )),
+            key_rate_limiter: Rebuildable::new(gateway_core::middleware::KeyRateLimiter::from_config(
+                config.auth.rate_limit.as_ref(),
+            )),
+            cache: Arc::new(ChatCache::from_backend(cache_instances.response().clone())),
+            session: Arc::new(SessionCache::new(cache_instances.session())),
+            cache_instances,
+            auth: Rebuildable::new(AuthValidator::new(
+                config.auth.api_keys.clone(),
+                config.auth.required,
+            )),
+            cost_meter: Arc::new(CostMeter::new(&config.metering)),
+            instruments: Arc::new(instruments),
+            readiness_targets: std::sync::RwLock::new(
+                config
+                    .providers
+                    .iter()
+                    .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
+                    .collect(),
+            ),
+            storage: opts.storage,
+            auth_manager: None,
+            key_store: opts.key_store,
+            jwt: opts.jwt,
+            usage_telemetry: Arc::new(gateway_core::usage_telemetry::UsageTelemetry::new(
+                &config.usage_telemetry,
+            )),
+            event_bus,
+            plugin_manager,
+            plugin_registry: Arc::new(PluginRegistry::new()),
+            subscription_store: Arc::new(SubscriptionStore::new()),
+            mcp_registry: Arc::new(gateway_core::mcp::McpRegistry::new()),
+            mcp_config_enabled: false,
+            password_auth_disabled: false,
+            governance_engine: None,
+            sso: opts.sso,
+            provider_registry: opts.provider_registry.unwrap_or_else(|| {
+                Arc::new(gateway_core::router::ProviderRegistry::new(
+                    &config.providers,
+                ))
+            }),
+            key_usage: opts
+                .key_usage
+                .unwrap_or_else(|| Arc::new(gateway_core::key_store::budget::KeyUsageTracker::new())),
+            alerting: opts.alerting,
+            audit_store: opts.audit_store,
             config: config.clone(),
         })
     }

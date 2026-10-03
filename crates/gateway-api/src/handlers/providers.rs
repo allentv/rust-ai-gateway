@@ -12,6 +12,8 @@ pub async fn providers_health(Extension(state): Extension<Arc<AppState>>) -> imp
     // This endpoint is registered under /v1/ which requires auth.
     let providers: Vec<serde_json::Value> = state
         .readiness_targets
+        .read()
+        .expect("readiness_targets lock poisoned")
         .iter()
         .map(|(name, base_url, _)| {
             serde_json::json!({
@@ -32,8 +34,14 @@ pub async fn provider_health_check(
     Extension(state): Extension<Arc<AppState>>,
     Path(name): Path<String>,
 ) -> impl IntoResponse {
-    // Find the provider
-    let provider = state.readiness_targets.iter().find(|(n, _, _)| n == &name);
+    // Find the provider (clone out of the lock — health check awaits below).
+    let provider = state
+        .readiness_targets
+        .read()
+        .expect("readiness_targets lock poisoned")
+        .iter()
+        .find(|(n, _, _)| n == &name)
+        .cloned();
     match provider {
         Some((name, base_url, api_key)) => {
             let url = format!("{}/models", base_url.trim_end_matches('/'));

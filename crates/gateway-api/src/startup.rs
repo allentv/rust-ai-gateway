@@ -81,11 +81,13 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
     };
 
     let router = gateway_core::router::Router::new(config).expect("Failed to create router");
-    let readiness_targets: Vec<(String, String, String)> = config
-        .providers
-        .iter()
-        .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
-        .collect();
+    let readiness_targets = std::sync::RwLock::new(
+        config
+            .providers
+            .iter()
+            .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
+            .collect::<Vec<(String, String, String)>>(),
+    );
 
     let storage = match gateway_core::storage::StorageFactory::create(&config.storage).await {
         Ok(backend) => {
@@ -236,6 +238,126 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
     // Initialize subscription store
     let subscription_store = Arc::new(SubscriptionStore::new());
 
+    // ── Enterprise components (Phase 1) ────────────────────────────────
+
+    // SSO service (OIDC/SAML). Fail fast on invalid config when enabled.
+    let sso = match config.auth.sso.as_ref() {
+        Some(sso_cfg) if sso_cfg.enabled => {
+            let metadata_xml = match sso_cfg.saml.as_ref().and_then(|s| s.metadata_url.as_ref()) {
+                Some(url) => {
+                    let resp = reqwest::get(url.as_str())
+                        .await
+                        .map_err(|e| anyhow::anyhow!("SSO SAML metadata fetch failed: {e}"))?;
+                    if !resp.status().is_success() {
+                        return Err(anyhow::anyhow!(
+                            "SSO SAML metadata fetch failed: HTTP {} from {url}",
+                            resp.status()
+                        ));
+                    }
+                    Some(
+                        resp.text()
+                            .await
+                            .map_err(|e| anyhow::anyhow!("SSO SAML metadata read failed: {e}"))?,
+                    )
+                }
+                None => None,
+            };
+            let service = match &metadata_xml {
+                Some(xml) => gateway_core::sso::SsoService::with_saml_metadata(sso_cfg, xml),
+                None => gateway_core::sso::SsoService::new(sso_cfg),
+            }
+            .map_err(|e| anyhow::anyhow!("SSO initialization failed: {e}"))?;
+            tracing::info!("SSO service initialized");
+            Some(Arc::new(service))
+        }
+        _ => None,
+    };
+
+    // Dynamic provider registry, seeded from static config.
+    let provider_registry = Arc::new(gateway_core::router::ProviderRegistry::new(
+        &config.providers,
+    ));
+
+    // Per-key budget/TPM usage tracker, seeded from existing KeyStore rows.
+    let key_usage = Arc::new(gateway_core::key_store::budget::KeyUsageTracker::new());
+    if let Some(ks) = &key_store {
+        match ks.list_keys().await {
+            Ok(rows) => {
+                let mut seeded = 0u32;
+                for row in rows.iter().filter(|r| r.revoked_at.is_none()) {
+                    if let Some(meta_json) = &row.metadata
+                        && let Ok(meta) = serde_json::from_str::<gateway_core::key_store::KeyMetadata>(meta_json)
+                    {
+                        key_usage.set_key_limits(&row.id, meta.tokens_per_minute, meta.budget);
+                        seeded = seeded.saturating_add(1);
+                    }
+                }
+                if seeded > 0 {
+                    tracing::info!(seeded, "key usage tracker limits seeded from key store");
+                }
+            }
+            Err(e) => tracing::warn!("Failed to seed key usage tracker from key store: {e}"),
+        }
+    }
+
+    // Anomaly alerting engine + periodic dispatch task.
+    let alerting = if config.alerting.enabled {
+        let engine = Arc::new(gateway_core::alerting::AlertingEngine::new(
+            &config.alerting,
+        ));
+        let channel = gateway_core::alerting::select_channel(&config.alerting);
+        let dispatch_engine = engine.clone();
+        let interval = std::time::Duration::from_secs(config.alerting.window_secs.max(1));
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(interval).await;
+                let n = gateway_core::alerting::dispatch(&dispatch_engine, channel.as_ref(), chrono::Utc::now()).await;
+                if n > 0 {
+                    tracing::info!(alerts = n, "dispatched alerting evaluations");
+                }
+            }
+        });
+        tracing::info!("Alerting engine initialized");
+        Some(engine)
+    } else {
+        None
+    };
+
+    // Persistent audit store (storage sink) + daily retention purge task.
+    let audit_store = match (&config.audit.enabled, &config.audit.sink) {
+        (true, gateway_config::schema::AuditSink::Storage) => match &storage {
+            Some(backend) => {
+                let store = Arc::new(gateway_core::storage::AuditStore::new(backend.pool()));
+                let purge_store = store.clone();
+                let retention_days = config.audit.retention_days;
+                tokio::spawn(async move {
+                    loop {
+                        tokio::time::sleep(std::time::Duration::from_secs(24 * 3600)).await;
+                        match purge_store.purge_older_than(retention_days).await {
+                            Ok(n) if n > 0 => tracing::info!(purged = n, "audit logs purged past retention"),
+                            Ok(_) => {}
+                            Err(e) => tracing::warn!("Audit log retention purge failed: {e}"),
+                        }
+                    }
+                });
+                tracing::info!(
+                    retention_days,
+                    "Audit store initialized with retention purge"
+                );
+                Some(store)
+            }
+            None => {
+                tracing::warn!("Audit logging enabled with storage sink but no storage backend — audit disabled");
+                None
+            }
+        },
+        (true, gateway_config::schema::AuditSink::Stdout) => {
+            tracing::info!("Audit logging enabled with stdout sink — no storage store");
+            None
+        }
+        (false, _) => None,
+    };
+
     Ok(Arc::new(AppState {
         router: Rebuildable::new(router),
         rate_limiter: Rebuildable::new(ProviderRateLimiter::with_backend(
@@ -268,6 +390,11 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         mcp_config_enabled: config.mcp.enabled,
         password_auth_disabled,
         governance_engine,
+        sso,
+        provider_registry,
+        key_usage,
+        alerting,
+        audit_store,
         config: config.clone(),
     }))
 }

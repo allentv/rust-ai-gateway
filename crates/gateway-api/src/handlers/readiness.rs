@@ -31,7 +31,13 @@ pub async fn readiness_check(Extension(state): Extension<Arc<AppState>>) -> (Sta
     let mut ready = Vec::new();
     let mut unreachable = Vec::new();
 
-    for (name, base_url, api_key) in &state.readiness_targets {
+    // Clone targets out of the lock — probes await inside the loop.
+    let targets = state
+        .readiness_targets
+        .read()
+        .expect("readiness_targets lock poisoned")
+        .clone();
+    for (name, base_url, api_key) in &targets {
         let url = format!("{}/models", base_url.trim_end_matches('/'));
         let mut req = client.get(&url);
         if !api_key.is_empty() {
