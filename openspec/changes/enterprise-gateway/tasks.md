@@ -11,15 +11,15 @@
 
 ### SSO/OIDC/SAML Integration
 - [x] Extend `SsoConfig` in gateway-config (`auth.rs` — exists with `enabled`/`issuer_url`/`client_id`) with scopes, client secret, IdP endpoints, and SAML metadata — landed with `group_mapping`/`attribute_mapping`/`group_permissions` config types + validation (see implementation-notes)
-- [ ] Implement OIDC token validation in gateway-core (no validation code exists today; no `openidconnect` dependency yet)
-- [ ] Add SAML assertion validation in gateway-core
+- [x] Implement OIDC token validation in gateway-core (no validation code exists today; no `openidconnect` dependency yet) — `SsoService::validate_bearer` (openidconnect discovery or explicit jwks_uri, JWKS cache, RS256 via jsonwebtoken, distinct SsoError variants); 14 offline tests with fixture-signed tokens
+- [x] Add SAML assertion validation in gateway-core — saml-rs 0.5.0 raw ServiceProvider path: XML-DSig vs IdP certs required, Destination/Recipient/audience/conditions checks, ±60s drift; 11 offline tests (replay cache documented gap on raw path)
 - [ ] Add SSO middleware to gateway-api (login callback + bearer validation; `password_auth_disabled` flag already wired in `startup.rs`)
-- [ ] Add SSO group mapping: OIDC `groups` claim / SAML groups → teams + role, with default role, per enterprise-features spec
-- [ ] Add SSO attribute extraction and custom claim mapping (sub, email, name, groups, department, job_title) per spec
-- [ ] Add group-based access control (GBAC): group → provider/model permissions per spec
+- [x] Add SSO group mapping: OIDC `groups` claim / SAML groups → teams + role, with default role, per enterprise-features spec — `apply_group_mapping` (highest-rank group wins, ties first-in-config, unmatched → default_role)
+- [x] Add SSO attribute extraction and custom claim mapping (sub, email, name, groups, department, job_title) per spec — `build_identity`/`ClaimSource` per attribute_mapping (custom sso_claim → gateway_attribute into extra/attributes; absent claims never invented)
+- [x] Add group-based access control (GBAC): group → provider/model permissions per spec — `gbac_check` (config-order scan, `*` wildcards, non-covering matched group denies, empty permissions deny-all for that group); 13 matrix tests
 - [ ] Test OIDC integration with Keycloak
 - [ ] Test SAML integration with Azure AD
-- [ ] Test group mapping, attribute extraction, and GBAC scenarios from the enterprise-features spec
+- [x] Test group mapping, attribute extraction, and GBAC scenarios from the enterprise-features spec — 57 sso:: tests (mapping 12 incl. multi-group/default/precedence, attributes incl. custom claims, GBAC matrix, OIDC valid/invalid, SAML parse/conditions/signature with fixture key)
 
 ### Virtual Keys with Per-Team Budgets
 - [x] Add virtual key configuration to gateway-config schema (budgets, limits, team assignment) — `VirtualKeyConfig`/`BudgetLimits`; per-key team/budget metadata lands with the KeyStore extension below
@@ -48,7 +48,7 @@
 
 ### Provider Management API
 - [ ] Add provider management API endpoints to gateway-api
-- [ ] Implement provider CRUD operations in gateway-core
+- [x] Implement provider CRUD operations in gateway-core — `ProviderRegistry` (validate/add/update/remove + tombstones, secret-redacted summaries) + `Router::rebuild_with_dynamic` (dynamic overrides static, removals applied); `router::` 35 tests
 - [ ] Test provider management API
 
 ## Phase 2: Web UI
