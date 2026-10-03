@@ -36,7 +36,18 @@ impl<T> Rebuildable<T> {
     pub fn replace(&self, value: T) -> T {
         // We use blocking write because config reload is infrequent and
         // short-lived. The write lock is held only for the pointer swap.
+        // Panics when called from within an async runtime thread — use
+        // [`swap`](Self::swap) there instead.
         let mut guard = self.inner.blocking_write();
+        std::mem::replace(&mut *guard, value)
+    }
+
+    /// Replace the inner value asynchronously, returning the old value.
+    ///
+    /// Safe to call from within an async runtime (request handlers, config
+    /// watcher task) — unlike [`replace`](Self::replace), which panics there.
+    pub async fn swap(&self, value: T) -> T {
+        let mut guard = self.inner.write().await;
         std::mem::replace(&mut *guard, value)
     }
 
@@ -59,7 +70,7 @@ impl<T> Rebuildable<T> {
 /// The configured rate-limit cache backend (if any) is carried across reloads
 /// via `cache_instances`, so a reload never silently degrades a distributed
 /// limiter back to the in-memory governor path.
-pub fn rebuild_all(
+pub async fn rebuild_all(
     rate_limiter: &Rebuildable<ProviderRateLimiter>,
     key_rate_limiter: &Rebuildable<KeyRateLimiter>,
     auth: &Rebuildable<AuthValidator>,
@@ -68,19 +79,19 @@ pub fn rebuild_all(
     config: &GatewayConfig,
 ) -> Result<(), GatewayError> {
     let new_rate_limiter = ProviderRateLimiter::with_backend(&config.providers, cache_instances.rate_limit());
-    rate_limiter.replace(new_rate_limiter);
+    rate_limiter.swap(new_rate_limiter).await;
     info!("Provider rate limiters rebuilt");
 
     let new_key_rate_limiter = KeyRateLimiter::from_config(config.auth.rate_limit.as_ref());
-    key_rate_limiter.replace(new_key_rate_limiter);
+    key_rate_limiter.swap(new_key_rate_limiter).await;
     info!("Key rate limiter rebuilt");
 
     let new_auth = AuthValidator::new(config.auth.api_keys.clone(), config.auth.required);
-    auth.replace(new_auth);
+    auth.swap(new_auth).await;
     info!("Auth validator rebuilt");
 
     let new_router = Router::new(config)?;
-    router.replace(new_router);
+    router.swap(new_router).await;
     info!("Router rebuilt from new config");
 
     Ok(())
@@ -185,8 +196,8 @@ mod tests {
     /// Task 3.2: a limiter backed by a `rate_limit` instance must keep that
     /// backend across `rebuild_all`, and must still reject over-limit calls.
     ///
-    /// `Rebuildable::replace` uses `blocking_write`, which must not run inside
-    /// an async context, so `rebuild_all` stays outside `block_on`.
+    /// `rebuild_all` is async (it swaps via `Rebuildable::swap`), so the whole
+    /// flow runs inside `block_on`.
     #[test]
     fn rebuild_all_carries_rate_limit_backend() {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -199,27 +210,28 @@ mod tests {
         for _ in 0..3 {
             let window = epoch_minute();
             let config = test_config();
-            let instances = rt
-                .block_on(crate::cache::CacheInstances::from_config(&config.cache))
-                .expect("registry from test config");
-
-            let limiter = ProviderRateLimiter::with_backend(&config.providers, instances.rate_limit());
-            let rate_limiter = Rebuildable::new(limiter);
-            let key_rate_limiter = Rebuildable::new(KeyRateLimiter::from_config(None));
-            let auth = Rebuildable::new(AuthValidator::new(vec![], false));
-            let router = Rebuildable::new(Router::new(&config).expect("test router"));
-
-            rebuild_all(
-                &rate_limiter,
-                &key_rate_limiter,
-                &auth,
-                &router,
-                &instances,
-                &config,
-            )
-            .expect("rebuild_all");
-
             let (has_backend, first, second) = rt.block_on(async {
+                let instances = crate::cache::CacheInstances::from_config(&config.cache)
+                    .await
+                    .expect("registry from test config");
+
+                let limiter = ProviderRateLimiter::with_backend(&config.providers, instances.rate_limit());
+                let rate_limiter = Rebuildable::new(limiter);
+                let key_rate_limiter = Rebuildable::new(KeyRateLimiter::from_config(None));
+                let auth = Rebuildable::new(AuthValidator::new(vec![], false));
+                let router = Rebuildable::new(Router::new(&config).expect("test router"));
+
+                rebuild_all(
+                    &rate_limiter,
+                    &key_rate_limiter,
+                    &auth,
+                    &router,
+                    &instances,
+                    &config,
+                )
+                .await
+                .expect("rebuild_all");
+
                 let rebuilt = rate_limiter.read().await;
                 let has_backend = rebuilt.backend().is_some();
                 let first = rebuilt.check_rate_limit("openai").await;

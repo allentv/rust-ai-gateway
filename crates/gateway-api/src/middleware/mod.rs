@@ -9,6 +9,7 @@ pub(crate) use auth::auth;
 pub(crate) use cache::cache;
 pub(crate) use cost_meter::cost_meter;
 pub(crate) use rate_limit::rate_limit;
+pub(crate) use rbac::rbac;
 
 use axum::extract::{Extension, Request};
 use axum::middleware::Next;

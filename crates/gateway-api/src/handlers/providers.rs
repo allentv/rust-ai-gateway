@@ -257,20 +257,9 @@ async fn swap_router_and_targets(state: &Arc<AppState>) -> Result<(), (StatusCod
                 })),
             )
         })?;
-    // Registry has mutated; swap in the rebuilt router. `Rebuildable::replace`
-    // uses `blocking_write`, which panics when polled on the async runtime
-    // thread — run the swap on the blocking pool (legal context for it).
-    let state_for_swap = Arc::clone(state);
-    tokio::task::spawn_blocking(move || state_for_swap.router.replace(new_router))
-        .await
-        .map_err(|err| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({
-                    "error": { "type": "router_error", "message": err.to_string() }
-                })),
-            )
-        })?;
+    // Registry has mutated; swap in the rebuilt router via the async
+    // `Rebuildable::swap` (safe on the runtime thread).
+    state.router.swap(new_router).await;
     *state
         .readiness_targets
         .write()

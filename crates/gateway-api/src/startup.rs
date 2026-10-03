@@ -35,8 +35,26 @@ pub async fn start_config_watcher(
                 &state_for_reload.router,
                 &state_for_reload.cache_instances,
                 &new_config,
-            ) {
+            )
+            .await
+            {
                 Ok(()) => {
+                    // File config wins over runtime CRUD: re-seed the provider
+                    // registry and align readiness targets. rebuild_all already
+                    // rebuilt the router from the new config; after reseed the
+                    // registry matches it exactly (runtime adds/updates and
+                    // tombstones are discarded — documented precedence).
+                    state_for_reload
+                        .provider_registry
+                        .reseed(&new_config.providers);
+                    *state_for_reload
+                        .readiness_targets
+                        .write()
+                        .expect("readiness_targets lock poisoned") = new_config
+                        .providers
+                        .iter()
+                        .map(|(name, p)| (name.clone(), p.base_url.clone(), p.api_key.clone()))
+                        .collect();
                     tracing::info!("State rebuilt successfully from new config");
                     event_bus.publish(gateway_events::types::GatewayEvent::ConfigReloaded {
                         timestamp: chrono::Utc::now(),
@@ -226,14 +244,17 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
     // Initialize plugin manager
     let plugin_manager = Arc::new(PluginManager::new(event_bus.clone()));
 
-    // Initialize plugin registry with built-in plugins
+    // Initialize plugin registry with built-in plugins. The audit-logger is
+    // registered later as a concrete instance with its storage sink wired.
     let mut plugin_registry = PluginRegistry::new();
     for (name, plugin) in gateway_events::plugins::create_builtin_plugins() {
+        if name == "audit-logger" {
+            continue;
+        }
         let priority = plugin.priority();
         plugin_registry.register(plugin, priority);
         tracing::info!(plugin = %name, priority = priority, "registered built-in plugin");
     }
-    let plugin_registry = Arc::new(plugin_registry);
 
     // Initialize subscription store
     let subscription_store = Arc::new(SubscriptionStore::new());
@@ -357,6 +378,42 @@ pub async fn init_state(config: &GatewayConfig) -> anyhow::Result<Arc<AppState>>
         }
         (false, _) => None,
     };
+
+    // Concrete audit-logger instance with the storage sink wired — replaces
+    // the inert builtin skipped above. Without audit_store (disabled or
+    // stdout sink) the plugin stays sinkless (buffer-only).
+    use gateway_events::plugin::Plugin as _;
+    let audit_plugin = Arc::new(gateway_events::plugins::AuditLoggerPlugin::new());
+    if let Some(store) = &audit_store {
+        audit_plugin.set_sink(Some(Arc::new(
+            crate::handlers::audit::StorageAuditSink::new(store.clone()),
+        )));
+        tracing::info!("Audit sink wired to storage backend");
+    }
+    let audit_priority = audit_plugin.priority();
+    plugin_registry.register(audit_plugin, audit_priority);
+    tracing::info!(priority = audit_priority, "registered audit-logger plugin");
+
+    let plugin_registry = Arc::new(plugin_registry);
+
+    // Event → plugin dispatch pump. The EventBus is a broadcast channel;
+    // registered plugins only see events when this task forwards them
+    // (otherwise the audit logger, metrics exporter, etc. are inert).
+    {
+        let mut rx = event_bus.subscribe();
+        let registry = plugin_registry.clone();
+        tokio::spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(event) => registry.dispatch(&event).await,
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                        tracing::warn!(dropped = n, "plugin dispatch lagged");
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+    }
 
     Ok(Arc::new(AppState {
         router: Rebuildable::new(router),

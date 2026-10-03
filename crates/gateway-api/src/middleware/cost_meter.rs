@@ -69,6 +69,13 @@ pub(crate) async fn cost_meter(Extension(state): Extension<Arc<AppState>>, reque
                 provider.to_string(),
             )],
         );
+        if let Some(engine) = &state.alerting {
+            engine.observe(gateway_core::alerting::Sample {
+                cost_micros: 0,
+                is_error: true,
+                at: chrono::Utc::now(),
+            });
+        }
         return response;
     }
 
@@ -112,14 +119,16 @@ pub(crate) async fn cost_meter(Extension(state): Extension<Arc<AppState>>, reque
             .record_request(&provider, prompt_tokens, completion_tokens)
             .await;
 
+        // Cost estimate is needed by both metering and alerting — compute once.
+        let token_usage = gateway_core::types::TokenUsage {
+            prompt_tokens: prompt_tokens as u32,
+            completion_tokens: completion_tokens as u32,
+            total_tokens: (prompt_tokens + completion_tokens) as u32,
+        };
+        let cost = gateway_core::pricing::estimate_cost_micros(&model, &token_usage);
+
         // Record cost/OTel metrics and response headers when metering is enabled.
         if state.cost_meter.is_enabled() {
-            let token_usage = gateway_core::types::TokenUsage {
-                prompt_tokens: prompt_tokens as u32,
-                completion_tokens: completion_tokens as u32,
-                total_tokens: (prompt_tokens + completion_tokens) as u32,
-            };
-            let cost = gateway_core::pricing::estimate_cost_micros(&model, &token_usage);
             state.cost_meter.record_estimated_cost(cost).await;
 
             state.instruments.token_total.add(
@@ -164,6 +173,15 @@ pub(crate) async fn cost_meter(Extension(state): Extension<Arc<AppState>>, reque
                     .headers
                     .insert("x-tributary-cost-micros", HeaderValue::from(cost));
             }
+        }
+
+        // Feed the alerting engine (success sample) independently of metering.
+        if let Some(engine) = &state.alerting {
+            engine.observe(gateway_core::alerting::Sample {
+                cost_micros: cost,
+                is_error: false,
+                at: chrono::Utc::now(),
+            });
         }
     }
 

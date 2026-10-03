@@ -36,6 +36,9 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, mut request
     if path == "/health"
         || path == "/ready"
         || path == "/v1/auth/login"
+        || path == "/v1/sso/login"
+        || path == "/v1/sso/callback"
+        || path == "/saml/acs"
         || path.ends_with("/accept")
         || path == "/ui"
         || path.starts_with("/ui/")
@@ -119,7 +122,21 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, mut request
         }
     }
 
-    // ── 3. All auth methods failed ─────────────────────────────────────
+    // ── 3. SSO bearer token (OIDC/SAML) ──────────────────────────────
+    // Delegated to the SSO middleware: validates the bearer via the SSO
+    // service, provisions/updates the user, applies group mapping, and
+    // inserts Claims on success — or returns its own 401.
+    if !api_key_ok
+        && state.sso.is_some()
+        && let Some(header) = &auth_header
+        && let Some(token) = header.strip_prefix("Bearer ")
+        && !token.starts_with("sk-")
+        && !token.starts_with("gw_")
+    {
+        return super::sso::sso_bearer(Extension(state.clone()), request, next).await;
+    }
+
+    // ── 4. All auth methods failed ─────────────────────────────────────
     if api_key_ok {
         return next.run(request).await;
     }

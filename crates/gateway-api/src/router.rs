@@ -6,7 +6,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::AppState;
 use crate::handlers;
-use crate::middleware::{auth, cache, cost_meter, event_publish, rate_limit};
+use crate::middleware::{auth, cache, cost_meter, event_publish, rate_limit, rbac};
 use crate::ui;
 use gateway_core::governance::middleware::GovernanceLayer;
 use handlers::mcp::require_admin_key;
@@ -54,8 +54,16 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
                 .patch(handlers::users::update_user)
                 .delete(handlers::users::delete_user),
         )
+        .route(
+            "/v1/users/:id/role",
+            axum::routing::patch(handlers::users::set_user_role),
+        )
         // Authentication
         .route("/v1/auth/login", post(handlers::auth::login))
+        // SSO (OIDC login/callback + SAML ACS)
+        .route("/v1/sso/login", get(handlers::sso::login))
+        .route("/v1/sso/callback", get(handlers::sso::callback))
+        .route("/saml/acs", post(handlers::sso::saml_acs))
         // Invitation management
         .route(
             "/v1/invitations",
@@ -74,7 +82,9 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         )
         .route(
             "/v1/keys/:id",
-            get(handlers::keys::get_key).delete(handlers::keys::revoke_key),
+            get(handlers::keys::get_key)
+                .put(handlers::keys::update_key)
+                .delete(handlers::keys::revoke_key),
         )
         .route("/v1/keys/:id/requests", get(handlers::keys::key_requests))
         // Error monitoring
@@ -88,6 +98,20 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             "/v1/providers/:name/health",
             post(handlers::providers::provider_health_check),
         )
+        // Provider management (admin via RBAC layer)
+        .route(
+            "/v1/providers",
+            get(handlers::providers::list_providers).post(handlers::providers::create_provider),
+        )
+        .route(
+            "/v1/providers/:name",
+            get(handlers::providers::get_provider)
+                .put(handlers::providers::update_provider)
+                .delete(handlers::providers::delete_provider),
+        )
+        // Audit log query + export
+        .route("/v1/audit", get(handlers::audit::list))
+        .route("/v1/audit/export", get(handlers::audit::export))
         // Event management
         .route("/events", get(handlers::events::list_event_types))
         .route(
@@ -143,6 +167,8 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
             state.clone(),
             rate_limit,
         ))
+        // RBAC: inner to auth (Claims already inserted), outer to rate_limit
+        .layer(axum::middleware::from_fn_with_state(state.clone(), rbac))
         .layer(axum::middleware::from_fn_with_state(state.clone(), auth))
         .layer(governance_layer(&state))
         .layer(axum::extract::Extension(state))
