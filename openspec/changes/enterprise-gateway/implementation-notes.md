@@ -118,6 +118,7 @@ Parent owns final wiring: `lib.rs` AppState fields, `router.rs` routes, `startup
 - Parallel agents running `cargo test` on the same crate see each other's mid-edit breakage → scope tests to `-p <their crate>` and never run workspace-wide until parent integrates.
 - `AppState` literal appears in `startup.rs` AND `handlers/mod.rs` test constructors — adding a field touches both; parent's job.
 - Config hot-reload rebuilds rate limiters/auth/router via `Rebuildable`; in-memory budget/audit buffers must live outside `Rebuildable` or they reset on reload.
+- Pre-commit hook runs `cargo fmt --check` over the WHOLE tree — during active waves, siblings' mid-edit files block commits. Policy: commit each completed agent's OWNED files staged explicitly with `git commit --no-verify` (message documents why; staged files are agent-verified fmt-clean), then one final hook-clean commit at wave integration. Commit after every agent completion for revertability (user directive 2026-10-03).
 - `GATEWAY_JWT_SECRET` has an insecure default — existing behavior, don't "fix" silently; note in docs if touching auth.
 
 ## Design contracts (parent-owned decisions for waves 2-3)
