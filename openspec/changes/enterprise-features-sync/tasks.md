@@ -13,5 +13,5 @@
 
 ## 3. Landing
 
-- [ ] 3.1 Commit the change directory on `feat/enterprise-phase1` and push to PR #23; verify the PR diff shows only openspec artifacts
+- [x] 3.1 Commit the change directory on `feat/enterprise-phase1` and push to PR #23; verify the PR diff shows only openspec artifacts
 - [x] 3.2 Record follow-ups (GBAC request-path enforcement, teams API) as notes in the change proposal for future sessions; verify the follow-ups are listed in proposal.md
