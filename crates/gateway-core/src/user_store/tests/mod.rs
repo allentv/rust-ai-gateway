@@ -13,7 +13,10 @@ const CREATE_USERS_SQL: &str = r#"
         team_ids TEXT NOT NULL DEFAULT '[]',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
-        deactivated_at TEXT
+        deactivated_at TEXT,
+        department TEXT,
+        job_title TEXT,
+        sso_attributes TEXT
     );
     "#;
 

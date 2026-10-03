@@ -155,6 +155,38 @@ impl UserStore {
         Ok(row.0)
     }
 
+    /// Set SSO attribute columns (`department`, `job_title`, `sso_attributes`)
+    /// on a user and bump `updated_at`. Returns the updated user.
+    ///
+    /// Overwrites all three columns: a `None` argument clears that column.
+    pub async fn set_sso_attributes(
+        pool: &SqlitePool,
+        user_id: &str,
+        department: Option<&str>,
+        job_title: Option<&str>,
+        sso_attributes_json: Option<&str>,
+    ) -> Result<User, sqlx::Error> {
+        let now = Utc::now().to_rfc3339();
+        sqlx::query_as::<_, User>(
+            r#"
+            UPDATE users
+            SET department = ?1,
+                job_title = ?2,
+                sso_attributes = ?3,
+                updated_at = ?4
+            WHERE id = ?5
+            RETURNING *
+            "#,
+        )
+        .bind(department)
+        .bind(job_title)
+        .bind(sso_attributes_json)
+        .bind(&now)
+        .bind(user_id)
+        .fetch_one(pool)
+        .await
+    }
+
     /// On SSO login, look up existing user by email (case-insensitive).
     /// If found: set sso_subject, sso_idp, auth_method='merged'. Preserve role/team_ids.
     /// If not found: create new user with auth_method='sso'.

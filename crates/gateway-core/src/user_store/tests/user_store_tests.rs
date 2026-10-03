@@ -179,3 +179,58 @@ async fn test_user_list_all_ordering() {
     assert!(emails.contains(&"z@test.com"));
     assert!(emails.contains(&"a@test.com"));
 }
+
+#[tokio::test]
+async fn test_set_sso_attributes_roundtrip() {
+    let pool = test_pool().await;
+    let user = UserStore::create_user(&pool, "sso-attrs@test.com", None, "Sso", "member", "sso")
+        .await
+        .unwrap();
+    // Newly created users have NULL attribute columns.
+    assert!(user.department.is_none());
+    assert!(user.job_title.is_none());
+    assert!(user.sso_attributes.is_none());
+
+    let attrs = r#"{"team_id":"platform","level":5}"#;
+    let updated = UserStore::set_sso_attributes(
+        &pool,
+        &user.id,
+        Some("Engineering"),
+        Some("Backend Engineer"),
+        Some(attrs),
+    )
+    .await
+    .expect("set failed");
+
+    assert_eq!(updated.department.as_deref(), Some("Engineering"));
+    assert_eq!(updated.job_title.as_deref(), Some("Backend Engineer"));
+    assert_eq!(updated.sso_attributes.as_deref(), Some(attrs));
+    // updated_at is bumped, other fields preserved.
+    assert_eq!(updated.id, user.id);
+    assert_eq!(updated.email, "sso-attrs@test.com");
+
+    // Persists across a fresh read.
+    let fetched = UserStore::get_user(&pool, &user.id).await.unwrap().unwrap();
+    assert_eq!(fetched.department.as_deref(), Some("Engineering"));
+    assert_eq!(fetched.job_title.as_deref(), Some("Backend Engineer"));
+    assert_eq!(fetched.sso_attributes.as_deref(), Some(attrs));
+}
+
+#[tokio::test]
+async fn test_set_sso_attributes_none_clears() {
+    let pool = test_pool().await;
+    let user = UserStore::create_user(&pool, "clear@test.com", None, "C", "member", "sso")
+        .await
+        .unwrap();
+    UserStore::set_sso_attributes(&pool, &user.id, Some("Eng"), Some("Dev"), Some("{}"))
+        .await
+        .unwrap();
+
+    // Overwrite semantics: passing None clears the column.
+    let cleared = UserStore::set_sso_attributes(&pool, &user.id, None, None, None)
+        .await
+        .unwrap();
+    assert!(cleared.department.is_none());
+    assert!(cleared.job_title.is_none());
+    assert!(cleared.sso_attributes.is_none());
+}

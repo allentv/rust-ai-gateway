@@ -103,6 +103,27 @@ impl StoragePool {
     pub fn as_pool(&self) -> &sqlx::sqlite::SqlitePool {
         self.sqlite()
     }
+
+    /// Which concrete backend this pool wraps.
+    pub fn kind(&self) -> PoolKind {
+        match &self.inner {
+            StoragePoolInner::Sqlite(_) => PoolKind::Sqlite,
+            #[cfg(feature = "storage-postgres")]
+            StoragePoolInner::Postgres(_) => PoolKind::Postgres,
+            #[cfg(feature = "storage-mysql")]
+            StoragePoolInner::Mysql(_) => PoolKind::Mysql,
+        }
+    }
+}
+
+/// Discriminant for the concrete backend behind a [`StoragePool`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PoolKind {
+    Sqlite,
+    #[cfg(feature = "storage-postgres")]
+    Postgres,
+    #[cfg(feature = "storage-mysql")]
+    Mysql,
 }
 
 impl fmt::Debug for StoragePool {
@@ -137,4 +158,8 @@ pub enum StorageError {
     /// Database is unreachable.
     #[error("database health check failed: {0}")]
     HealthCheckError(String),
+
+    /// Serialization/deserialization failed (e.g. JSON/CSV export).
+    #[error("serialization error: {0}")]
+    Serialization(String),
 }

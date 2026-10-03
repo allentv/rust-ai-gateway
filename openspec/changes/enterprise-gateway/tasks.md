@@ -38,7 +38,7 @@
 ### Audit Logging
 - [x] Add audit log configuration to gateway-config schema (retention, sink) — `AuditLogConfig` + `AuditSink` enum
 - [x] Extend `AuditLoggerPlugin` (`gateway-events` — currently tracing-only) to emit structured audit records — `AuditRecord` + `AuditSink` trait + bounded buffer + `set_sink`/`recent` (92 tests in gateway-events)
-- [ ] Persist audit records to the storage backend (SQLite/PostgreSQL via persistence-layer; ClickHouse remains a spec-listed option)
+- [x] Persist audit records to the storage backend (SQLite/PostgreSQL via persistence-layer; ClickHouse remains a spec-listed option) — `AuditStore`/`AuditLog`/`AuditFilter` + `logs_to_json`/`logs_to_csv`; audit_logs DDL on all 3 backends (PG/MySQL stub gap closed for this table); SSO user columns migration; storage:: 25 tests
 - [ ] Add audit log API endpoints to gateway-api (query, filter, JSON/CSV export per spec)
 - [ ] Test audit logging with request/response metadata (request ID, user, key, provider, model, tokens, cost, latency, status)
 
