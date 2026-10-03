@@ -144,21 +144,17 @@ fn parse_filter(params: &HashMap<String, String>) -> Result<AuditFilter, FilterE
         }
     }
 
-    let mut filter = AuditFilter::default();
-    filter.from = params.get("from").cloned();
-    filter.to = params.get("to").cloned();
-    filter.user_id = params.get("user").cloned();
-    filter.api_key_id = params.get("key").cloned();
-    filter.provider = params.get("provider").cloned();
-    if let Some(status) = parse_optional_i64(params, "status")? {
-        filter.status_code = Some(status);
-    }
-    if let Some(limit) = parse_optional_i64(params, "limit")? {
-        filter.limit = limit;
-    }
-    if let Some(offset) = parse_optional_i64(params, "offset")? {
-        filter.offset = offset;
-    }
+    let defaults = AuditFilter::default();
+    let filter = AuditFilter {
+        from: params.get("from").cloned(),
+        to: params.get("to").cloned(),
+        user_id: params.get("user").cloned(),
+        api_key_id: params.get("key").cloned(),
+        provider: params.get("provider").cloned(),
+        status_code: parse_optional_i64(params, "status")?,
+        limit: parse_optional_i64(params, "limit")?.unwrap_or(defaults.limit),
+        offset: parse_optional_i64(params, "offset")?.unwrap_or(defaults.offset),
+    };
     Ok(filter)
 }
 

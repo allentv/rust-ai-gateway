@@ -13,7 +13,7 @@
 - [x] Extend `SsoConfig` in gateway-config (`auth.rs` — exists with `enabled`/`issuer_url`/`client_id`) with scopes, client secret, IdP endpoints, and SAML metadata — landed with `group_mapping`/`attribute_mapping`/`group_permissions` config types + validation (see implementation-notes)
 - [x] Implement OIDC token validation in gateway-core (no validation code exists today; no `openidconnect` dependency yet) — `SsoService::validate_bearer` (openidconnect discovery or explicit jwks_uri, JWKS cache, RS256 via jsonwebtoken, distinct SsoError variants); 14 offline tests with fixture-signed tokens
 - [x] Add SAML assertion validation in gateway-core — saml-rs 0.5.0 raw ServiceProvider path: XML-DSig vs IdP certs required, Destination/Recipient/audience/conditions checks, ±60s drift; 11 offline tests (replay cache documented gap on raw path)
-- [ ] Add SSO middleware to gateway-api (login callback + bearer validation; `password_auth_disabled` flag already wired in `startup.rs`)
+- [x] Add SSO middleware to gateway-api (login callback + bearer validation; `password_auth_disabled` flag already wired in `startup.rs`) — wave 3: `middleware/sso.rs::sso_bearer` + `handlers/sso.rs` (login/callback/SAML ACS) + auth.rs delegation; 17 tests
 - [x] Add SSO group mapping: OIDC `groups` claim / SAML groups → teams + role, with default role, per enterprise-features spec — `apply_group_mapping` (highest-rank group wins, ties first-in-config, unmatched → default_role)
 - [x] Add SSO attribute extraction and custom claim mapping (sub, email, name, groups, department, job_title) per spec — `build_identity`/`ClaimSource` per attribute_mapping (custom sso_claim → gateway_attribute into extra/attributes; absent claims never invented)
 - [x] Add group-based access control (GBAC): group → provider/model permissions per spec — `gbac_check` (config-order scan, `*` wildcards, non-covering matched group denies, empty permissions deny-all for that group); 13 matrix tests
@@ -24,32 +24,32 @@
 ### Virtual Keys with Per-Team Budgets
 - [x] Add virtual key configuration to gateway-config schema (budgets, limits, team assignment) — `VirtualKeyConfig`/`BudgetLimits`; per-key team/budget metadata lands with the KeyStore extension below
 - [x] Extend `KeyStore` (`gateway-core/src/key_store/`) with team, budget (cost/token/request), and expiration metadata — `KeyMetadata`/`ValidatedKeyInfo` + `create_key_with_options`/`update_key_metadata`/`validate_key_info` (fail-closed on revoked/expired/corrupt); budget+TPM tracking in `key_store/budget.rs` (`KeyUsageTracker`, `BudgetError`)
-- [ ] Add virtual key API endpoints to gateway-api (build on the existing `/v1/keys` handlers)
-- [ ] Implement budget enforcement in the cost meter layer (exceed → 429)
+- [x] Add virtual key API endpoints to gateway-api (build on the existing `/v1/keys` handlers) — wave 3: create/list/get + PUT /v1/keys/:id with team/budget/expires_at/tokens_per_minute; defaults from `config.virtual_keys`
+- [x] Implement budget enforcement in the cost meter layer (exceed → 429) — wave 3: enforced in `middleware/rate_limit.rs` (pre-handler `key_usage.check` → 429 + Retry-After; `budget_exceeded`/`rate_limit_exceeded` body types); usage recorded post-response from cost-meter data
 - [x] Add token-per-minute limits per virtual key (request-per-minute per key already ships — `AuthConfig.rate_limit`, archived `2026-09-20-rate-limit-per-key`) — `KeyUsageTracker` 60s token windows + `KeyRateLimiter::check_key_limits` (RPM→TPM→budget order); HTTP 429 wiring in wave 3
-- [ ] Test virtual key budget enforcement
+- [x] Test virtual key budget enforcement — wave 3: 7 keys.rs tests + 4 rate_limit.rs tests (TPM 429, budget 429, defaults, tracker seed/clear, stream passthrough)
 
 ### RBAC with Roles
 - [x] Define a route → role permission map (admin, team-lead, member, viewer) covering all management endpoints — `gateway-core/src/rbac/` (`required_role`/`authorize`/`can_manage_key`, fail-closed for unknown routes; ranks admin=3/team-lead=2/member=1/viewer=0)
-- [ ] Implement role enforcement middleware in gateway-api extending the existing `require_admin` pattern (`handlers/users.rs`) to cover `team-lead`/`member`/`viewer`
-- [ ] Add role assignment API endpoints to gateway-api (roles on users/teams)
-- [ ] Test RBAC with admin, team-lead, member, viewer roles (positive paths + 403s)
+- [x] Implement role enforcement middleware in gateway-api extending the existing `require_admin` pattern (`handlers/users.rs`) to cover `team-lead`/`member`/`viewer` — wave 3: `middleware/rbac.rs` (Claims→authorize; 403 forbidden; pass-through without Claims), wired between auth and rate_limit; 8 tests
+- [x] Add role assignment API endpoints to gateway-api (roles on users/teams) — wave 3: PATCH /v1/users/:id/role (admin, validates via `rbac::Role`); 4 tests
+- [x] Test RBAC with admin, team-lead, member, viewer roles (positive paths + 403s) — wave 3: 12 tests across rbac middleware + role endpoint
 
 ### Audit Logging
 - [x] Add audit log configuration to gateway-config schema (retention, sink) — `AuditLogConfig` + `AuditSink` enum
 - [x] Extend `AuditLoggerPlugin` (`gateway-events` — currently tracing-only) to emit structured audit records — `AuditRecord` + `AuditSink` trait + bounded buffer + `set_sink`/`recent` (92 tests in gateway-events)
 - [x] Persist audit records to the storage backend (SQLite/PostgreSQL via persistence-layer; ClickHouse remains a spec-listed option) — `AuditStore`/`AuditLog`/`AuditFilter` + `logs_to_json`/`logs_to_csv`; audit_logs DDL on all 3 backends (PG/MySQL stub gap closed for this table); SSO user columns migration; storage:: 25 tests
-- [ ] Add audit log API endpoints to gateway-api (query, filter, JSON/CSV export per spec)
-- [ ] Test audit logging with request/response metadata (request ID, user, key, provider, model, tokens, cost, latency, status)
+- [x] Add audit log API endpoints to gateway-api (query, filter, JSON/CSV export per spec) — wave 3: GET /v1/audit + GET /v1/audit/export; `StorageAuditSink` wired to `AuditLoggerPlugin::set_sink` at startup; 10 tests
+- [x] Test audit logging with request/response metadata (request ID, user, key, provider, model, tokens, cost, latency, status) — wave 3: sink roundtrip + filter/export tests; end-to-end event→sink covered by gateway-events plugin tests + dispatch pump
 
 ### Monitoring and Alerting
-- [ ] Add anomaly alerting (cost spikes, high error rates) via a configured channel per the enterprise-features spec (Prometheus metrics already ship)
-- [ ] Test alerting on configured anomaly thresholds
+- [x] Add anomaly alerting (cost spikes, high error rates) via a configured channel per the enterprise-features spec (Prometheus metrics already ship) — `AlertingEngine` + webhook/log channels (wave 2); wave 3 wiring: cost_meter `observe` samples + periodic `dispatch` task in startup
+- [x] Test alerting on configured anomaly thresholds — wave-2 engine tests (error-rate boundary, cost-spike halving, min_requests gate, live TcpListener webhook 200/500)
 
 ### Provider Management API
-- [ ] Add provider management API endpoints to gateway-api
+- [x] Add provider management API endpoints to gateway-api — wave 3: GET/POST /v1/providers, GET/PUT/DELETE /v1/providers/:name (registry CRUD → router swap → readiness targets sync; ProviderAdded/Removed events; secrets redacted); 13 tests
 - [x] Implement provider CRUD operations in gateway-core — `ProviderRegistry` (validate/add/update/remove + tombstones, secret-redacted summaries) + `Router::rebuild_with_dynamic` (dynamic overrides static, removals applied); `router::` 35 tests
-- [ ] Test provider management API
+- [x] Test provider management API — wave 3: 11 handler tests (CRUD matrix, 409/400/404, event assertions)
 
 ## Phase 2: Web UI
 
@@ -203,10 +203,10 @@
 ## Verification
 
 ### Phase 1 Verification
-- [ ] Run `mise run check` to verify lint, format, and tests
-- [ ] Run `cargo test --workspace` to verify all tests pass
-- [ ] Run `cargo clippy --workspace -- -D warnings` to verify no warnings
-- [ ] Run `cargo fmt --check` to verify formatting
+- [x] Run `mise run check` to verify lint, format, and tests — green after wave 3 (898 nextest + doctests)
+- [x] Run `cargo test --workspace` to verify all tests pass — 900 passed / 0 failed / 3 ignored (gateway-api 111, gateway-config 191, gateway-core 504, gateway-events 92, +2 doctests)
+- [x] Run `cargo clippy --workspace -- -D warnings` to verify no warnings — clean (--all-targets)
+- [x] Run `cargo fmt --check` to verify formatting — clean
 
 ### Phase 2 Verification
 - [ ] Run `mise run check` to verify lint, format, and tests
