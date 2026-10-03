@@ -17,8 +17,8 @@
 - [x] Add SSO group mapping: OIDC `groups` claim / SAML groups → teams + role, with default role, per enterprise-features spec — `apply_group_mapping` (highest-rank group wins, ties first-in-config, unmatched → default_role)
 - [x] Add SSO attribute extraction and custom claim mapping (sub, email, name, groups, department, job_title) per spec — `build_identity`/`ClaimSource` per attribute_mapping (custom sso_claim → gateway_attribute into extra/attributes; absent claims never invented)
 - [x] Add group-based access control (GBAC): group → provider/model permissions per spec — `gbac_check` (config-order scan, `*` wildcards, non-covering matched group denies, empty permissions deny-all for that group); 13 matrix tests
-- [ ] Test OIDC integration with Keycloak
-- [ ] Test SAML integration with Azure AD
+- [ ] Test OIDC integration with Keycloak — **DEFERRED 2026-10-03** at archive time (user decision): offline fixture-token coverage shipped; live Keycloak via docker is a follow-up outside this change
+- [ ] Test SAML integration with Azure AD — **DEFERRED 2026-10-03** at archive time (user decision): requires an Azure AD tenant; manual/live follow-up outside this change
 - [x] Test group mapping, attribute extraction, and GBAC scenarios from the enterprise-features spec — 57 sso:: tests (mapping 12 incl. multi-group/default/precedence, attributes incl. custom claims, GBAC matrix, OIDC valid/invalid, SAML parse/conditions/signature with fixture key)
 
 ### Virtual Keys with Per-Team Budgets
