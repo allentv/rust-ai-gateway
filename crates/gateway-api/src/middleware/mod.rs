@@ -103,6 +103,9 @@ mod tests {
             events: gateway_config::schema::EventConfig::default(),
             mcp: Default::default(),
             governance: None,
+            virtual_keys: Default::default(),
+            audit: Default::default(),
+            alerting: Default::default(),
         }
     }
 

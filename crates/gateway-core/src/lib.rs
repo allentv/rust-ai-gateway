@@ -1,4 +1,5 @@
 pub mod a2a;
+pub mod alerting;
 pub mod auth;
 pub mod cache;
 pub mod config;
@@ -10,7 +11,9 @@ pub mod mcp;
 pub mod middleware;
 pub mod pricing;
 pub mod providers;
+pub mod rbac;
 pub mod router;
+pub mod sso;
 pub mod storage;
 pub mod telemetry;
 pub mod types;

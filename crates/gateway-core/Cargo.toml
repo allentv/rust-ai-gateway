@@ -38,6 +38,8 @@ hex.workspace = true
 rand.workspace = true
 base64-url.workspace = true
 jsonwebtoken.workspace = true
+openidconnect.workspace = true
+saml-rs.workspace = true
 bcrypt.workspace = true
 utoipa = { workspace = true, optional = true }
 

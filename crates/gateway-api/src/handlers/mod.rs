@@ -75,6 +75,9 @@ pub(crate) mod tests {
             events: Default::default(),
             mcp: Default::default(),
             governance: None,
+            virtual_keys: Default::default(),
+            audit: Default::default(),
+            alerting: Default::default(),
         }
     }
 

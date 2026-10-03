@@ -1,0 +1,170 @@
+# Enterprise Gateway — Phase 1 Implementation Notes
+
+> Living document. Written 2026-10-03 by the Phase 1 kickoff session. Future agents:
+> read this + `tasks.md` + `openspec/specs/enterprise-features/spec.md` before touching code.
+> Update the Status Log at the bottom as you complete work.
+
+## Environment
+
+- Worktree: `/home/allen/workspace/github/rust-ai-gateway-enterprise`, branch `feat/enterprise-phase1`, based on `3f4c01a`.
+- UI `dist/` already built in this worktree (`pnpm install --frozen-lockfile && pnpm build` in `crates/gateway-api/src/ui`) — **required** for `gateway-api` to compile (`rust_embed`).
+- Rust 1.96.0 / edition 2021. Scoped test commands only while parallel agents run: `cargo test -p <crate>`.
+
+## Phase 1 scope (from tasks.md)
+
+Six workstreams, ~30 code tasks + verification: SSO/OIDC/SAML (10), Virtual keys (6), RBAC (4), Audit logging (5), Monitoring/alerting (2), Provider management API (3). Phase 3 (MCP) already delivered via archived change `2026-09-27-mcp-gateway`. Phases 2/4/5 (Web UI, A2A, kagent) are out of scope here.
+
+## Design constraints (from design.md + user directives)
+
+1. Modules in existing crates — no new crates except `gateway-kagent` (Phase 5). SSO/RBAC/audit/virtual keys → `gateway-core` modules + `gateway-api` handlers.
+2. **Zero file overlap between concurrent subagents** (user directive — overlapping edits cause undefined behavior). Ownership map below; parent session owns all shared/integration files.
+3. Feature flags: design.md says `enterprise` cargo feature; not yet decided whether Phase 1 ships gated or ungated — default to ungated modules (matches MCP precedent), revisit at Phase 2.
+
+## Crate decisions (verified via `cargo info`, 2026-10-03)
+
+- OIDC: `openidconnect = "4.0.1"` — default features `[reqwest, rustls-tls]` match the workspace (reqwest 0.12 + rustls). Add with `default-features = false, features = ["reqwest", "rustls-tls"]` in workspace deps for explicitness. rust-version 1.65, MIT.
+- SAML: avoid `samael` (default features pull `xmlsec` → libxml C build chain). Pure-Rust options verified: `saml-rs 0.5.0` and its maintained fork `risaml 0.7.0` (both rust-version 1.88, MIT). **Both have heavy default crypto feature sets** (post-quantum, pkcs11) — pin `default-features = false, features = ["crypto-rustcrypto"]` to keep the build lean. Recommended: `saml-rs` with `crypto-rustcrypto` only; fall back to `risaml` if the saml-rs assertion-validation API proves insufficient. Verify SP assertion-validation surface before wiring (wave-2 SSO agent's job). Workspace already has `jsonwebtoken 10` (rust_crypto), `sha2`, `base64-url`.
+- New workspace deps go in root `Cargo.toml` `[workspace.dependencies]` + `workspace = true` in crates — parent session adds these; subagents MUST NOT edit Cargo.toml.
+
+## Codebase research (verified facts, file:line where known)
+
+### Config (`gateway-config`)
+- `SsoConfig` stub: `crates/gateway-config/src/schema/auth.rs` — `{enabled, issuer_url, client_id}`, nested at `AuthConfig.sso: Option<SsoConfig>`. `startup.rs` reads `config.auth.sso` for `password_auth_disabled` — keep nesting.
+- `GatewayConfig` in `schema/mod.rs`; every new field MUST be `#[serde(default)]` (partial-config tests depend on it).
+- Validation: `validation/mod.rs::validate()` returns `ConfigError::Validation(String)` — extend in that style.
+- Schema split by domain: `auth.rs`, `core.rs`, `events.rs`, `governance.rs`, `mcp.rs`, `observability.rs`. `ProviderConfig` lives in `core.rs:287`.
+
+### KeyStore / virtual keys (`gateway-core`)
+- `crates/gateway-core/src/key_store/mod.rs` (594 ln): SQLite pool, SHA-256 + per-instance salt, table `key_store(id, label UNIQUE, key_hash, key_prefix, created_at, revoked_at, metadata TEXT)`. `validate_key -> Option<(id, label)>`; `create_key(label, metadata: Option<&str>)`. The `metadata` TEXT column can carry team/budget JSON without a migration; expiration/budget enforcement needs new columns or metadata parsing — decide in wave 2.
+- Auth middleware (`gateway-api/src/middleware/auth.rs`) inserts `ValidatedApiKey { key_id, label }` into request extensions on success. **This is the hook for budget/TPM enforcement.**
+- Per-key RPM already ships: `KeyRateLimiter` (governor `DefaultKeyedRateLimiter<String>`, `gateway-core/src/middleware/mod.rs:198`), checked in `rate_limit` middleware → returns 429 + `Retry-After`. Virtual keys add **TPM + budget**, not RPM.
+- Budget enforcement point: `gateway-api/src/middleware/cost_meter.rs` (parses ChatRequest, reads response usage) or `rate_limit` middleware (runs earlier, has key + provider). Spec: exceed → 429.
+- `RateLimitConfig` (requests_per_minute/tokens_per_minute) already exists in config.
+
+### RBAC (`gateway-api` / `gateway-core`)
+- Roles `admin`/`team-lead`/`member`/`viewer` already in `users.role`; `Claims { sub, role, exp }` in `gateway-core/src/auth/jwt.rs` (jsonwebtoken, HS256, secret `GATEWAY_JWT_SECRET` env, default placeholder — insecure default is existing behavior).
+- Only enforcement today: `require_admin(&Claims)` in `handlers/users.rs:60`. Extend to a route→role map + middleware. JWT claims are inserted into request extensions by auth middleware; API-key requests have NO claims — RBAC applies to user/JWT-authenticated management endpoints.
+
+### SSO building blocks (`gateway-core`)
+- `UserStore::merge_or_create_sso_user(pool, email, display_name, sso_subject, sso_idp)` — `user_store/mod.rs:162` — email-match merge already implemented (preserves role/team_ids; creates `auth_method='sso'` user with role `member`). SSO work builds on this.
+- `users.team_ids` is a TEXT JSON array; no separate teams table yet (team management API is Phase 2 territory; group mapping writes team_ids).
+
+### Audit logging
+- `gateway-events/src/plugins/audit_logger.rs`: tracing-only today. Config struct `AuditLoggerConfig { min_level }`.
+- `GatewayEvent` variants with request lifecycle: `RequestReceived{request_id, context: EventContext}`, `ResponseReceived{provider, latency_ms, tokens_used}`, `ResponseSent{status_code}`, `ErrorOccurred{error, retryable}`. `EventContext { event_type, timestamp, trace_id, metadata: HashMap<String, Value> }` — metadata is the place user_id/api_key appear if present.
+- Design decision 5: persist audit records via the shared storage backend; queryable API + JSON/CSV export.
+
+### Storage (`gateway-core/src/storage`)
+- `StorageBackend` trait: `run_migrations()`, `pool() -> &StoragePool`, `health_check()`. `StoragePool` enum: Sqlite (always), Postgres/MySQL (feature-gated `storage-postgres`/`storage-mysql`).
+- SQLite migrations (`storage/sqlite.rs`): `schema_migrations`, `users`, `api_keys`, `invitations`, `key_store`, `meta` — full DDL inline.
+- **GAP**: `postgres.rs`/`mysql.rs` `run_migrations()` only create `schema_migrations` — no domain tables. Audit persistence on PG/MySQL needs DDL added there (or audit is SQLite-first; flag in wave 2 decision).
+- Handlers reach SQLite via `get_pool(state) -> &SqlitePool` pattern (`handlers/users.rs`) using `state.storage`.
+
+### API surface (`gateway-api`)
+- `AppState` (`lib.rs`): `Rebuildable<Router/rate_limiter/key_rate_limiter/auth>`; `Option<Arc<...>>` for `storage/auth_manager/key_store/jwt`; `config: GatewayConfig`. New enterprise state: put rebuild-sensitive parts in `Rebuildable`, long-lived counters/registries as plain `Arc` (survive config reloads — see `startup.rs::start_config_watcher` rebuild path).
+- Router (`router.rs`): route table + layer stack order (outer→inner): cors, trace, event_publish, cache, cost_meter, rate_limit, auth, governance. Management endpoints nest under `/v1/...`; admin-gated MCP routes use `require_admin_key` pattern (`handlers/mcp.rs`).
+- Test helpers (`handlers/mod.rs #[cfg(test)]`): `test_config()`, `make_state()`, `empty_router_state()`, `state_with_readiness_targets()`, `body_json()` — `pub(crate)`, reused by all handler tests. New AppState fields MUST be added to all constructors.
+- `init_state` (`startup.rs`): storage→KeyStore→AuthManager→JWT→users bootstrap (default admin `admin@tributaryproxy.com`/`changeme`)→governance→event bus/plugins→AppState literal. New enterprise components initialize here.
+
+### Conventions (AGENTS.md, binding)
+- Inline `#[cfg(test)] mod tests` at file bottom; max 400 lines per test module; `use super::*;`.
+- `cargo clippy --workspace -- -D warnings`; `cargo fmt`; max width ~120.
+- Never hold Mutex across `.await`; `saturating_*`/`checked_*` arithmetic; no `as` narrowing casts; `thiserror` for lib errors; `#[serde(default)]` on new config fields.
+
+## Wave plan + file-ownership map
+
+Parent session = integration owner: root `Cargo.toml`, all `crates/*/Cargo.toml`, `gateway-api/src/lib.rs`, `router.rs`, `startup.rs`, `middleware/mod.rs`, `handlers/mod.rs`, `openspec/**`, git. Subagents own only their listed files; **never** edit outside the list.
+
+### Wave 1 (running as of 2026-10-03)
+| Agent | Owns |
+|---|---|
+| `config-schema` | `gateway-config/src/schema/{auth.rs, virtual_keys.rs*, audit.rs*, observability.rs, mod.rs}`, `validation/mod.rs` |
+| `audit-plugin` | `gateway-events/src/plugins/audit_logger.rs`, `types.rs`, one re-export line in `plugins/mod.rs` |
+
+Contracts they must report back (later waves code against these exact names):
+- `SsoConfig` extended fields + `SamlConfig`, `SsoGroupMapping`, `SsoAttributeMapping`, `SsoCustomAttribute`, `SsoGroupPermission`, `SsoResourcePermission`
+- `VirtualKeyConfig { enabled, default_budget: Option<BudgetLimits>, default_tokens_per_minute }`, `BudgetLimits { max_cost_micros, max_tokens, max_requests }`
+- `AuditLogConfig { enabled, retention_days, sink: AuditSink{Storage,Stdout} }`, `AlertingConfig { enabled, cost_spike_percent, error_rate_percent, window_secs, min_requests, webhook_url }`
+- `AuditRecord` (request_id, timestamp, user_id, api_key_id, provider, model, input/output/total_tokens, cost_micros, latency_ms, status_code, error), `trait AuditSink { fn record(&self, &AuditRecord) }`, `AuditLoggerPlugin::{recent, set_sink}`
+
+### Wave 2 (after wave 1 lands — gateway-core, one agent per row, disjoint dirs)
+| Agent | Owns | Notes |
+|---|---|---|
+| sso | NEW `gateway-core/src/sso/` (mod.rs, oidc.rs, saml.rs, mapping.rs, gbac.rs) | openidconnect/saml-rs validation; group mapping → team_ids + role; GBAC permission checks; uses `merge_or_create_sso_user` at API layer |
+| virtual-keys | `gateway-core/src/key_store/mod.rs` + NEW `key_store/budget.rs` | team/budget/expiry metadata; TPM limit types; usage tracking API |
+| rbac | NEW `gateway-core/src/rbac/` | route→role permission map + `require_role` logic (axum middleware lands in wave 3) |
+| audit-store | `gateway-core/src/storage/{mod.rs, models.rs, sqlite.rs, postgres.rs, mysql.rs}` | `audit_logs` table DDL (all 3 backends — fix the PG/MySQL gap), `AuditStore` query/export API |
+| alerting | NEW `gateway-core/src/alerting/` | windowed cost/error spike detector + webhook sender (reqwest); feeds on cost-meter events |
+| provider-mgmt | `gateway-core/src/router/mod.rs` + `providers/` additions | provider CRUD registry (add/edit/remove with validation), routing-table rebuild |
+
+Parent adds `pub mod` lines to `gateway-core/src/lib.rs` between agent spawns (not owned by any subagent).
+
+### Wave 3 (after wave 2 — gateway-api handlers/middleware, disjoint handler files)
+| Agent | Owns |
+|---|---|
+| sso-api | NEW `gateway-api/src/middleware/sso.rs`, NEW `handlers/sso.rs` (login callback, token endpoints) |
+| rbac-api | NEW `gateway-api/src/middleware/rbac.rs`, edits to `handlers/users.rs` (role assignment endpoints) |
+| keys-api | `handlers/keys.rs` (budget/team fields + TPM), edits to `middleware/cost_meter.rs` or `rate_limit.rs` (429 enforcement — pick ONE file, record choice) |
+| audit-api | NEW `gateway-api/src/handlers/audit.rs` (query/filter/JSON+CSV export), implements `AuditSink` → storage |
+| providers-api | `handlers/providers.rs` (CRUD endpoints) |
+| alerting-api | wires AlertingEngine into `cost_meter`/event stream + config (parent wires startup) |
+
+Parent owns final wiring: `lib.rs` AppState fields, `router.rs` routes, `startup.rs` init, `handlers/mod.rs` + `middleware/mod.rs` mod lines, test-helper updates, `mise run check`, tasks.md ticking, commit.
+
+## Pitfalls (learned the hard way)
+
+- `gateway-api` does NOT compile without `ui/dist/` — rebuild after fresh worktree checkout.
+- Postgres/MySQL migrations are stubs (schema_migrations only) — don't assume domain tables exist there.
+- Parallel agents running `cargo test` on the same crate see each other's mid-edit breakage → scope tests to `-p <their crate>` and never run workspace-wide until parent integrates.
+- `AppState` literal appears in `startup.rs` AND `handlers/mod.rs` test constructors — adding a field touches both; parent's job.
+- Config hot-reload rebuilds rate limiters/auth/router via `Rebuildable`; in-memory budget/audit buffers must live outside `Rebuildable` or they reset on reload.
+- `GATEWAY_JWT_SECRET` has an insecure default — existing behavior, don't "fix" silently; note in docs if touching auth.
+
+## Design contracts (parent-owned decisions for waves 2-3)
+
+These are decided; wave agents implement against them. Record deviations here, not silently.
+
+### RBAC route→role map (wave-2 `rbac` + wave-3 `rbac-api`)
+Roles: `admin` > `team-lead` > `member` > `viewer`. Enforcement scope: **user-principal (JWT/SSO `Claims`) requests only** — API-key auth behavior on existing endpoints is NOT changed in Phase 1 (no silent auth tightening). Handlers that already extract `Claims` (users, and new management endpoints) get role checks; `require_admin` stays for user management.
+- `admin`: everything.
+- `team-lead`: `/v1/keys*` (team-scoped), `/v1/usage/stats`, `/v1/errors/stats`, `/v1/audit` (read), audit export, chat + models.
+- `member`: chat (`/v1/chat/completions`), `/v1/models`, own-key read, own usage read.
+- `viewer`: `/v1/models`, `/v1/usage/stats`, `/v1/errors/stats`, `/v1/audit` (read), `/v1/cache/stats` — no mutations.
+- Admin-only (unchanged + new): `/v1/users*`, `/v1/invitations*`, `/v1/providers` CRUD (except health), `/v1/mcp/servers` management, audit export.
+Implementation: `gateway-core/src/rbac/` = pure role/permission map + `require_role(claims, route)` logic (unit-testable, no axum). Wave-3 middleware `gateway-api/src/middleware/rbac.rs` extracts `Claims` from extensions and calls it; 403 JSON body matches existing error shape (`{"error": {"type": "forbidden", "message": ...}}`).
+
+### SSO middleware integration (wave-2 `sso` core + wave-3 `sso-api`)
+- Auth middleware (`gateway-api/src/middleware/auth.rs`, parent-integrated) gains a step after JWT attempt: if `sso.enabled`, bearer token present, not `sk-`/`gw_` prefixed → validate via SSO validator (OIDC: openidconnect, JWKS cached; SAML: saml-rs assertion validation). Success path: `UserStore::merge_or_create_sso_user` (existing!) → apply group mapping (compute team_ids + role: highest mapped role wins, unmapped users get `default_role`) → update user row → insert `Claims { sub, role, exp }` extension. Failure → fall through to existing 401.
+- GBAC check: in the provider-resolution path (wave-3 touches `rate_limit` middleware or chat handler — pick the one place where provider+model are known) compare user's SSO groups against `group_permissions`; deny → 403 naming provider/model. Wildcard `*` = allow all. No group_permissions configured = no GBAC restriction (backward compatible).
+- Attribute extraction: stored on user profile (extend `users` table via storage migration in wave-2 `audit-store` agent's migration batch — coordinate: SSO columns `department`, `job_title`, `sso_attributes TEXT` JSON; parent assigns this to the storage agent's migration list).
+
+### Budget/TPM enforcement (wave-2 `virtual-keys` core + wave-3 `keys-api`)
+- Enforcement point: `rate_limit` middleware (already has `ValidatedApiKey` extension + provider resolution + 429/Retry-After pattern). Budget check BEFORE handler; usage recorded AFTER response from cost-meter data.
+- `429` body shape matches existing rate-limit errors (`{"error": {"type": "budget_exceeded"|"rate_limit_exceeded", ...}}`, `Retry-After` header).
+- Per-key config (team, budget, expiry, TPM) stored in `key_store.metadata` JSON + `validate_key` returns extended info. Usage tracked per key in an in-memory windowed counter (parent-owned `Arc` outside `Rebuildable`, survives config reloads) with periodic flush to storage.
+- Expired key → treated as revoked (401 at auth).
+
+### Audit persistence + API (wave-2 `audit-store` + wave-3 `audit-api`)
+- Table `audit_logs` (id, request_id, timestamp, user_id, api_key_id, provider, model, input_tokens, output_tokens, total_tokens, cost_micros, latency_ms, status_code, error, created_at) — DDL added to **all three** backends (sqlite full DDL; postgres.rs/mysql.rs get real tables, fixing the stub gap for this table at least).
+- Wave-3 `audit-api` implements `gateway_events::plugins::AuditSink` → writes to storage; wired at startup when `audit.enabled` (parent owns startup wiring).
+- Endpoints: `GET /v1/audit?from=&to=&user=&key=&provider=&status=&limit=&offset=` (JSON, newest first); `GET /v1/audit/export?format=json|csv`. RBAC per map above.
+
+### Alerting (wave-2 `alerting` core + wave-3 wiring)
+- `AlertingEngine`: sliding-window aggregation fed by cost-meter observations (request cost + error flag); evaluates `cost_spike_percent` (window cost vs prior baseline), `error_rate_percent`, `min_requests` gate; sends JSON POST to `webhook_url` via reqwest (no-op when no URL, log-only mode). Lives in parent-owned `Arc` (not `Rebuildable`).
+
+### Provider management (wave-2 `provider-mgmt` core + wave-3 `providers-api`)
+- **Design gap resolved**: `AppState.config` is a plain clone mutated only by config-file reload. Runtime CRUD needs a dynamic layer → `gateway-core` `ProviderRegistry` (`RwLock<HashMap<String, ProviderConfig>>`) seeded from config at startup; `Router` consults registry on top of static config; CRUD mutates registry then swaps `Rebuildable<Router>` + readiness targets. Config-file reload wins (re-seeds registry) — document precedence.
+- Validation before apply: reuse `gateway-config` validation rules (non-empty api_key/base_url, known provider shape). Unknown provider type → 400.
+- Endpoints (admin-only): `GET /v1/providers` (list configs, secrets redacted), `POST /v1/providers`, `PUT /v1/providers/:name`, `DELETE /v1/providers/:name`. Events: publish existing `ProviderAdded`/`ProviderRemoved`.
+
+### OpenAPI
+New endpoints get `#[cfg_attr(feature = "openapi", utoipa::path(...))]` annotations matching existing handlers; parent registers paths/schemas in `openapi.rs` during integration.
+
+## Status Log
+
+- 2026-10-03: Session kickoff. Worktree created; context mapping complete; UI dist built; crate research done; wave-1 agents `config-schema` + `audit-plugin` spawned (disjoint ownership). `cargo info` verified: openidconnect 4.0.1 (reqwest+rustls defaults match workspace), saml-rs 0.5.0 / risaml 0.7.0 pure-Rust (pin `crypto-rustcrypto` only), samael rejected (xmlsec C chain). Cross-session state also captured to agent long-term memory (learn) since `memory://` writes are read-only.
+- 2026-10-03: Parent session added `openidconnect` + `saml-rs` to workspace `[workspace.dependencies]` and `gateway-core` (pinned features per crate decisions above). `cargo check -p gateway-core` verifying resolution/compile. `gateway-cli` has no direct config-schema coupling (grep clean) — no CLI changes needed for new config fields. `mock-provider` is a standalone binary (`src/main.rs` only) — usable later for integration tests, no changes now.
+- 2026-10-03: **Wave 1 complete.** `config-schema`: extended `SsoConfig` (+ `SamlConfig`, `SsoGroupMapping`, `SsoAttributeMapping`, `SsoCustomAttribute`, `SsoGroupPermission`, `SsoResourcePermission`, `Default` impls), new `VirtualKeyConfig`/`BudgetLimits`, `AuditLogConfig`+`AuditSink` enum, `AlertingConfig`; GatewayConfig gained `#[serde(default)]` `virtual_keys`/`audit`/`alerting`; validation rules per contract (roles, GBAC non-empty models, SSO endpoint combos, numeric ranges). 191 tests in gateway-config (was 138). Deviations: `VirtualKeyConfig` uses `#[derive(Default)]` (clippy derivable_impls); validation tests in new inline `enterprise_tests` mod.
+- 2026-10-03: **Wave 1 complete.** `audit-plugin`: `gateway_events::types::AuditRecord` (chrono timestamps — chrono was already a dep), `gateway_events::plugins::AuditSink` trait (`fn record(&self, &AuditRecord)`), `AuditLoggerPlugin::{set_sink, recent}`, `buffer_capacity` config (default 10_000, clamped). Terminal records forwarded to sink exactly once; backfilled on late `set_sink`. 92 tests in gateway-events (was 77). Deviations: provider+model enriched from `RequestForwarded` (ResponseReceived has no model field); `tokens_used`→`total_tokens` only; `cost_micros` stays None until a cost-bearing event exists (wave-3 cost-meter integration populates it); types.rs test mod named `audit_record_tests` (file-based `mod tests` already existed).
+- 2026-10-03: Parent integration after wave 1: fixed 6 exhaustive `GatewayConfig` test literals (hot_reload.rs, router/mod.rs, router/tests.rs, handlers/mod.rs, handlers/tests/mod.rs, middleware/mod.rs) for the 3 new fields; added `pub mod alerting/rbac/sso` + module skeletons to gateway-core/lib.rs; example.yaml gained commented SSO/virtual_keys/audit/alerting sections; openidconnect+saml-rs deps compile clean. `cargo test --workspace`: **681 passed, 0 failed** (gateway-api 50, gateway-config 191, gateway-core 347, gateway-events 92, +1 doctest). tasks.md: 4 Phase-1 tasks ticked. **Wave 2 spawned** (6 agents, disjoint gateway-core dirs).
+- [append entries here as waves complete — include agent-reported contract names and test counts]

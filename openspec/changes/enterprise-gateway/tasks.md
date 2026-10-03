@@ -1,5 +1,7 @@
 # Enterprise Gateway — Tasks
 
+> **Working doc**: `implementation-notes.md` (same dir) — codebase research, wave plan, file-ownership map, and status log for Phase 1. Read it before implementing; update its Status Log as waves complete.
+
 ## Prerequisites
 
 - [x] `user-management` change — DONE, archived as `2026-09-23-user-management` (user store, password auth, invitations, roles `admin`/`team-lead`/`member`/`viewer`, SSO merge hooks)
@@ -8,7 +10,7 @@
 ## Phase 1: Enterprise Features
 
 ### SSO/OIDC/SAML Integration
-- [ ] Extend `SsoConfig` in gateway-config (`auth.rs` — exists with `enabled`/`issuer_url`/`client_id`) with scopes, client secret, IdP endpoints, and SAML metadata
+- [x] Extend `SsoConfig` in gateway-config (`auth.rs` — exists with `enabled`/`issuer_url`/`client_id`) with scopes, client secret, IdP endpoints, and SAML metadata — landed with `group_mapping`/`attribute_mapping`/`group_permissions` config types + validation (see implementation-notes)
 - [ ] Implement OIDC token validation in gateway-core (no validation code exists today; no `openidconnect` dependency yet)
 - [ ] Add SAML assertion validation in gateway-core
 - [ ] Add SSO middleware to gateway-api (login callback + bearer validation; `password_auth_disabled` flag already wired in `startup.rs`)
@@ -20,7 +22,7 @@
 - [ ] Test group mapping, attribute extraction, and GBAC scenarios from the enterprise-features spec
 
 ### Virtual Keys with Per-Team Budgets
-- [ ] Add virtual key configuration to gateway-config schema (budgets, limits, team assignment)
+- [x] Add virtual key configuration to gateway-config schema (budgets, limits, team assignment) — `VirtualKeyConfig`/`BudgetLimits`; per-key team/budget metadata lands with the KeyStore extension below
 - [ ] Extend `KeyStore` (`gateway-core/src/key_store/`) with team, budget (cost/token/request), and expiration metadata
 - [ ] Add virtual key API endpoints to gateway-api (build on the existing `/v1/keys` handlers)
 - [ ] Implement budget enforcement in the cost meter layer (exceed → 429)
@@ -34,8 +36,8 @@
 - [ ] Test RBAC with admin, team-lead, member, viewer roles (positive paths + 403s)
 
 ### Audit Logging
-- [ ] Add audit log configuration to gateway-config schema (retention, sink)
-- [ ] Extend `AuditLoggerPlugin` (`gateway-events` — currently tracing-only) to emit structured audit records
+- [x] Add audit log configuration to gateway-config schema (retention, sink) — `AuditLogConfig` + `AuditSink` enum
+- [x] Extend `AuditLoggerPlugin` (`gateway-events` — currently tracing-only) to emit structured audit records — `AuditRecord` + `AuditSink` trait + bounded buffer + `set_sink`/`recent` (92 tests in gateway-events)
 - [ ] Persist audit records to the storage backend (SQLite/PostgreSQL via persistence-layer; ClickHouse remains a spec-listed option)
 - [ ] Add audit log API endpoints to gateway-api (query, filter, JSON/CSV export per spec)
 - [ ] Test audit logging with request/response metadata (request ID, user, key, provider, model, tokens, cost, latency, status)
