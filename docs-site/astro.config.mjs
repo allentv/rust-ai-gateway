@@ -5,10 +5,12 @@ import mermaid from 'astro-mermaid';
 
 // https://astro.build/config
 export default defineConfig({
+	site: 'https://allentv.github.io',
+	base: '/tributary-gateway',
 	integrations: [
 		mermaid(),
 		starlight({
-			title: 'Rust AI Gateway',
+			title: 'Tributary Gateway',
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/allentv/tributary-gateway' }],
 			sidebar: [
 				{
