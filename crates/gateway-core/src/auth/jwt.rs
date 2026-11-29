@@ -30,8 +30,8 @@ pub struct JwtManager {
 impl JwtManager {
     pub fn new(secret: &[u8], expiry_hours: u64) -> Self {
         Self {
-            encoding_key: EncodingKey::from_secret(secret),
-            decoding_key: DecodingKey::from_secret(secret),
+            encoding_key: EncodingKey::from_secret(secret).expect("HMAC key"),
+            decoding_key: DecodingKey::from_secret(secret).expect("HMAC key"),
             validation: Validation::default(),
             expiry_hours,
         }

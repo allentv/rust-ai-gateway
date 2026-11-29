@@ -326,7 +326,7 @@ macro_rules! audit_backend {
 
             pub(super) async fn insert(pool: &$pool_ty, log: &AuditLog) -> Result<(), StorageError> {
                 let plan = build_insert($dialect, log);
-                let mut q = sqlx::query(&plan.sql);
+                let mut q = sqlx::query(sqlx::AssertSqlSafe(plan.sql.as_str()));
                 for b in &plan.binds {
                     q = match b {
                         BindVal::Str(s) => q.bind(s.clone()),
@@ -341,7 +341,7 @@ macro_rules! audit_backend {
 
             pub(super) async fn query(pool: &$pool_ty, filter: &AuditFilter) -> Result<Vec<AuditLog>, StorageError> {
                 let plan = build_query($dialect, filter);
-                let mut q = sqlx::query_as::<_, AuditLog>(&plan.sql);
+                let mut q = sqlx::query_as::<_, AuditLog>(sqlx::AssertSqlSafe(plan.sql.as_str()));
                 for b in &plan.binds {
                     q = match b {
                         BindVal::Str(s) => q.bind(s.clone()),
@@ -355,7 +355,7 @@ macro_rules! audit_backend {
 
             pub(super) async fn count(pool: &$pool_ty, filter: &AuditFilter) -> Result<i64, StorageError> {
                 let plan = build_count($dialect, filter);
-                let mut q = sqlx::query_scalar::<_, i64>(&plan.sql);
+                let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(plan.sql.as_str()));
                 for b in &plan.binds {
                     q = match b {
                         BindVal::Str(s) => q.bind(s.clone()),
@@ -369,7 +369,7 @@ macro_rules! audit_backend {
 
             pub(super) async fn purge(pool: &$pool_ty, cutoff: &str) -> Result<u64, StorageError> {
                 let plan = build_purge($dialect, cutoff);
-                let mut q = sqlx::query(&plan.sql);
+                let mut q = sqlx::query(sqlx::AssertSqlSafe(plan.sql.as_str()));
                 for b in &plan.binds {
                     q = match b {
                         BindVal::Str(s) => q.bind(s.clone()),

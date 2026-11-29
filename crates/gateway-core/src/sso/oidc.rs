@@ -625,7 +625,7 @@ mod tests {
     #[tokio::test]
     async fn non_rs256_algorithm_is_rejected() {
         let validator = seeded_validator(Some("https://idp.example.com"), Some("gw-client"));
-        let key = jsonwebtoken::EncodingKey::from_secret(b"test-secret");
+        let key = jsonwebtoken::EncodingKey::from_secret(b"test-secret").expect("test key");
         let header = jsonwebtoken::Header::new(Algorithm::HS256);
         let claims = full_claims(3600);
         let token = jsonwebtoken::encode(&header, &claims, &key).expect("encode HS256");
