@@ -1,6 +1,10 @@
 # Build artifacts
 target/
 
+# Node (UI is built in the image's ui stage, not copied from context)
+**/node_modules
+**/dist
+
 # Git
 .git
 .gitignore

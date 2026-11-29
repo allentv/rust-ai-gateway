@@ -1,3 +1,16 @@
+# Stage 0: Embedded UI — rust-embed embeds dist/ at compile time, and dist/
+# is gitignored, so release binaries and images must build it themselves.
+FROM node:24-bookworm-slim AS ui
+WORKDIR /ui
+RUN npm install -g pnpm@12
+COPY crates/gateway-api/src/ui/package.json \
+     crates/gateway-api/src/ui/pnpm-lock.yaml \
+     crates/gateway-api/src/ui/pnpm-workspace.yaml \
+     crates/gateway-api/src/ui/.npmrc ./
+RUN pnpm install --frozen-lockfile
+COPY crates/gateway-api/src/ui/ ./
+RUN pnpm build
+
 # Stage 1: Build
 FROM rust:1.98-bookworm AS builder
 
@@ -28,6 +41,8 @@ RUN cargo build --release 2>/dev/null || true
 
 # Now copy actual source code
 COPY crates/ crates/
+# Embed the UI built in the ui stage (rust-embed compiles it into the binary)
+COPY --from=ui /ui/dist crates/gateway-api/src/ui/dist
 
 # Build the release binary
 RUN cargo build --release --bin gateway-api
