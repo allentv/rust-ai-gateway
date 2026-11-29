@@ -25,12 +25,12 @@ Liveness check with no external dependencies. Always returns `200 OK`.
 ```json
 {
   "status": "ok",
-  "service": "rust-ai-gateway",
+  "service": "tributary-gateway",
   "version": "0.1.0"
 }
 ```
 
-- `service` is the literal string `rust-ai-gateway`.
+- `service` is the literal string `tributary-gateway`.
 - `version` is the crate package version (`CARGO_PKG_VERSION`).
 
 ## `GET /v1/models`

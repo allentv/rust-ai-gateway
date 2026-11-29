@@ -1,4 +1,4 @@
-module github.com/tributary-gateway/terraform-provider-rust-ai-gateway
+module github.com/tributary-gateway/terraform-provider-tributary-gateway
 
 go 1.26.3
 

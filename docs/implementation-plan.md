@@ -40,7 +40,7 @@ This document provides a high-level roadmap for building the Rust AI Gateway. Fo
 ## Project Structure
 
 ```
-rust-ai-gateway/
+tributary-gateway/
 ├── Cargo.toml                    # Workspace root
 ├── crates/
 │   ├── gateway-core/             # Core library: providers, routing, middleware

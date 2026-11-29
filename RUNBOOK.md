@@ -86,7 +86,7 @@ mise run doc
 ## Workspace Structure
 
 ```
-rust-ai-gateway/
+tributary-gateway/
 ├── Cargo.toml                    # Workspace root
 ├── .mise.toml                    # mise configuration (toolchain + tasks)
 ├── crates/

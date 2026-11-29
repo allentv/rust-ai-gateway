@@ -1,6 +1,6 @@
 ## Why
 
-Customers increasingly set up self-hosted software with an AI coding harness (Claude Code, Cursor, Copilot, Codex) guiding the process — reading docs, running commands, verifying output. Today no customer-facing artifact is structured for that: the tributary README is prose, and the docs-site getting-started guide contains a broken step linking customers to the **private** source repo (`github.com/allentv/rust-ai-gateway`), which no customer or agent can clone. Launch is binary/docs-only, so the docs surface *is* the onboarding surface.
+Customers increasingly set up self-hosted software with an AI coding harness (Claude Code, Cursor, Copilot, Codex) guiding the process — reading docs, running commands, verifying output. Today no customer-facing artifact is structured for that: the tributary README is prose, and the docs-site getting-started guide contains a broken step linking customers to the **private** source repo (`github.com/allentv/tributary-gateway`), which no customer or agent can clone. Launch is binary/docs-only, so the docs surface *is* the onboarding surface.
 
 ## What Changes
 

@@ -1,6 +1,6 @@
 ## Context
 
-The distribution surface is two public WIP repos: `tributary-gateway/tributary` (README quick start, binary releases, examples) and `tributary-gateway/docs` (Starlight docs site). The private source repo is NOT a customer surface — yet `docs-site/.../getting-started.mdx` currently tells customers to clone `github.com/allentv/rust-ai-gateway` (the private repo). Launch is binary/docs-only, so docs are the onboarding. Harnesses converge on reading procedural markdown and verifying output; `gateway-cli config validate <path>` and `/health` `/ready` endpoints are the existing self-check mechanism (`gateway-cli` CLI: `config`, `status`, `cache` subcommands). The repo also ships a `mock-provider` crate with Dockerfile enabling key-free pipeline verification.
+The distribution surface is two public WIP repos: `tributary-gateway/tributary` (README quick start, binary releases, examples) and `tributary-gateway/docs` (Starlight docs site). The private source repo is NOT a customer surface — yet `docs-site/.../getting-started.mdx` currently tells customers to clone `github.com/allentv/tributary-gateway` (the private repo). Launch is binary/docs-only, so docs are the onboarding. Harnesses converge on reading procedural markdown and verifying output; `gateway-cli config validate <path>` and `/health` `/ready` endpoints are the existing self-check mechanism (`gateway-cli` CLI: `config`, `status`, `cache` subcommands). The repo also ships a `mock-provider` crate with Dockerfile enabling key-free pipeline verification.
 
 ## Goals / Non-Goals
 
@@ -34,7 +34,7 @@ Guide lives at `tributary/SETUP.md`. Pointer files, the skill body, docs-site li
 - **Why**: harnesses auto-load different convention files; pointers avoid drift. Matches the skill decision.
 
 ### D4: Getting-started fix routes through real distribution paths
-docs-site `getting-started.mdx` step 1 changes from `git clone github.com/allentv/rust-ai-gateway` to the binary download (`curl -L …/releases/latest/…/tributary-linux-amd64`) or `docker pull ghcr.io/tributary-gateway/tributary`, matching tributary README. `.env`/config steps adapt to the binary config layout (config dir + `--config` flag), not repo-relative `.env.example`.
+docs-site `getting-started.mdx` step 1 changes from `git clone github.com/allentv/tributary-gateway` to the binary download (`curl -L …/releases/latest/…/tributary-linux-amd64`) or `docker pull ghcr.io/tributary-gateway/tributary`, matching tributary README. `.env`/config steps adapt to the binary config layout (config dir + `--config` flag), not repo-relative `.env.example`.
 - **Why**: the guide must be executable by the customer's actual surface; a private-repo clone fails for customers and their agents alike.
 
 ### D5: Key-free path via existing mock-provider, documented not built

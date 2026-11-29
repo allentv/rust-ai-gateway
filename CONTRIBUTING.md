@@ -16,7 +16,7 @@ Be respectful and constructive. This project is built collaboratively — review
 ### Project layout
 
 ```
-rust-ai-gateway/
+tributary-gateway/
 ├── crates/
 │   ├── gateway-core/     # Providers, domain types, errors, routing, middleware
 │   ├── gateway-api/      # Axum HTTP server (binary crate)

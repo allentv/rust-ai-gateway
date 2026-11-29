@@ -9,7 +9,7 @@ The Rust AI Gateway is a high-throughput, low-latency proxy service built with R
 ## Workspace Structure
 
 ```
-rust-ai-gateway/
+tributary-gateway/
 ├── Cargo.toml                    # Workspace root
 ├── .mise.toml                    # mise configuration (toolchain + tasks)
 ├── crates/

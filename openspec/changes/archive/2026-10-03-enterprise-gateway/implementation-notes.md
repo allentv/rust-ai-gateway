@@ -4,7 +4,7 @@
 
 > ## ▶ RESUME HERE (fresh session start point — 2026-10-03, post wave 3)
 >
-> **State**: Phase 1 code-complete. Branch `feat/enterprise-phase1` in worktree `/home/allen/workspace/github/rust-ai-gateway-enterprise`. Integration green: `cargo test --workspace` **900 passed / 0 failed / 3 ignored** (gateway-api 111, gateway-config 191, gateway-core 504, gateway-events 92, +2 doctests), `mise run check` green (898 nextest), `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean. Commit chain: `38c6380` (wave 1) → wave-2 chain → `2b67f85` (wave-3 pre-wire) → `1c5a576` (registry reseed) → `64261b2`/`4346aa3`/`b335a75`/`da82051`/`0add6d6` (per-agent) → `b447fcd` (parent wiring) → final green commit (see `git log`). UI dist present.
+> **State**: Phase 1 code-complete. Branch `feat/enterprise-phase1` in worktree `/home/allen/workspace/github/tributary-gateway-enterprise`. Integration green: `cargo test --workspace` **900 passed / 0 failed / 3 ignored** (gateway-api 111, gateway-config 191, gateway-core 504, gateway-events 92, +2 doctests), `mise run check` green (898 nextest), `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean. Commit chain: `38c6380` (wave 1) → wave-2 chain → `2b67f85` (wave-3 pre-wire) → `1c5a576` (registry reseed) → `64261b2`/`4346aa3`/`b335a75`/`da82051`/`0add6d6` (per-agent) → `b447fcd` (parent wiring) → final green commit (see `git log`). UI dist present.
 >
 > **What shipped in wave 3** (all Phase 1 code tasks ticked in tasks.md): SSO middleware + login/callback/SAML ACS handlers (`sso_bearer` delegates from auth.rs; ACS at `/saml/acs`); RBAC middleware wired between auth and rate_limit + PATCH /v1/users/:id/role; virtual-key CRUD options + budget/TPM 429 enforcement + post-response usage recording in rate_limit.rs; audit query/export endpoints + `StorageAuditSink` wired into a concrete `AuditLoggerPlugin` at startup; provider CRUD with registry→router swap (`Rebuildable::swap`) + readiness-targets sync + events; alerting observe in cost_meter + periodic dispatch; **event→plugin dispatch pump** (registry.dispatch was never called in the live server — all builtin plugins were inert before); `Rebuildable::swap` async API + async `rebuild_all` (fixes latent blocking_write panic in the reload task); config-reload re-seeds `ProviderRegistry` (file config wins).
 >
@@ -14,7 +14,7 @@
 
 ## Environment
 
-- Worktree: `/home/allen/workspace/github/rust-ai-gateway-enterprise`, branch `feat/enterprise-phase1`, based on `3f4c01a`.
+- Worktree: `/home/allen/workspace/github/tributary-gateway-enterprise`, branch `feat/enterprise-phase1`, based on `3f4c01a`.
 - UI `dist/` already built in this worktree (`pnpm install --frozen-lockfile && pnpm build` in `crates/gateway-api/src/ui`) — **required** for `gateway-api` to compile (`rust_embed`).
 - Rust 1.96.0 / edition 2021. Scoped test commands only while parallel agents run: `cargo test -p <crate>`.
 

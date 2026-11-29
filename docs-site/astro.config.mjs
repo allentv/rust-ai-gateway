@@ -9,7 +9,7 @@ export default defineConfig({
 		mermaid(),
 		starlight({
 			title: 'Rust AI Gateway',
-			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/allentv/rust-ai-gateway' }],
+			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/allentv/tributary-gateway' }],
 			sidebar: [
 				{
 					label: 'Getting Started',
