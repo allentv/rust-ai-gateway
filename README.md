@@ -159,6 +159,7 @@ Errors return structured responses with appropriate HTTP status codes:
 
 ## Documentation
 
+- **[Documentation site](https://allentv.github.io/tributary-gateway/)** — getting started, quick start, configuration, API reference, architecture, deployment, and benchmarks
 - [`docs/api-reference.md`](docs/api-reference.md) — endpoints, auth, SSE streaming, error mapping
 - [`docs/configuration.md`](docs/configuration.md) — schema, env substitution, validation rules
 - [`docs/providers.md`](docs/providers.md) — the provider trait and built-in providers
