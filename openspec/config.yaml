@@ -1,14 +1,23 @@
 context: |
   Tributary Gateway — high-throughput, low-latency proxy for AI provider APIs.
-  Tech stack: Rust (edition 2021), tokio, axum 0.7, reqwest (streaming), serde,
-  thiserror, tracing, clap, governor, moka, opentelemetry.
-  Workspace crates: gateway-core (providers, router, middleware), gateway-api
-  (axum server), gateway-cli (config/status/cache), gateway-config (schemas, validation).
-  Config in YAML/TOML/JSON with ${ENV_VAR} resolution; validated at startup.
+  Public showcase repo: github.com/allentv/tributary-gateway (Apache License 2.0).
+  Tech stack: Rust 1.96+ (edition 2024), tokio, axum 0.7, reqwest (streaming),
+  serde, thiserror, tracing, clap, governor, moka, opentelemetry.
+  Workspace crates (six): gateway-core (providers — OpenAI, Anthropic, Google,
+  Azure, Bedrock, Vertex, custom — router, middleware), gateway-api (axum
+  server, handlers, embedded UI), gateway-cli (config/status/cache/bootstrap),
+  gateway-config (schemas, validation), gateway-events (event bus, plugin
+  system, webhooks), mock-provider (OpenAI-compatible mock for benchmarks/tests).
+  Config in YAML/TOML/JSON with comment-aware ${ENV_VAR} resolution; validated
+  at startup. config/default.yaml boots with exactly OPENAI_API_KEY and
+  ANTHROPIC_API_KEY set (matches .env.example and the docs quickstart).
   Errors: GatewayError variants map to HTTP status codes via From impl.
-  Streaming: SSE passthrough without buffering; providers use reqwest bytes_stream.
-  Tests live in separate tests.rs files (never inline #[cfg(test)] mod tests).
-  Commands: mise run check (lint + fmt + test), cargo test --workspace (89 tests).
+  Streaming: SSE events re-serialized chunk-by-chunk without buffering the full
+  response; providers use reqwest bytes_stream.
+  Tests: inline #[cfg(test)] mod tests at the bottom of each source file
+  (test-conventions skill — max 400 lines per module; shared helpers pub(crate)
+  in handlers/mod.rs tests); integration tests in a top-level tests/ directory.
+  Commands: mise run check (lint + fmt + test), cargo test --workspace (900+ tests).
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
