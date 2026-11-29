@@ -313,10 +313,51 @@ pub fn validate(config: &GatewayConfig) -> Result<(), ConfigError> {
 
 /// Resolve environment variables in configuration values
 ///
-/// Replaces `${VAR_NAME}` patterns with the corresponding environment variable values.
+/// Replaces `${VAR_NAME}` patterns with the corresponding environment variable
+/// values. Only the non-comment portion of each line is processed, so `${...}`
+/// sequences appearing in YAML/TOML comments are left untouched.
 pub fn resolve_env_vars(config_str: &str) -> Result<String, ConfigError> {
-    let mut result = config_str.to_string();
-    // Find all ${VAR_NAME} patterns
+    let mut out = String::with_capacity(config_str.len());
+    for (i, line) in config_str.split('\n').enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        let code_end = comment_start(line);
+        let (code, comment) = line.split_at(code_end);
+        out.push_str(&resolve_vars_in_text(code)?);
+        out.push_str(comment);
+    }
+    Ok(out)
+}
+
+/// Byte index where a comment begins on `line`: a `#` outside quotes that
+/// starts the line or follows whitespace (YAML/TOML comment rules).
+fn comment_start(line: &str) -> usize {
+    let bytes = line.as_bytes();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut escaped = false;
+    for (i, &b) in bytes.iter().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match b {
+            b'\\' if in_double => escaped = true,
+            b'\'' if !in_double => in_single = !in_single,
+            b'"' if !in_single => in_double = !in_double,
+            b'#' if !in_single && !in_double && (i == 0 || bytes[i - 1].is_ascii_whitespace()) => {
+                return i;
+            }
+            _ => {}
+        }
+    }
+    bytes.len()
+}
+
+/// Substitute `${VAR_NAME}` patterns in `text`; an unset variable is an error.
+fn resolve_vars_in_text(text: &str) -> Result<String, ConfigError> {
+    let mut result = text.to_string();
     let mut start = 0;
     while let Some(open_pos) = result[start..].find("${") {
         let abs_pos = start + open_pos;

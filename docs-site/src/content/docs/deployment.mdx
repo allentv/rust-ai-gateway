@@ -11,6 +11,7 @@ description: Deploy the Tributary Gateway to production
 docker run -d \
   -p 8080:8080 \
   -e OPENAI_API_KEY=sk-your-key \
+  -e ANTHROPIC_API_KEY=sk-ant-your-key \
   ghcr.io/allentv/ai-gateway:latest
 ```
 
@@ -33,7 +34,10 @@ For AWS environments, use the Amazon Linux-based image:
 
 ```bash
 docker build -f Dockerfile.amazonlinux -t ai-gateway:al2023 .
-docker run -d -p 8080:8080 ai-gateway:al2023
+docker run -d -p 8080:8080 \
+  -e OPENAI_API_KEY=sk-your-key \
+  -e ANTHROPIC_API_KEY=sk-ant-your-key \
+  ai-gateway:al2023
 ```
 
 ## Binary releases

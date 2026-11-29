@@ -74,3 +74,24 @@ routing:
         std::env::remove_var("TEST_GW_KEY");
     }
 }
+
+#[test]
+fn test_resolve_env_vars_ignores_comments() {
+    // SAFETY: test-only; no concurrent access in single-threaded test
+    unsafe { std::env::set_var("TEST_CMT_KEY", "resolved") };
+    // The two NEVER_SET vars appear only in comments: with comment-aware
+    // substitution the line resolves; the old raw-text scan errored here.
+    let input = "\
+# leading comment with ${NEVER_SET_VAR_111}
+key: \"${TEST_CMT_KEY}\" # trailing ${NEVER_SET_VAR_222}
+url: \"https://example.com/#${TEST_CMT_KEY}\"
+";
+    let expected = "\
+# leading comment with ${NEVER_SET_VAR_111}
+key: \"resolved\" # trailing ${NEVER_SET_VAR_222}
+url: \"https://example.com/#resolved\"
+";
+    let result = resolve_env_vars(input).unwrap();
+    assert_eq!(result, expected);
+    unsafe { std::env::remove_var("TEST_CMT_KEY") };
+}
