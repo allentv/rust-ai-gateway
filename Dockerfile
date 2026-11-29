@@ -9,16 +9,18 @@ COPY crates/gateway-core/Cargo.toml crates/gateway-core/Cargo.toml
 COPY crates/gateway-api/Cargo.toml crates/gateway-api/Cargo.toml
 COPY crates/gateway-cli/Cargo.toml crates/gateway-cli/Cargo.toml
 COPY crates/gateway-config/Cargo.toml crates/gateway-config/Cargo.toml
+COPY crates/gateway-events/Cargo.toml crates/gateway-events/Cargo.toml
 COPY crates/mock-provider/Cargo.toml crates/mock-provider/Cargo.toml
 
 # Create dummy source files to satisfy cargo build
-RUN mkdir -p crates/gateway-core/src crates/gateway-api/src crates/gateway-cli/src crates/gateway-config/src crates/mock-provider/src && \
+RUN mkdir -p crates/gateway-core/src crates/gateway-api/src crates/gateway-cli/src crates/gateway-config/src crates/gateway-events/src crates/mock-provider/src && \
     echo "fn main() {}" > crates/gateway-api/src/main.rs && \
     echo "fn main() {}" > crates/gateway-cli/src/main.rs && \
     echo "" > crates/gateway-core/src/lib.rs && \
     echo "" > crates/gateway-api/src/lib.rs && \
     echo "" > crates/gateway-cli/src/lib.rs && \
     echo "" > crates/gateway-config/src/lib.rs && \
+    echo "" > crates/gateway-events/src/lib.rs && \
     echo "" > crates/mock-provider/src/lib.rs
 
 # Build dependencies (cached layer)
