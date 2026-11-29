@@ -1,4 +1,4 @@
-# Rust AI Gateway
+# Tributary Gateway
 
 A high-throughput, low-latency proxy for AI provider APIs. Route requests across OpenAI, Anthropic, Google, and other providers with built-in rate limiting, cost metering, and response caching.
 

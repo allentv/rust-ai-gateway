@@ -9,7 +9,7 @@ use crate::handlers;
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(
-        title = "Rust AI Gateway",
+        title = "Tributary Gateway",
         version = env!("CARGO_PKG_VERSION"),
         description = "High-throughput, low-latency proxy for AI provider APIs"
     ),

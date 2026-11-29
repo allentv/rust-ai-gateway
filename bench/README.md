@@ -1,4 +1,4 @@
-# Benchmark Suite — Rust AI Gateway
+# Benchmark Suite — Tributary Gateway
 
 Reproducible performance benchmarks for the gateway. All benchmarks run against a mock provider to eliminate external variability.
 

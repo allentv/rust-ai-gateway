@@ -1,6 +1,6 @@
 # Skill: Add Tests
 
-Guide for writing tests for the Rust AI Gateway.
+Guide for writing tests for the Tributary Gateway.
 
 ## Test Types
 

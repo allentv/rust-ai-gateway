@@ -1,6 +1,6 @@
 # gateway-events — Crate Context
 
-Internal event bus system for the Rust AI Gateway. Provides pub/sub event delivery, plugin lifecycle management, priority-ordered plugin dispatch, webhook delivery, and subscription storage.
+Internal event bus system for the Tributary Gateway. Provides pub/sub event delivery, plugin lifecycle management, priority-ordered plugin dispatch, webhook delivery, and subscription storage.
 
 ## Crate Structure
 

@@ -1,4 +1,4 @@
-# Rust AI Gateway — Default Configuration
+# Tributary Gateway — Default Configuration
 #
 # This is the default configuration file for the AI Gateway.
 # Environment variables can be referenced as $ENV_VAR_NAME.

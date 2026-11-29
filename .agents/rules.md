@@ -1,4 +1,4 @@
-# Rust AI Gateway — Project Rules
+# Tributary Gateway — Project Rules
 
 ## Project Context
 

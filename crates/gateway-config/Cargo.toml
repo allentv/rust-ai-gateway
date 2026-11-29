@@ -2,7 +2,7 @@
 name = "gateway-config"
 version = "0.1.0"
 edition = "2024"
-description = "Configuration schemas and validation for the Rust AI Gateway"
+description = "Configuration schemas and validation for the Tributary Gateway"
 
 [dependencies]
 serde.workspace = true

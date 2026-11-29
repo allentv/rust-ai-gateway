@@ -1,7 +1,7 @@
 use anyhow::Result;
 
 pub async fn run() -> Result<()> {
-    println!("Rust AI Gateway Status");
+    println!("Tributary Gateway Status");
     println!("=====================");
     println!();
     println!("Version: {}", env!("CARGO_PKG_VERSION"));

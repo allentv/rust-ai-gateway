@@ -241,7 +241,7 @@ plugins:
 
 ## Recommended Approach
 
-For the Rust AI Gateway, use a **hybrid approach**:
+For the Tributary Gateway, use a **hybrid approach**:
 
 1. **Tower Layer/Service** - For Rust-native plugins (built-in and external crates)
 2. **Configuration-driven** - For simple header injection and transformations

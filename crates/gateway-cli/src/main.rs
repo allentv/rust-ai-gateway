@@ -7,9 +7,9 @@ mod commands;
 #[derive(Parser)]
 #[command(
     name = "gateway-cli",
-    about = "CLI tool for the Rust AI Gateway",
+    about = "CLI tool for the Tributary Gateway",
     version,
-    long_about = "Command-line interface for managing and interacting with the Rust AI Gateway. \
+    long_about = "Command-line interface for managing and interacting with the Tributary Gateway. \
                   Supports configuration validation, status checking, and cache management."
 )]
 struct Cli {

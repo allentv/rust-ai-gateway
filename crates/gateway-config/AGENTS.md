@@ -1,6 +1,6 @@
 # gateway-config — Crate Context
 
-This is the configuration crate for the Rust AI Gateway. It provides configuration schemas, validation, and loading for YAML/TOML/JSON configuration files.
+This is the configuration crate for the Tributary Gateway. It provides configuration schemas, validation, and loading for YAML/TOML/JSON configuration files.
 
 ## Crate Structure
 

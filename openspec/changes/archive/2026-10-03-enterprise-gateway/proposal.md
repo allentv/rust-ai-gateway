@@ -1,6 +1,6 @@
 ## Why
 
-The Rust AI Gateway needs enterprise-grade features to compete with LiteLLM and other AI gateways in the enterprise market. Enterprise teams need SSO/SAML/OIDC integration, virtual keys with per-team budgets, RBAC, audit logging, and compliance support. The gateway also needs a web UI for managing providers, virtual keys, teams, and audit logs. Additionally, the gateway needs MCP (Model Context Protocol) and A2A (Agent-to-Agent) support for AI agents, and integration with kagent.dev for Kubernetes-native agent deployment.
+The Tributary Gateway needs enterprise-grade features to compete with LiteLLM and other AI gateways in the enterprise market. Enterprise teams need SSO/SAML/OIDC integration, virtual keys with per-team budgets, RBAC, audit logging, and compliance support. The gateway also needs a web UI for managing providers, virtual keys, teams, and audit logs. Additionally, the gateway needs MCP (Model Context Protocol) and A2A (Agent-to-Agent) support for AI agents, and integration with kagent.dev for Kubernetes-native agent deployment.
 
 ## What Changes
 

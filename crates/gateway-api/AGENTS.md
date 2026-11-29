@@ -1,6 +1,6 @@
 # gateway-api — Crate Context
 
-This is the HTTP API layer crate for the Rust AI Gateway. It provides the axum-based HTTP server, handlers, and middleware for the gateway service.
+This is the HTTP API layer crate for the Tributary Gateway. It provides the axum-based HTTP server, handlers, and middleware for the gateway service.
 
 ## Crate Structure
 

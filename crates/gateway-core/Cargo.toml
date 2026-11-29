@@ -2,7 +2,7 @@
 name = "gateway-core"
 version = "0.1.0"
 edition = "2024"
-description = "Core library for the Rust AI Gateway"
+description = "Core library for the Tributary Gateway"
 
 [dependencies]
 tokio.workspace = true

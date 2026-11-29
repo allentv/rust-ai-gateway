@@ -1,10 +1,10 @@
-# Rust AI Gateway — AI Session Guidelines
+# Tributary Gateway — AI Session Guidelines
 
-This document provides guidelines for AI sessions working on the Rust AI Gateway project. It covers project conventions, code style, testing requirements, and best practices.
+This document provides guidelines for AI sessions working on the Tributary Gateway project. It covers project conventions, code style, testing requirements, and best practices.
 
 ## Project Context
 
-The Rust AI Gateway is a high-throughput, low-latency proxy service built with Rust's async ecosystem. It routes requests across multiple AI providers (OpenAI, Anthropic, Azure OpenAI, Google Vertex AI, AWS Bedrock) with unified APIs, rate limiting, caching, and observability.
+The Tributary Gateway is a high-throughput, low-latency proxy service built with Rust's async ecosystem. It routes requests across multiple AI providers (OpenAI, Anthropic, Azure OpenAI, Google Vertex AI, AWS Bedrock) with unified APIs, rate limiting, caching, and observability.
 
 ## Workspace Structure
 
@@ -477,7 +477,7 @@ mise run lint
 
 ---
 
-*This document provides guidelines for AI sessions working on the Rust AI Gateway project. Keep it updated as the project evolves.*
+*This document provides guidelines for AI sessions working on the Tributary Gateway project. Keep it updated as the project evolves.*
 
 <!-- graft:start -->
 ## Graft — repo context graph

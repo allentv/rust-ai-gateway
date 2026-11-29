@@ -7,7 +7,7 @@ set -e
 RESULTS_DIR="/bench/results/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RESULTS_DIR"
 
-echo "=== Rust AI Gateway Benchmark Suite ==="
+echo "=== Tributary Gateway Benchmark Suite ==="
 echo "Results directory: $RESULTS_DIR"
 echo ""
 

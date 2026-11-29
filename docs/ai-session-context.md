@@ -8,7 +8,7 @@ This file provides a snapshot of the project's current state for AI sessions. Re
 
 ## Project Overview
 
-**Rust AI Gateway** — A high-throughput, low-latency proxy service that routes requests across multiple AI providers (OpenAI, Anthropic, Google, custom) with unified APIs, rate limiting, caching, and observability.
+**Tributary Gateway** — A high-throughput, low-latency proxy service that routes requests across multiple AI providers (OpenAI, Anthropic, Google, custom) with unified APIs, rate limiting, caching, and observability.
 
 - **Language**: Rust (edition 2024)
 - **Async runtime**: Tokio

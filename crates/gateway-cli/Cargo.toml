@@ -2,7 +2,7 @@
 name = "gateway-cli"
 version = "0.1.0"
 edition = "2024"
-description = "CLI tool for the Rust AI Gateway"
+description = "CLI tool for the Tributary Gateway"
 
 [[bin]]
 name = "gateway-cli"

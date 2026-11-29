@@ -1,6 +1,6 @@
-# Contributing to Rust AI Gateway
+# Contributing to Tributary Gateway
 
-Thanks for contributing! This guide covers how to set up, develop, test, and submit changes to the Rust AI Gateway.
+Thanks for contributing! This guide covers how to set up, develop, test, and submit changes to the Tributary Gateway.
 
 ## Code of Conduct
 

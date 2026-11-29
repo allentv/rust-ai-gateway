@@ -2,7 +2,7 @@
 name = "gateway-events"
 version = "0.1.0"
 edition = "2024"
-description = "Internal event bus system for the Rust AI Gateway"
+description = "Internal event bus system for the Tributary Gateway"
 
 [dependencies]
 tokio.workspace = true

@@ -12,7 +12,7 @@ use gateway_api::{
 };
 
 #[derive(Parser)]
-#[command(name = "gateway-api", about = "Rust AI Gateway API Server")]
+#[command(name = "gateway-api", about = "Tributary Gateway API Server")]
 struct Cli {
     /// Path to configuration file
     #[arg(short, long, default_value = "config/default.yaml")]

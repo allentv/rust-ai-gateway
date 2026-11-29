@@ -1,8 +1,8 @@
-# Rust AI Gateway — Runbook
+# Tributary Gateway — Runbook
 
 ## Project Overview
 
-The Rust AI Gateway is a high-throughput, low-latency proxy service built with Rust's async ecosystem. It routes requests across multiple AI providers (OpenAI, Anthropic, etc.) with unified APIs, rate limiting, caching, and observability.
+The Tributary Gateway is a high-throughput, low-latency proxy service built with Rust's async ecosystem. It routes requests across multiple AI providers (OpenAI, Anthropic, etc.) with unified APIs, rate limiting, caching, and observability.
 
 ## Quick Start
 
@@ -261,4 +261,4 @@ Configuration supports both YAML and TOML formats. Environment variables can be 
 
 ---
 
-*This runbook provides a comprehensive guide for working with the Rust AI Gateway. Keep it updated as the project evolves.*
+*This runbook provides a comprehensive guide for working with the Tributary Gateway. Keep it updated as the project evolves.*

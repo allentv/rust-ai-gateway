@@ -1,5 +1,5 @@
 context: |
-  Rust AI Gateway — high-throughput, low-latency proxy for AI provider APIs.
+  Tributary Gateway — high-throughput, low-latency proxy for AI provider APIs.
   Tech stack: Rust (edition 2021), tokio, axum 0.7, reqwest (streaming), serde,
   thiserror, tracing, clap, governor, moka, opentelemetry.
   Workspace crates: gateway-core (providers, router, middleware), gateway-api

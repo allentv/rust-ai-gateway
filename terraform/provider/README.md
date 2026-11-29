@@ -1,6 +1,6 @@
 # Terraform Provider for Tributary
 
-A Terraform provider for managing [Rust AI Gateway](https://github.com/allentv/tributary-gateway) configuration.
+A Terraform provider for managing [Tributary Gateway](https://github.com/allentv/tributary-gateway) configuration.
 
 ## Features
 

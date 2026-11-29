@@ -1,6 +1,6 @@
 # gateway-core — Crate Context
 
-This is the core library crate for the Rust AI Gateway. It contains provider implementations, error types, shared types, and (planned) routing/middleware logic.
+This is the core library crate for the Tributary Gateway. It contains provider implementations, error types, shared types, and (planned) routing/middleware logic.
 
 ## Crate Structure
 

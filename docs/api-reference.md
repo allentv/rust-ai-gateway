@@ -1,6 +1,6 @@
 # API Reference
 
-The Rust AI Gateway exposes an OpenAI-compatible HTTP surface on the configured `server.host`/`server.port`. Endpoints, request/response shapes, and error mapping are defined in `crates/gateway-api/src/handlers/`. Behavior is governed by the [HTTP API spec](../openspec/specs/http-api/spec.md).
+The Tributary Gateway exposes an OpenAI-compatible HTTP surface on the configured `server.host`/`server.port`. Endpoints, request/response shapes, and error mapping are defined in `crates/gateway-api/src/handlers/`. Behavior is governed by the [HTTP API spec](../openspec/specs/http-api/spec.md).
 
 ## Base URL
 

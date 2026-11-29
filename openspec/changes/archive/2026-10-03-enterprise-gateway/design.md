@@ -2,7 +2,7 @@
 
 ## Context
 
-The Rust AI Gateway targets enterprise adoption. Enterprise teams need SSO/SAML/OIDC for authentication, virtual keys with per-team budgets, RBAC, audit logging, and a web UI for management. The gateway also needs MCP (Model Context Protocol) and A2A (Agent-to-Agent) support for AI agent workflows, and integration with kagent.dev for Kubernetes-native deployment. The existing gateway handles API key auth, rate limiting, routing, and caching — enterprise features layer on top. Motivation: see proposal.md — Why.
+The Tributary Gateway targets enterprise adoption. Enterprise teams need SSO/SAML/OIDC for authentication, virtual keys with per-team budgets, RBAC, audit logging, and a web UI for management. The gateway also needs MCP (Model Context Protocol) and A2A (Agent-to-Agent) support for AI agent workflows, and integration with kagent.dev for Kubernetes-native deployment. The existing gateway handles API key auth, rate limiting, routing, and caching — enterprise features layer on top. Motivation: see proposal.md — Why.
 
 ## Goals / Non-Goals
 

@@ -1,6 +1,6 @@
 # gateway-cli — Crate Context
 
-This is the CLI tool crate for the Rust AI Gateway. It provides command-line interface for configuration validation, status checking, and cache management.
+This is the CLI tool crate for the Tributary Gateway. It provides command-line interface for configuration validation, status checking, and cache management.
 
 ## Crate Structure
 
@@ -52,7 +52,7 @@ The crate is configured as a binary crate with `[[bin]] name = "gateway-cli"` an
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "gateway-cli", about = "Rust AI Gateway CLI")]
+#[command(name = "gateway-cli", about = "Tributary Gateway CLI")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,

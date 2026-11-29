@@ -1,8 +1,8 @@
-# Rust AI Gateway - Implementation Plan
+# Tributary Gateway - Implementation Plan
 
 ## Overview
 
-This document provides a high-level roadmap for building the Rust AI Gateway. For detailed behavioral specifications, see `openspec/specs/`.
+This document provides a high-level roadmap for building the Tributary Gateway. For detailed behavioral specifications, see `openspec/specs/`.
 
 ---
 

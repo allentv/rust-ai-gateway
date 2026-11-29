@@ -2,7 +2,7 @@
 name = "gateway-api"
 version = "0.1.0"
 edition = "2024"
-description = "HTTP API layer for the Rust AI Gateway"
+description = "HTTP API layer for the Tributary Gateway"
 
 [[bin]]
 name = "gateway-api"
