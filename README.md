@@ -164,4 +164,4 @@ Errors return structured responses with appropriate HTTP status codes:
 
 ## License
 
-BSL 1.1 (Business Source License) — free for non-production use; commercial license required for production/SaaS. See [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](LICENSE).

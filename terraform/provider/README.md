@@ -1,6 +1,6 @@
 # Terraform Provider for Tributary
 
-A Terraform provider for managing [Tributary](https://github.com/tributary-gateway/tributary) AI Gateway configuration.
+A Terraform provider for managing [Rust AI Gateway](https://github.com/allentv/rust-ai-gateway) configuration.
 
 ## Features
 
@@ -161,4 +161,4 @@ go test -v ./...
 
 ## License
 
-BSL 1.1 (Business Source License) - See [LICENSE](../../LICENSE) for details.
+Apache License 2.0 - See [LICENSE](../../LICENSE) for details.
