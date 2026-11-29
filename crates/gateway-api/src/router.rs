@@ -142,7 +142,7 @@ pub fn build_router(state: Arc<AppState>) -> axum::Router {
         .nest(
             "/v1/mcp/servers",
             axum::Router::new()
-                .route("", post(handlers::mcp::register_server))
+                .route("/", post(handlers::mcp::register_server))
                 .route("/:id", axum::routing::delete(handlers::mcp::remove_server))
                 .route_layer(axum::middleware::from_fn_with_state(
                     state.clone(),
@@ -181,4 +181,50 @@ fn governance_layer(state: &AppState) -> GovernanceLayer {
         .clone()
         .unwrap_or_else(|| Arc::new(gateway_core::governance::engine::BuiltinEngine));
     GovernanceLayer::new(engine)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::handlers::tests::{make_state, test_config};
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    /// Regression: nothing except `main.rs` ever called `build_router`, so a
+    /// construction panic (axum 0.7 rejects `route("")` inside a nest) shipped
+    /// undetected and only surfaced when booting the release image by hand.
+    #[tokio::test]
+    async fn build_router_constructs_and_routes() {
+        let state = make_state(&test_config()).await;
+        let app = build_router(state);
+
+        // Full production stack answers the health probe.
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        // POST /v1/mcp/servers is registered inside the nested admin router;
+        // the request must reach middleware/handler (401/403/400), never 404.
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/mcp/servers")
+                    .header("content-type", "application/json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_ne!(resp.status(), StatusCode::NOT_FOUND);
+    }
 }
