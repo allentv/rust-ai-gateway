@@ -41,10 +41,10 @@ Per-provider rate limiting using the `governor` crate. Returns `429 Too Many Req
 Optional response caching via Redis (via `moka` in-memory + Redis persistence). Identical requests within TTL are served from cache.
 
 ### 4. Routing
-Resolves the target provider from the request model or falls back to the configured default. On provider failure, tries fallback providers in order.
+Resolves the target provider from the request model (or the configured default), consulting `fallback_providers` in order when the default provider is missing or does not support the model. Upstream call failures are returned to the client — they do not trigger failover.
 
 ### 5. Provider call
-Forwards the request to the resolved provider using `reqwest` with connection pooling. Streaming responses are relayed byte-by-byte without buffering.
+Forwards the request to the resolved provider using `reqwest` with connection pooling. Streaming responses are re-framed chunk-by-chunk without aggregating them.
 
 ### 6. Cost metering
 Optional per-request cost tracking for billing and usage dashboards.
@@ -72,10 +72,10 @@ Providers don't share state, so a failure in one doesn't affect others.
 
 ## Streaming
 
-The gateway relays SSE streams without buffering:
+The gateway re-frames SSE streams chunk-by-chunk without aggregating them:
 1. Opens a streaming connection to the provider
-2. Reads each SSE event from the provider
-3. Forwards it immediately to the client
-4. No parsing, transformation, or aggregation in between
+2. Parses each SSE event into a typed chunk
+3. Re-serializes and forwards it to the client immediately
+4. No buffering or aggregation across chunks — usage and cost are recorded on the terminal chunk
 
-This means the gateway adds near-zero latency to streaming — the first token arrives as fast as the provider can generate it.
+The gateway adds no per-stream buffering delay: the first token arrives as soon as the provider emits it.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run all benchmarks sequentially
-# Usage: docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/run-all.sh
+# Usage: docker compose -f docker-compose.bench.yml run --rm bench-runner /bench/run-all.sh
 
 set -e
 

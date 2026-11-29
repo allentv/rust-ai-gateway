@@ -1,7 +1,8 @@
 # Tributary Gateway — Default Configuration
 #
 # This is the default configuration file for the AI Gateway.
-# Environment variables can be referenced as $ENV_VAR_NAME.
+# Environment variables can be referenced as ${ENV_VAR_NAME}; an unset
+# variable aborts startup.
 
 server:
   host: "0.0.0.0"
@@ -109,7 +110,8 @@ usage_telemetry:
 metering:
   enabled: false
 auth:
-  # API keys accepted for incoming requests. Empty = open mode (any key accepted).
+  # API keys accepted for incoming requests. Empty = open mode: requests
+  # without a key pass; unknown keys are rejected with 401.
   api_keys: []
   # Reject requests without a key when true.
   required: false

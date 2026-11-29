@@ -12,12 +12,12 @@ The gateway ships with a reproducible benchmark suite that measures streaming la
 docker compose -f docker-compose.bench.yml up -d
 
 # Run all benchmarks
-docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/run-all.sh
+docker compose -f docker-compose.bench.yml run --rm bench-runner /bench/run-all.sh
 
 # Or run individual benchmarks
-docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/bench-streaming.sh
-docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/bench-throughput.sh
-docker compose -f docker-compose.bench.yml run --rm bench-runner sh /bench/bench-memory.sh
+docker compose -f docker-compose.bench.yml run --rm bench-runner /bench/bench-streaming.sh
+docker compose -f docker-compose.bench.yml run --rm bench-runner /bench/bench-throughput.sh
+docker compose -f docker-compose.bench.yml run --rm bench-runner /bench/bench-memory.sh
 
 # Tear down
 docker compose -f docker-compose.bench.yml down
@@ -28,15 +28,15 @@ docker compose -f docker-compose.bench.yml down
 | Benchmark | What it measures | Concurrency levels |
 |---|---|---|
 | Streaming latency | p50/p95/p99/p99.9 token delivery latency | 1, 10, 50, 100 |
-| Throughput | Requests per second under load | [PHONE], 500, 1000, 5000 |
-| Memory | RSS at idle and under load | 0, [PHONE], 500, 1000 |
+| Throughput | Requests per second under load | 100, 500, 1000, 5000 |
+| Memory | RSS under load | 100, 500, 1000 |
 | Cold start | Time from process start to first request | N/A |
 
 ## Hardware requirements
 
 - CPU: 4+ cores (8+ recommended for high-concurrency tests)
 - RAM: 8GB minimum, 16GB recommended
-- Network: localhost only (no external calls)
+- Network: benchmark traffic stays on localhost (the runner downloads `oha` from GitHub on first run)
 
 ## Interpreting results
 

@@ -13,7 +13,7 @@ http://localhost:8080
 
 ## Authentication
 
-Most endpoints require an `Authorization: Bearer <api-key>` header. Authentication can be disabled in [configuration](/configuration#authentication).
+Most endpoints accept an `Authorization: Bearer <api-key>` header — session tokens from `POST /v1/auth/login` and API keys both work (the raw key without the `Bearer ` prefix is accepted too). With the default configuration (open mode, `auth.required: false`) requests without any Authorization header are also accepted; unknown keys are always rejected with `401`. Authentication can be disabled in [configuration](/configuration#authentication).
 
 ## Endpoints
 
@@ -117,17 +117,21 @@ All errors follow the OpenAI error format:
 ```json
 {
   "error": {
-    "type": "invalid_request_error",
-    "message": "Invalid model specified"
+    "type": "model_not_supported",
+    "message": "Model 'foo' is not supported by provider 'openai'"
   }
 }
 ```
 
 | HTTP Status | Meaning |
 |---|---|
-| `400` | Invalid request (bad JSON, missing fields) |
+| `400` | Invalid request (e.g., model not supported, empty messages) |
 | `401` | Authentication failed |
+| `403` | Forbidden (RBAC / tool access denied) |
+| `404` | Provider not configured |
+| `422` | Malformed or missing JSON fields |
 | `429` | Rate limit exceeded (`Retry-After` header included) |
 | `500` | Internal server error |
 | `502` | Provider error (upstream failure) |
-| `503` | Service unavailable (provider unreachable) |
+| `503` | Service unavailable (returned by `GET /ready` when providers are unreachable) |
+| `504` | Upstream provider timeout |

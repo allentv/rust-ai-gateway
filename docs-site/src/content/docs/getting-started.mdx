@@ -27,7 +27,8 @@ docker compose up -d
 
 This starts:
 - **Gateway** on `http://localhost:8080`
-- **Redis** for response caching on `http://localhost:6379`
+- **Redis** on `localhost:6379` (available for `cache.backend: redis`; the default config uses the in-memory cache)
+- **PostgreSQL** on `localhost:5432` and **MySQL** on `localhost:3306` (storage backends)
 
 ## 3. Verify it's running
 
@@ -38,10 +39,11 @@ curl http://localhost:8080/health
 
 ## 4. Make your first request
 
+The default configuration runs in open mode — no authentication header needed:
+
 ```bash
 curl -X POST http://localhost:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer your-api-key" \
   -d '{
     "model": "gpt-4o",
     "messages": [{"role": "user", "content": "Hello!"}],
@@ -52,8 +54,7 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 ## 5. List available models
 
 ```bash
-curl http://localhost:8080/v1/models \
-  -H "Authorization: Bearer your-api-key"
+curl http://localhost:8080/v1/models
 ```
 
 ## Next steps

@@ -271,7 +271,8 @@ metering:
     - cost_estimate
 # Authentication configuration
 auth:
-  # Accepted API keys for incoming requests. Empty list = open mode (any key accepted).
+  # Accepted API keys for incoming requests. Empty list = open mode: requests
+  # without a key pass; unknown keys are rejected with 401.
   # api_keys:
   #   - "sk-gateway-1"
   # Reject requests without a key when true (default: false)

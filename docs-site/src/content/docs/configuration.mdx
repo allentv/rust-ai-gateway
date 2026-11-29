@@ -3,7 +3,7 @@ title: Configuration
 description: All configuration options for the Tributary Gateway
 ---
 
-The gateway is configured via a YAML or TOML file. Environment variables can be referenced as `$ENV_VAR_NAME`.
+The gateway is configured via a YAML or TOML file. Environment variables can be referenced as `${ENV_VAR_NAME}`; an unset variable aborts startup.
 
 ## Minimal configuration
 
@@ -14,7 +14,7 @@ server:
 
 providers:
   openai:
-    api_key: "$OPENAI_API_KEY"
+    api_key: "${OPENAI_API_KEY}"
     base_url: "https://api.openai.com/v1"
     models:
       - gpt-4o
@@ -38,7 +38,7 @@ Each provider block configures an upstream AI API:
 ```yaml
 providers:
   openai:
-    api_key: "$OPENAI_API_KEY"
+    api_key: "${OPENAI_API_KEY}"
     base_url: "https://api.openai.com/v1"
     models:
       - gpt-4o
@@ -50,9 +50,9 @@ providers:
 
 | Option | Type | Required | Description |
 |---|---|---|---|
-| `api_key` | string | yes | API key (use `$ENV_VAR` for env substitution) |
+| `api_key` | string | yes | API key (use `${ENV_VAR}` for env substitution) |
 | `base_url` | string | yes | Provider API base URL |
-| `models` | list | yes | Supported model identifiers |
+| `models` | list | no | Supported model identifiers (empty = no models routable) |
 | `rate_limit.requests_per_minute` | integer | no | Max requests per minute |
 | `rate_limit.tokens_per_minute` | integer | no | Max tokens per minute |
 
@@ -68,7 +68,7 @@ routing:
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `default_provider` | string | (required) | Default provider when none specified |
-| `fallback_providers` | list | `[]` | Ordered fallback list on provider failure |
+| `fallback_providers` | list | `[]` | Ordered list tried when the default provider is missing or does not support the requested model |
 
 ## Cache
 
@@ -96,7 +96,7 @@ auth:
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `api_keys` | list | `[]` | Valid API keys. Empty = open mode (any key accepted) |
+| `api_keys` | list | `[]` | Valid API keys. Empty = open mode: requests without a key are accepted; unknown keys are rejected with 401 |
 | `required` | boolean | `false` | Reject requests without a valid key |
 
 ## Telemetry
