@@ -56,11 +56,13 @@ jobs:
         run: cd crates/gateway-api/src/ui && pnpm install --frozen-lockfile && pnpm build
       - name: Build release
         run: cargo build --release --target ${{ matrix.target }} -p gateway-api
+      - name: Name binary per platform
+        run: mv target/${{ matrix.target }}/release/gateway-api target/${{ matrix.target }}/release/${{ matrix.artifact }}
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: target/${{ matrix.target }}/release/gateway-api
+          path: target/${{ matrix.target }}/release/${{ matrix.artifact }}
 
   github-release:
     name: Create GitHub release
@@ -74,12 +76,6 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Rename binaries
-        run: |
-          cd artifacts
-          for f in gateway-api-linux-* gateway-api-macos-*; do
-            mv "$f" "$f" 2>/dev/null || true
-          done
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*

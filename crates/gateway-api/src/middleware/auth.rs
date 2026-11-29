@@ -56,7 +56,11 @@ pub(crate) async fn auth(Extension(state): Extension<Arc<AppState>>, mut request
     // ── 1. Try API key authentication ──────────────────────────────────
     let api_key_ok = if let Some(ks) = &state.key_store {
         if let Some(header) = &auth_header {
-            match ks.validate_key(header).await {
+            // Accept both `Authorization: Bearer <key>` and the raw key value,
+            // matching the AuthManager branch (storage disabled) which strips
+            // the prefix itself.
+            let key = header.strip_prefix("Bearer ").unwrap_or(header);
+            match ks.validate_key(key).await {
                 Ok(Some((id, label))) => {
                     request
                         .extensions_mut()

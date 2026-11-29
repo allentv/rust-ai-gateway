@@ -514,6 +514,34 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
     }
 
+    /// 3.6b: A valid key sent as `Authorization: Bearer <key>` is accepted —
+    /// the key-store branch strips the optional prefix (regression: it used
+    /// to validate the raw header, so the ecosystem-standard form 401'd
+    /// whenever storage was enabled).
+    #[tokio::test]
+    async fn auth_keystore_bearer_prefix_accepted() {
+        let (state, ks) = test_state_with_key_store().await;
+        let api_key = ks.create_key("bearer-label", None).await.unwrap();
+        let secret = api_key.secret.unwrap();
+
+        let app = Router::new()
+            .route("/v1/models", get(ok_handler))
+            .layer(axum::middleware::from_fn_with_state(state.clone(), auth))
+            .layer(Extension(state));
+
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/models")
+                    .header(header::AUTHORIZATION, format!("Bearer {secret}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+    }
+
     /// 3.7: Open mode (empty database, no config keys, auth not required) accepts request without key.
     #[tokio::test]
     async fn auth_keystore_open_mode_accepts_without_key() {
