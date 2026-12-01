@@ -123,6 +123,31 @@ mise run test-output
 mise run test-crate gateway-core
 ```
 
+### On-Demand Proof Harnesses (Kani)
+
+`crates/gateway-core/src/proofs.rs` contains Kani proof harnesses: exhaustive
+checks over entire input spaces (all `u32` usage values, all role/team
+combinations) rather than sampled tests. They compile only under `cfg(kani)`
+and are intentionally **not wired into CI** — run them on demand:
+
+```bash
+# One-time setup
+cargo install --locked kani-verifier && cargo kani setup
+
+# All harnesses for the crate (first run compiles deps ~15 min; then seconds)
+cd crates/gateway-core && cargo kani
+
+# A single harness
+cargo kani --harness proofs::known_model_with_tokens_never_costs_zero
+```
+
+Rules when adding harnesses:
+- Keep `#[kani::unwind(N)]` on every harness — without a cap, the
+  symbolic-size `memcmp` produced by branch-merged `Option<&str>` payloads
+  never terminates.
+- Build inputs from `&'static str` and bounded integer types; avoid
+  branch-merged heap `String`s in compared values.
+
 ### Test Best Practices
 
 1. **Test file structure**: Inline `#[cfg(test)] mod tests` at the bottom of each source file

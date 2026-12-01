@@ -84,8 +84,11 @@ pub fn estimate_cost_micros(model: &str, usage: &TokenUsage) -> u64 {
 
     let micros = (total_usd * MICROS_PER_DOLLAR as f64).round() as u64;
 
-    // Never report a zero cost when tokens were actually used.
-    if micros == 0 && usage.total_tokens > 0 {
+    // Never report a zero cost when tokens were actually used. Keyed on the
+    // billed counts, not `total_tokens`: a provider can omit or disagree on
+    // the total (the Vertex mapping defaults a missing `total_token_count`
+    // to 0) while still reporting prompt/completion tokens.
+    if micros == 0 && (usage.prompt_tokens > 0 || usage.completion_tokens > 0) {
         1
     } else {
         micros

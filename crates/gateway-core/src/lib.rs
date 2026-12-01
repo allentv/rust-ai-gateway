@@ -19,3 +19,6 @@ pub mod telemetry;
 pub mod types;
 pub mod usage_telemetry;
 pub mod user_store;
+
+#[cfg(kani)]
+mod proofs;

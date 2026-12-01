@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 description = "Core library for the Tributary Gateway"
 
+[lints.rust]
+# `cfg(kani)` gates the proof harness in src/proofs.rs; declare it so normal
+# builds don't flag it as an unexpected condition.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
 [dependencies]
 tokio.workspace = true
 reqwest.workspace = true
